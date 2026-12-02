@@ -1,0 +1,125 @@
+'use client';
+
+// "Plan a debt" (brief "funding and planned debt", 3.2): a loan not
+// received yet, planned as expected Debt financing income, with what it is
+// for. The form's fields and save; the write is shared/firestore/plannedDebt.ts.
+
+import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { query, where } from 'firebase/firestore';
+import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
+import { bucketsRef } from '@/src/shared/firestore/refs';
+import { useAccounts, useCategories, useCurrencyContext } from '@/src/shared/firestore/queries';
+import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
+import { createBucket } from '@/src/shared/firestore/aggregation';
+import { createPlannedDebt, type PlannedPurpose } from '@/src/shared/firestore/plannedDebt';
+import type { FirestoreBucket, PlannedDebtConfidence } from '@/src/shared/firestore/types';
+
+export type PurposeKind = PlannedPurpose['kind'];
+
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export function usePlanDebt() {
+  const router = useRouter();
+  const { user } = useFirebaseUser();
+  const uid = user?.uid;
+  const { ctx } = useCurrencyContext();
+  const { data: accounts } = useAccounts();
+  const { data: categories } = useCategories();
+  const { data: buckets, loading } = useFirestoreCollection<FirestoreBucket>(useMemo(() => (uid ? query(bucketsRef(uid), where('archived', '==', false)) : null), [uid]));
+
+  const nextMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+  const [name, setName] = useState('');
+  const [lender, setLender] = useState('');
+  const [notes, setNotes] = useState('');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(isoDay(nextMonth));
+  const [walletId, setWalletId] = useState('');
+  const [confidence, setConfidence] = useState<PlannedDebtConfidence>('likely');
+  const [incomeBucketId, setIncomeBucketId] = useState('');
+  const [repayments, setRepayments] = useState<{ date: string; amount: string }[]>([]);
+  const [purpose, setPurpose] = useState<PurposeKind>('create');
+  const [tied, setTied] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const incomeBaskets = buckets.filter((b) => b.type === 'Income');
+  const outflowBaskets = buckets.filter((b) => b.type !== 'Income' && !b.managed).sort((a, b) => a.name.localeCompare(b.name));
+  const incomeCategories = categories.filter((c) => c.transactionType === 'Income');
+  // A loan's own category when there is one, else the first income category.
+  const category = incomeCategories.find((c) => /loan|debt|borrow|credit/i.test(c.name)) ?? incomeCategories[0] ?? null;
+  const wallets = accounts.filter((a) => !a.archived && !a.frozen);
+  const chosenIncomeBasket = incomeBucketId || incomeBaskets[0]?.id || '';
+  const lineName = name.trim() || (lender.trim() ? `Loan from ${lender.trim()}` : '');
+
+  const canSave = Number(amount) > 0 && Boolean(date) && Boolean(lineName) && Boolean(category) && (purpose !== 'tie' || tied.length > 0);
+
+  async function save() {
+    if (!uid || saving || !canSave || !category) return;
+    setSaving(true);
+    setError(null);
+    try {
+      // No income basket yet: make one for the line.
+      const bucketId =
+        chosenIncomeBasket ||
+        (await createBucket(uid, { name: 'Income', description: '', deadline: null, currency: ctx.base, kind: 'Fixed', type: 'Income', startMonth: date.slice(0, 7), repeats: 'monthly', cadence: 'Monthly' }));
+      const result = await createPlannedDebt(uid, {
+        name: lineName,
+        lender,
+        notes,
+        expectedAmount: Number(amount),
+        expectedDate: new Date(`${date}T00:00:00`),
+        walletId: walletId || null,
+        confidence,
+        currency: ctx.base,
+        incomeBucketId: bucketId,
+        categoryId: category.id,
+        plannedRepayments: repayments.filter((r) => r.date && Number(r.amount) > 0).map((r) => ({ date: new Date(`${r.date}T00:00:00`), amount: Number(r.amount) })),
+        purpose: purpose === 'tie' ? { kind: 'tie', bucketIds: tied } : { kind: purpose },
+      });
+      // A new basket for it opens, ready for its items; otherwise the debt.
+      router.replace(result.bucketId ? `/budget/basket/${result.bucketId}?month=${date.slice(0, 7)}` : `/debts/${result.debtId}`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not plan this debt.');
+      setSaving(false);
+    }
+  }
+
+  return {
+    loading,
+    name,
+    setName,
+    lender,
+    setLender,
+    notes,
+    setNotes,
+    amount,
+    setAmount: (v: string) => setAmount(v.replace(/[^0-9.]/g, '')),
+    date,
+    setDate,
+    walletId,
+    setWalletId,
+    wallets,
+    confidence,
+    setConfidence,
+    incomeBaskets,
+    incomeBucketId: chosenIncomeBasket,
+    setIncomeBucketId,
+    repayments,
+    addRepayment: () => setRepayments((r) => [...r, { date: '', amount: '' }]),
+    setRepayment: (i: number, patch: Partial<{ date: string; amount: string }>) => setRepayments((r) => r.map((x, j) => (j === i ? { ...x, ...patch, amount: (patch.amount ?? x.amount).replace(/[^0-9.]/g, '') } : x))),
+    removeRepayment: (i: number) => setRepayments((r) => r.filter((_, j) => j !== i)),
+    purpose,
+    setPurpose,
+    outflowBaskets,
+    tied,
+    toggleTied: (id: string) => setTied((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id])),
+    lineName,
+    noCategory: !category && !loading,
+    currency: ctx.base,
+    canSave,
+    saving,
+    error,
+    save,
+  };
+}

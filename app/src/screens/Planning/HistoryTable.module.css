@@ -240,7 +240,7 @@
 .actionDanger {
   border: none;
   background: var(--color-danger);
-  color: var(--sg-neutral-0);
+  color: var(--color-text-inverse);
 }
 
 .srOnly {
@@ -249,4 +249,9 @@
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+}
+
+/* A row whose context menu is open. */
+.row[data-menu-open] td {
+  background: var(--color-bg-hover);
 }

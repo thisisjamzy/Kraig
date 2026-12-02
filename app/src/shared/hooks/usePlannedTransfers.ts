@@ -1,0 +1,89 @@
+'use client';
+
+// The month's planned transfers, live (brief "funding and planned debt",
+// Part 2): the month budget's lines (which already carry each item's
+// funding line), the wallets' fee schedules and the transfers recorded
+// this month, through viewmodels/plans/plannedTransfers.ts. Shared by
+// Payments ("Transfers to make") and the basket page.
+
+import { useMemo } from 'react';
+import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
+import { plannedTransfers, type PlannedTransfer } from '@/src/viewmodels/plans/plannedTransfers';
+import { feeFor } from '@/src/viewmodels/walletFees';
+import { walletSolid } from '@/src/viewmodels/wallets';
+
+export function usePlannedTransfers(month: string) {
+  const data = useMonthBudget(month);
+  const result = useMemo(() => {
+    const { budget, buckets, accounts, transactionsById, transfersById } = data;
+    const basketWallet = new Map(buckets.map((b) => [b.id, b.defaultPaidFrom?.startsWith('account:') ? b.defaultPaidFrom.slice(8) : null]));
+    const lines = budget.items
+      .filter((i) => i.type === 'Income')
+      .map((i) => {
+        let receivedAt: Date | null = null;
+        for (const id of i.transactionIds) {
+          const d = transactionsById.get(id)?.date?.toDate();
+          if (d && (!receivedAt || d > receivedAt)) receivedAt = d;
+        }
+        return { itemId: i.itemId, name: i.name, walletId: i.accountId, due: i.due, received: i.actual, receivedAt };
+      });
+    // Transfer items move money themselves: they need no transfer first.
+    const items = budget.items
+      .filter((i) => (i.type === 'Expense' || i.type === 'Savings') && !i.closed)
+      .map((i) => ({
+        itemId: i.itemId,
+        name: i.name,
+        bucketName: i.bucketName,
+        fundingLineId: i.fundingLineId,
+        walletId: i.automation.accountId ?? i.accountId ?? basketWallet.get(i.bucketId) ?? null,
+        amount: Math.max(0, Math.round((i.available - i.actual) * 100) / 100),
+        due: i.due,
+      }));
+    const recorded = [...transfersById.values()].map((t) => ({
+      id: t.id,
+      fromAccountId: t.fromAccountId,
+      toAccountId: t.toAccountId,
+      amount: t.amount,
+      date: t.date.toDate(),
+      fundingLineId: t.fundingLineId ?? null,
+    }));
+    const byId = new Map(accounts.map((a) => [a.id, a]));
+    return plannedTransfers({ lines, items, recorded, feeOf: (from, amount) => feeFor(byId.get(from), amount, 'transfer') });
+  }, [data]);
+
+  const accountName = useMemo(() => {
+    const names = new Map(data.accounts.map((a) => [a.id, a.name]));
+    return (id: string) => names.get(id) ?? 'A wallet';
+  }, [data.accounts]);
+  // Each wallet's colour (its label hue's solid), for the from and to dots.
+  const accountColour = useMemo(() => {
+    const colours = new Map(data.accounts.map((a) => [a.id, walletSolid(a)]));
+    return (id: string) => colours.get(id) ?? null;
+  }, [data.accounts]);
+
+  /** Add transaction as a Transfer, prefilled: both wallets, amount, fee and the funding line. */
+  function recordHref(t: PlannedTransfer, purpose: string) {
+    const params = new URLSearchParams({
+      type: 'transfer',
+      from: t.fromWalletId,
+      to: t.toWalletId,
+      amount: String(t.amount),
+      fee: String(t.fee),
+      fundingLine: t.fundingLineId,
+      note: purpose,
+    });
+    return `/add-transaction?${params.toString()}`;
+  }
+
+  return {
+    toMake: result.transfers.filter((t) => !t.waiting),
+    waiting: result.transfers.filter((t) => t.waiting),
+    all: result.transfers,
+    skipped: result.skipped,
+    skippedItems: result.skippedItems,
+    accountName,
+    accountColour,
+    recordHref,
+    loading: data.loading,
+  };
+}

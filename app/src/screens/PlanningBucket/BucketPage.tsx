@@ -23,7 +23,10 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, MoveRight, PanelRightClose, PanelRightOpen, Pencil, Trash2, Zap } from 'lucide-react';
+import { Archive, CalendarX, Check, MoveRight, PanelRightClose, PanelRightOpen, Pencil, Trash2, Zap } from 'lucide-react';
+import { DELETE_REFUSED, useItemLife, type LifeItem } from '@/src/widgets/ItemLife/ItemLife';
+import { useArchiveBasket } from '@/src/widgets/ArchiveBasket/ArchiveBasket';
+import { BasketTransfers } from '@/src/widgets/PlannedTransfers/TransfersToMake';
 import type { useLogic as useBucketLogic } from '@/src/logic/planningBucket/useLogic';
 import { useBudgetMonth } from '@/src/logic/budgetMonth/useLogic';
 import type { LineRow } from '@/src/logic/budgetMonth/lines';
@@ -31,7 +34,6 @@ import { itemStatus, itemsMix, highestPriority, nextAutomated, paymentsDue, summ
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { useReadyToPay } from '@/src/shared/hooks/useReadyToPay';
 import { updateBucketFields, updateItemFields } from '@/src/shared/firestore/bucketBudget';
-import { deleteBucketLineItem } from '@/src/shared/firestore/aggregation';
 import { automationLabel, BASKET_REPEATS_LABEL, basketRepeats, FLOW_LABEL, FLOW_NOUN, type FlowType } from '@/src/shared/budget/flow';
 import { addMonths, monthKeyOf } from '@/src/shared/budget/monthBudget';
 import { monthTitle } from '@/src/viewmodels/planning';
@@ -102,6 +104,9 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
   const [receipt, setReceipt] = useState(false);
   const [sideOpen, toggleSide] = useSidePanel();
   const [moving, setMoving] = useState<LineRow | null>(null);
+  const life = useItemLife(bucketId);
+  // Archived: back to the Baskets list (Settings, Archived baskets restores it).
+  const archive = useArchiveBasket(() => router.replace('/baskets'));
   const bucket = b.bucket;
   const type = (bucket?.type ?? 'Expense') as FlowType;
   useBreadcrumb([{ label: 'Money', href: '/home' }, { label: 'Baskets', href: '/baskets' }, { label: bucket?.name ?? 'Basket' }]);
@@ -110,8 +115,9 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
     bucket
       ? [
           { label: ADD_LABEL[type], href: b.addExpenseHref },
-          ...(bucket.managed ? [] : [{ label: 'New item', href: formLink('basket-item', { basket: bucketId }) }]),
+          ...(bucket.managed ? [] : [{ label: 'Add item', href: formLink('basket-item', { basket: bucketId, month: b.month }) }]),
           { label: 'Edit basket', href: formLink('edit-basket', { id: bucketId }) },
+          ...(bucket.managed ? [] : bucket.archived ? [{ label: 'Unarchive basket', onSelect: () => void b.unarchiveBucket() }] : [{ label: 'Archive basket', onSelect: () => archive.ask({ id: bucketId, name: bucket.name }) }]),
           b.closed ? { label: 'Reopen basket', onSelect: () => void b.reopenBucket() } : { label: `Close basket for ${monthTitle(b.month)}`, onSelect: () => setClosing(true) },
           ...(b.card?.prompt?.kind === 'over' || b.card?.prompt?.kind === 'uncovered' ? [{ label: 'Cover or justify', href: coverHref(b.month, bucketId) }] : []),
           ...(b.card?.prompt?.kind === 'leftover' ? [{ label: 'Reallocate', href: reallocateHref(b.month, bucketId) }] : []),
@@ -187,15 +193,18 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
     { id: 'amount', label: 'Amount', type: 'currency', width: 130, value: (r) => Math.abs(r.amount), calc: 'sum' },
   ];
 
-  async function deleteLine(r: LineRow) {
-    if (!user) return;
+  // The item's life (Task 1, brief 2 Dec 2026): Retire, or Delete when
+  // nothing was ever recorded against it.
+  const lifeItem = (r: LineRow): LifeItem => {
+    const raw = templates.get(r.itemId);
+    return { bucketId: r.bucketId, itemId: r.itemId, name: r.name, legacyPayments: (raw?.payments?.length ?? 0) + (raw?.expenseId || raw?.transferId ? 1 : 0) };
+  };
+  async function skipLine(r: LineRow) {
     try {
-      // A repeating item leaves this month only; a one-off item goes.
-      if (r.recurring) await v.bulkSkip([r]);
-      else await deleteBucketLineItem(user.uid, r.bucketId, r.itemId);
-      showToast(r.recurring ? `${r.name} removed from ${monthTitle(b.month)}` : `${r.name} deleted`);
+      await v.bulkSkip([r]);
+      showToast(`${r.name} skipped in ${monthTitle(b.month)}`);
     } catch (caught) {
-      showToast(caught instanceof Error ? caught.message : 'Could not delete that item.');
+      showToast(caught instanceof Error ? caught.message : 'Could not skip that item.');
     }
   }
 
@@ -289,11 +298,26 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
           </section>
         )}
 
+        {bucket.archived && (
+          <p className={styles.managed}>
+            This basket is archived. Its payments still count.{' '}
+            <button type="button" className={bm.inlineAction} onClick={() => void b.unarchiveBucket()}>
+              Unarchive
+            </button>
+          </p>
+        )}
         {bucket.managed && <p className={styles.managed}>Dreda keeps this basket up to date from your debts&apos; scheduled repayments. Change them on each debt&apos;s page.</p>}
 
         {b.allTime ? (
           <Block title="Every item, all time">
-            <BasketAllTime view={b.allTimeView} bucketId={bucketId} currency={b.currency} loading={b.allTimeLoading} paidWord={type === 'Income' ? 'Received' : type === 'Savings' ? 'Saved' : 'Paid'} />
+            <BasketAllTime
+              view={b.allTimeView}
+              bucketId={bucketId}
+              currency={b.currency}
+              loading={b.allTimeLoading}
+              paidWord={type === 'Income' ? 'Received' : type === 'Savings' ? 'Saved' : 'Paid'}
+              onRestore={bucket.managed ? undefined : (i) => life.restore({ bucketId, itemId: i.id, name: i.name })}
+            />
           </Block>
         ) : (
           <>
@@ -322,17 +346,21 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
                   {...(bucket.managed
                     ? {}
                     : {
-                        onNew: () => router.push(formLink('basket-item', { basket: bucketId })),
+                        onNew: () => router.push(formLink('basket-item', { basket: bucketId, month: b.month })),
                         newTemplates: [
-                          { id: 'item', label: 'New item', onSelect: () => router.push(formLink('basket-item', { basket: bucketId })) },
+                          { id: 'item', label: 'Add item', onSelect: () => router.push(formLink('basket-item', { basket: bucketId, month: b.month })) },
                           { id: 'import', label: 'Import items', onSelect: () => router.push('/settings/import?mode=restore') },
                         ],
                       })}
                   rowActions={[
                     ...(type !== 'Income' ? [{ id: 'paid', label: 'Mark paid', icon: Check, run: (r: LineRow) => v.markPaid(r), show: (r: LineRow) => r.left > 0.5 }] : []),
-                    { id: 'edit', label: 'Edit', icon: Pencil, run: (r: LineRow) => router.push(formLink('basket-item', { basket: r.bucketId, item: r.itemId })) },
+                    { id: 'edit', label: 'Edit', icon: Pencil, run: (r: LineRow) => router.push(formLink('basket-item', { basket: r.bucketId, item: r.itemId, month: b.month })) },
                     { id: 'move', label: 'Move to month', icon: MoveRight, run: (r: LineRow) => setMoving(r), show: (r: LineRow) => !r.recurring && r.actual <= 0 },
-                    { id: 'delete', label: 'Delete', icon: Trash2, run: deleteLine },
+                    { id: 'skip', label: `Skip ${monthTitle(b.month).split(' ')[0]}`, icon: CalendarX, run: skipLine, show: (r: LineRow) => r.recurring && !bucket.managed },
+                    { id: 'retire', label: 'Retire', icon: Archive, run: (r: LineRow) => life.askRetire(lifeItem(r), b.month), show: (r: LineRow) => !bucket.managed && life.canDelete(lifeItem(r)) },
+                    // Something was recorded against it: Retire instead of Delete, with why.
+                    { id: 'retire-instead', label: 'Retire (has payments)', icon: Archive, run: (r: LineRow) => life.askRetire(lifeItem(r), b.month, DELETE_REFUSED), show: (r: LineRow) => !bucket.managed && !life.canDelete(lifeItem(r)) },
+                    { id: 'delete', label: 'Delete', icon: Trash2, danger: true, run: (r: LineRow) => life.askDelete(lifeItem(r)), show: (r: LineRow) => !bucket.managed && life.canDelete(lifeItem(r)) },
                   ]}
                   bulkActions={[
                     ...(type !== 'Income' ? [{ id: 'paid', label: 'Mark paid', run: (rows: LineRow[]) => v.bulkMarkPaid(rows) }] : []),
@@ -342,6 +370,9 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
                 />
               </div>
             </Block>
+
+            {/* Transfers this basket needs this month (brief "funding and planned debt", 2.3). */}
+            {type !== 'Income' && <BasketTransfers month={b.month} itemIds={new Set(lines.map((l) => l.itemId))} currency={b.currency} />}
 
             {type !== 'Income' && upcoming.length > 0 && (
               <Block title="Upcoming payments">
@@ -555,6 +586,8 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
         />
       )}
       {scope.dialog}
+      {life.dialogs}
+      {archive.dialog}
     </div>
   );
 }

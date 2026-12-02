@@ -1,0 +1,132 @@
+/* Planned transfers: Payments' "Transfers to make" and the basket's lines. */
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.title {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-default);
+  border-left: 3px solid var(--color-money-transfer-fg);
+  border-radius: 10px;
+  list-style: none;
+  overflow: hidden;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) auto;
+  grid-template-areas:
+    'wallets amount'
+    'purpose record';
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 14px;
+  background: var(--color-bg-surface);
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.wallets {
+  grid-area: wallets;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.wallets svg {
+  color: var(--color-money-transfer-fg);
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--color-money-transfer-fg);
+}
+
+.amount {
+  grid-area: amount;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--color-money-transfer-fg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.amount small {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.purpose {
+  grid-area: purpose;
+  display: flex;
+  flex-direction: column;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.purpose small {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
+.record {
+  grid-area: record;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.record:hover {
+  background: var(--color-bg-hover);
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
+.basketLines {
+  margin: 8px 0 0;
+  padding: 0 0 0 18px;
+  color: var(--color-money-transfer-fg);
+  font-size: 13px;
+}
+
+.basketLines li + li {
+  margin-top: 4px;
+}

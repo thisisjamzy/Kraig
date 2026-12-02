@@ -50,11 +50,12 @@ import type {
 } from '@/src/shared/firestore/types';
 import { inferItemKind } from '@/src/shared/budget/itemKinds';
 import { expenseKindOf } from '@/src/shared/budget/flow';
-import { scheduleItem } from '@/src/shared/firestore/bucketBudget';
+import { editItemPlan, scheduleItem, type EditScope, type PlanChange } from '@/src/shared/firestore/bucketBudget';
+import { planFor } from '@/src/shared/budget/itemLife';
 import { useBucketProgress } from '@/src/shared/hooks/useBucketProgress';
 import { isItemClosed } from '@/src/shared/budget/bucketProgress';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
-import { monthKeyOf } from '@/src/shared/budget/monthBudget';
+import { itemOccurrenceDetail, monthKeyOf } from '@/src/shared/budget/monthBudget';
 import { usePreferences } from '@/src/shared/firestore/preferences';
 
 // Recurring bills/subscriptions/savings transfers don't make sense as
@@ -80,7 +81,7 @@ function todayIso() {
 // src/shared/firestore/upcomingPayments.ts's own `until` horizon).
 const NEXT_OCCURRENCE_HORIZON = new Date(Date.now() + 3 * 365 * 24 * 3600 * 1000);
 
-export function useLogic(goalId: string) {
+export function useLogic(goalId: string, viewMonth?: string) {
   const router = useRouter();
   const { prefs } = usePreferences();
   const { user } = useFirebaseUser();
@@ -101,6 +102,9 @@ export function useLogic(goalId: string) {
   const { month: thisMonth, monthData: monthBudget, itemSpend, progressByBucket, loading: progressLoading } =
     useBucketProgress();
   const progress = progressByBucket.get(goalId) ?? null;
+  // The month the form works in: the one the basket page shows (?month=),
+  // else this month. New items start in it; plan edits ask about it.
+  const formMonth = viewMonth && /^\d{4}-\d{2}$/.test(viewMonth) ? viewMonth : thisMonth;
 
   const { data: accounts, loading: accountsLoading } = useAccounts();
   // A bucket has a type now (FirestoreBucket.type) — Expense, Income, or
@@ -300,6 +304,13 @@ export function useLogic(goalId: string) {
   // '' = the basket's currency; else the item's own (a 24 USD subscription).
   const [itemCurrency, setItemCurrency] = useState('');
   const [itemTargetDate, setItemTargetDate] = useState('');
+  // New items: the first month they apply in (activeFrom).
+  const [itemStartsIn, setItemStartsIn] = useState('');
+  // Edits: the plan figures the form opened with (planFor in formMonth),
+  // to tell a plan change (asks "Just <month>" or "From <month> onwards")
+  // from a label change (applies everywhere).
+  const [seededPlan, setSeededPlan] = useState<{ amount: number; dueDate: string; kind: ItemKind } | null>(null);
+  const [scopeAsk, setScopeAsk] = useState<{ month: string; onDone?: () => void } | null>(null);
 
   // Paid from: one of the household's accounts (savings wallets last), any
   // income, or one specific income line (its arrival pays this item).
@@ -353,6 +364,9 @@ export function useLogic(goalId: string) {
 
   function openAdd() {
     setEditingItemId(null);
+    setSeededPlan(null);
+    // Starts in the month in view, or the basket's first month if later.
+    setItemStartsIn(bucket?.startMonth && bucket.startMonth > formMonth ? bucket.startMonth : formMonth);
     setItemName('');
     setItemDescription('');
     setItemAmount('');
@@ -393,14 +407,19 @@ export function useLogic(goalId: string) {
     setEditingItemId(lineItem.id);
     setItemName(lineItem.name);
     setItemDescription(lineItem.description);
-    setItemAmount(String(lineItem.amount));
+    // The plan figures shown are this month's (itemLife.ts's planFor), so
+    // a change "from <month> onwards" made earlier is what the form shows.
+    const plan = planFor(lineItem, formMonth);
+    setItemAmount(String(plan.amount));
     setItemPriority(lineItem.priority ?? DEFAULT_PRIORITY);
     setItemNecessity(lineItem.necessity ?? DEFAULT_NECESSITY);
     setItemCategoryIdState(lineItem.categoryId ?? categoryOptions[0]?.id ?? '');
     setItemAccountId(lineItem.accountId ?? '');
     setItemToAccountId(lineItem.toAccountId ?? '');
     setItemCharges(lineItem.charges ? String(lineItem.charges) : '');
-    setItemDueDate(lineItem.dueDate ? lineItem.dueDate.toDate().toISOString().slice(0, 10) : '');
+    const anchor = lineItem.dueDate ? lineItem.dueDate.toDate() : null;
+    const seededDue = anchor ? toIso(plan.dueDay && plan.dueDay !== anchor.getDate() ? new Date(anchor.getFullYear(), anchor.getMonth(), plan.dueDay) : anchor) : '';
+    setItemDueDate(seededDue);
     setItemRecurrenceFrequency(lineItem.recurrence?.frequency ?? 'Monthly');
     setItemSubItems(lineItem.subItems ?? []);
     const freq = lineItem.recurrence?.frequency;
@@ -415,15 +434,16 @@ export function useLogic(goalId: string) {
             : 'Custom'
     );
     const flow = isTransferBucket ? 'Transfer' : (categoryTransactionType.get(lineItem.categoryId ?? '') ?? bucketType);
-    setItemKind(
-      lineItem.itemKind ??
-        inferItemKind({
-          flow: flow as 'Expense',
-          expenseKind: flow === 'Expense' ? expenseKindOf(lineItem, { recurring: Boolean(freq && freq !== 'Once'), hasDueDate: Boolean(lineItem.dueDate) }) : null,
-          hasDueDate: Boolean(lineItem.dueDate),
-          transactionCount: lineItem.payments?.length ?? 0,
-        })
-    );
+    const seededKind =
+      plan.kind ??
+      inferItemKind({
+        flow: flow as 'Expense',
+        expenseKind: flow === 'Expense' ? expenseKindOf(lineItem, { recurring: Boolean(freq && freq !== 'Once'), hasDueDate: Boolean(lineItem.dueDate) }) : null,
+        hasDueDate: Boolean(lineItem.dueDate),
+        transactionCount: lineItem.payments?.length ?? 0,
+      });
+    setItemKind(seededKind);
+    setSeededPlan({ amount: plan.amount, dueDate: seededDue, kind: seededKind });
     setItemIncomeMode(lineItem.incomeMode ?? 'lump_sum');
     setItemConfidence(lineItem.confidence ?? '');
     setItemFundedBy(lineItem.fundedByGoalId ?? '');
@@ -482,8 +502,15 @@ export function useLogic(goalId: string) {
    * Saves the item. `onDone` replaces the default exit (the basket's page,
    * replacing the form's history entry), e.g. closing a side peek.
    */
-  async function handleAddLineItem(onDone?: () => void) {
+  async function handleAddLineItem(onDone?: () => void, scope?: EditScope) {
     if (!uid || savingItem || !canSaveLineItem) return;
+    // Plan figures changed on a repeating item: ask which months first.
+    const stored = editingItemId ? lineItemDocs.find((doc) => doc.id === editingItemId) : undefined;
+    const planEdit = stored ? planEditOf(stored) : null;
+    if (planEdit && !scope) {
+      setScopeAsk({ month: formMonth, onDone });
+      return;
+    }
     const amount = Number(itemAmount);
     setSavingItem(true);
     setItemError(null);
@@ -531,7 +558,19 @@ export function useLogic(goalId: string) {
         // This month's line before the edit: a payment already recorded
         // against it keeps its amount unless the user says otherwise.
         const line = monthBudget.budget.itemsByKey.get(`${editingItemId}@${thisMonth}`);
-        await updateBucketLineItem(uid, goalId, editingItemId, input);
+        if (stored && planEdit && scope) {
+          // Labels and settings change everywhere; the plan figures keep
+          // their stored values and change from (or just in) formMonth.
+          await updateBucketLineItem(uid, goalId, editingItemId, {
+            ...input,
+            amount: stored.amount,
+            dueDate: stored.dueDate ? stored.dueDate.toDate() : null,
+            ...(isIncomeItem ? {} : { itemKind: stored.itemKind ?? undefined }),
+          });
+          await editItemPlan(uid, goalId, editingItemId, formMonth, planEdit.change, scope, planEdit.current);
+        } else {
+          await updateBucketLineItem(uid, goalId, editingItemId, input);
+        }
         const paid = line && line.transactionIds.length === 1 && !line.transferIds.length ? monthBudget.transactionsById.get(line.transactionIds[0]) : undefined;
         const ctx = monthBudget.ctx;
         const newAmount = convert(amount, itemCurrency || (bucket?.currency ?? ctx.display), ctx.display, ctx.rates);
@@ -542,7 +581,7 @@ export function useLogic(goalId: string) {
           return;
         }
       } else {
-        await createBucketLineItem(uid, goalId, bucket?.kind ?? 'Variable', input);
+        await createBucketLineItem(uid, goalId, bucket?.kind ?? 'Variable', { ...input, activeFrom: itemStartsIn || formMonth });
       }
       setAddOpen(false);
       setEditingItemId(null);
@@ -555,6 +594,39 @@ export function useLogic(goalId: string) {
     } finally {
       setSavingItem(false);
     }
+  }
+
+  /**
+   * What a save changes in the item's plan figures (amount, due day, kind)
+   * on a repeating item, or null when it changes none (or the item never
+   * repeats: it has only the one month, so its own fields change).
+   */
+  function planEditOf(stored: FirestoreBucketLineItem): { change: PlanChange; current: Parameters<typeof editItemPlan>[6] } | null {
+    if (!seededPlan) return null;
+    const occurrence = itemOccurrenceDetail(stored, formMonth, bucket);
+    const recurring = occurrence ? occurrence.recurring : Boolean(recurrenceFromForm() && recurrenceFromForm()?.frequency !== 'Once');
+    if (!recurring) return null;
+    const change: PlanChange = {};
+    if (Math.abs(Number(itemAmount) - seededPlan.amount) > 0.0001) change.amount = Number(itemAmount);
+    // The due day is a plan figure for a monthly item; any other repeat's
+    // date is its schedule's anchor and is saved as it is.
+    const monthlyDue = itemRepeat === 'Monthly' || (itemRepeat === 'basket' && (!bucket?.cadence || bucket.cadence === 'Monthly'));
+    if (monthlyDue && itemDueDate && itemDueDate !== seededPlan.dueDate) {
+      const day = new Date(`${itemDueDate}T00:00:00`).getDate();
+      if (day !== new Date(`${seededPlan.dueDate || itemDueDate}T00:00:00`).getDate() || !seededPlan.dueDate) change.dueDay = day;
+    }
+    if (!isIncomeItem && !isTransferBucket && itemKind !== seededPlan.kind) change.itemKind = itemKind;
+    if (!Object.keys(change).length) return null;
+    const plan = planFor(stored, formMonth);
+    return { change, current: { amount: plan.amount, dueDay: plan.dueDay, kind: plan.kind ?? seededPlan.kind, recurring, due: occurrence?.due ?? null } };
+  }
+
+  /** The scope question's answer: saves with it, or (null) goes back to the form. */
+  async function answerScope(scope: EditScope | null) {
+    const ask = scopeAsk;
+    setScopeAsk(null);
+    if (!ask || !scope) return;
+    await handleAddLineItem(ask.onDone, scope);
   }
 
   // "Also update this month's recorded payment?" after an edit changed the amount.
@@ -788,6 +860,11 @@ export function useLogic(goalId: string) {
   return {
     recordedAsk,
     answerRecorded,
+    formMonth,
+    itemStartsIn,
+    setItemStartsIn,
+    scopeAsk,
+    answerScope,
     itemRepeat,
     setItemRepeat,
     itemCustomFrequency,

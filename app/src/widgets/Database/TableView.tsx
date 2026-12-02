@@ -4,15 +4,17 @@
 // rendering). Full width, scrolling sideways inside its own box (never the
 // page) with the header row pinned and, by default, the first column
 // frozen; columns resizable (remembered per view); 40px rows with a hover
-// tint, an "Open" button and the row's actions on hover (and in its "..."
-// menu); text truncates with the full value on hover unless the view wraps
+// tint. Clicking a row opens it (an editable cell past the first edits in
+// place instead); right-click, or the "..." at the row's end, opens a
+// classic context menu with Open and the row's actions (widgets/
+// ContextMenu); nothing appears on hover. Text truncates with the full value on hover unless the view wraps
 // cells; numbers are right-aligned and never truncate; empty cells stay
 // blank. Cells edit in place by type; collapsible groups with a count and
 // subtotal and a "+ New" row each; a footer of Notion-style calculations; a
 // column menu (sort, filter, hide, move); bulk select.
 
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AlertCircle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, EyeOff, ListFilter, Maximize2, MoreHorizontal, Plus, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, EyeOff, ListFilter, Maximize2, Plus, X } from 'lucide-react';
 import { defaultOperator, newId, type FieldValue } from '@/src/shared/listQuery/engine';
 import { Popover } from '@/src/widgets/ListQuery/Popover';
 import { CellEditor } from './CellEditor';
@@ -22,6 +24,7 @@ import type { DatabaseStateApi } from './useDatabaseState';
 import { Money } from '@/src/widgets/Money/Money';
 import styles from './Database.module.css';
 import { useWebOnly } from '@/src/shared/device/useWebOnly';
+import { ContextMenu, MenuTrigger, useRowMenu, type ContextMenuItem } from '@/src/widgets/ContextMenu/ContextMenu';
 
 export interface TableGroup<T> {
   key: string;
@@ -85,7 +88,9 @@ export function TableView<T>({
   const [editing, setEditing] = useState<Editing | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<{ column: string; anchor: HTMLElement; footer?: boolean } | null>(null);
-  const [rowMenu, setRowMenu] = useState<{ row: T; anchor: HTMLElement } | null>(null);
+  const rowMenu = useRowMenu<T>();
+  // The trailing "..." column, when rows open or have actions.
+  const menuCol = Boolean(onOpen || rowActions?.length);
   const [draft, setDraft] = useState<{ group: string | null; values: Record<string, string> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -176,7 +181,7 @@ export function TableView<T>({
   const lead = (bulk ? 1 : 0) + (view.rowNumbers ? 1 : 0);
   // Where the frozen first column sits: after the checkbox and number columns.
   const leadWidth = (bulk ? 40 : 0) + (view.rowNumbers ? 44 : 0);
-  const colSpan = columns.length + lead;
+  const colSpan = columns.length + lead + (menuCol ? 1 : 0);
   const menuColumn = menu ? columns.find((c) => c.id === menu.column) : undefined;
   const numeric = (c: ColumnDef<T>) => c.type === 'currency' || c.type === 'number';
   const frozen = view.freezeFirst;
@@ -245,6 +250,7 @@ export function TableView<T>({
             {columns.map((column) => (
               <col key={column.id} style={{ width: widthOf(column) }} />
             ))}
+            {menuCol && <col style={{ width: 44 }} />}
           </colgroup>
           <thead>
             <tr>
@@ -291,6 +297,7 @@ export function TableView<T>({
                   />
                 </th>
               ))}
+              {menuCol && <th className={styles.menuCell} aria-label="Actions" />}
             </tr>
           </thead>
           {rows.length === 0 && !draft && (
@@ -323,9 +330,16 @@ export function TableView<T>({
                   section.rows.map((row) => {
                     const key = rowKey(row);
                     rowNumber += 1;
-                    const actions = visibleActions(row);
                     return (
-                      <tr key={key} className={styles.row} data-selected={selected.has(key) || undefined}>
+                      <tr
+                        key={key}
+                        className={styles.row}
+                        data-selected={selected.has(key) || undefined}
+                        data-clickable={onOpen ? true : undefined}
+                        data-menu-open={rowMenu.menu && rowKey(rowMenu.menu.row) === key ? true : undefined}
+                        onContextMenu={menuCol ? rowMenu.onContextMenu(row) : undefined}
+                        onKeyDown={menuCol ? rowMenu.onKeyDown(row) : undefined}
+                      >
                         {bulk && (
                           <td className={styles.checkCell}>
                             <input type="checkbox" aria-label="Select row" checked={selected.has(key)} onChange={() => toggleRow(key)} />
@@ -346,33 +360,12 @@ export function TableView<T>({
                               title={!numeric(column) && !view.wrapCells ? tooltipOf(row, column) : undefined}
                               onClick={(e) => {
                                 if ((e.target as HTMLElement).closest('a, button, input')) return;
-                                startEdit(column, row, e.currentTarget);
+                                // The first column opens the row; an editable cell past it edits in place.
+                                if (index > 0 && canEdit(column, row)) startEdit(column, row, e.currentTarget);
+                                else if (onOpen) onOpen(row);
+                                else startEdit(column, row, e.currentTarget);
                               }}
                             >
-                              {index === 0 && (onOpen || actions.length > 0) && (
-                                <span className={styles.rowHover}>
-                                  {actions.map((a) => {
-                                    const Icon = a.icon;
-                                    return (
-                                      <button key={a.id} type="button" className={styles.hoverButton} onClick={() => run(() => a.run(row))} disabled={busy}>
-                                        {Icon && <Icon size={13} strokeWidth={2.25} aria-hidden />}
-                                        <span>{a.label}</span>
-                                      </button>
-                                    );
-                                  })}
-                                  {onOpen && (
-                                    <button type="button" className={styles.hoverButton} aria-label="Open" onClick={() => onOpen(row)}>
-                                      <Maximize2 size={13} strokeWidth={2.25} />
-                                      <span>Open</span>
-                                    </button>
-                                  )}
-                                  {actions.length > 0 && (
-                                    <button type="button" className={styles.hoverButton} aria-label="More actions" onClick={(e) => setRowMenu({ row, anchor: e.currentTarget })}>
-                                      <MoreHorizontal size={13} strokeWidth={2.25} />
-                                    </button>
-                                  )}
-                                </span>
-                              )}
                               {isEditing && !select ? (
                                 <CellEditor
                                   type={column.type}
@@ -401,6 +394,11 @@ export function TableView<T>({
                             </td>
                           );
                         })}
+                        {menuCol && (
+                          <td className={styles.menuCell}>
+                            <MenuTrigger label="Row actions" open={Boolean(rowMenu.menu && rowKey(rowMenu.menu.row) === key)} onOpen={(at) => rowMenu.openAt(row, at)} />
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -433,6 +431,7 @@ export function TableView<T>({
                         ) : null}
                       </td>
                     ))}
+                    {menuCol && <td className={styles.menuCell} />}
                   </tr>
                 )}
                 {!collapsed && (onNew || onCreate) && (
@@ -481,6 +480,7 @@ export function TableView<T>({
                   </td>
                 );
               })}
+              {menuCol && <td className={styles.menuCell} />}
             </tr>
           </tfoot>
         </table>
@@ -533,30 +533,24 @@ export function TableView<T>({
         </Popover>
       )}
 
-      {rowMenu && (
-        <Popover anchor={rowMenu.anchor} label="Row actions" onClose={() => setRowMenu(null)}>
-          <div className={styles.menu}>
-            {visibleActions(rowMenu.row).map((a) => {
-              const Icon = a.icon ?? MoreHorizontal;
-              return (
-                <MenuRow
-                  key={a.id}
-                  icon={Icon}
-                  label={a.label}
-                  onClick={() => {
-                    const row = rowMenu.row;
-                    setRowMenu(null);
-                    void run(() => a.run(row));
-                  }}
-                />
-              );
-            })}
-            {onOpen && <MenuRow icon={Maximize2} label="Open" onClick={() => { const row = rowMenu.row; setRowMenu(null); onOpen(row); }} />}
-          </div>
-        </Popover>
+      {rowMenu.menu && (
+        <ContextMenu
+          at={rowMenu.menu.at}
+          label="Row actions"
+          onClose={rowMenu.close}
+          items={rowMenuItems(rowMenu.menu.row, onOpen, visibleActions(rowMenu.menu.row), (action) => void run(action))}
+        />
       )}
     </div>
   );
+}
+
+/** A row's context menu: Open first, then its actions (destructive ones last, in red). */
+export function rowMenuItems<T>(row: T, onOpen: ((row: T) => void) | undefined, actions: RowAction<T>[], run: (action: () => Promise<unknown> | void) => void): ContextMenuItem[] {
+  return [
+    ...(onOpen ? [{ id: '__open', label: 'Open', icon: Maximize2, run: () => onOpen(row) }] : []),
+    ...actions.map((a) => ({ id: a.id, label: a.label, icon: a.icon, danger: a.danger, run: () => run(() => a.run(row)) })),
+  ];
 }
 
 function MenuRow({ icon: Icon, label, onClick }: { icon: typeof ArrowUp; label: string; onClick: () => void }) {

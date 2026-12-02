@@ -56,7 +56,7 @@
 .primaryButton {
   border: 0;
   background: var(--bm-blue, var(--sg-primary));
-  color: #fff;
+  color: var(--color-text-inverse);
 }
 
 .primaryButton:disabled {

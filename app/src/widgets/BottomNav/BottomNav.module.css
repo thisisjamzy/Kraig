@@ -44,11 +44,11 @@
 
 .itemActive {
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .itemActive:hover {
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .srLabel {
@@ -73,7 +73,7 @@
   height: 56px;
   border-radius: 6px;
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   text-decoration: none;
   box-shadow: 0 8px 24px color-mix(in srgb, var(--sg-neutral-900) 20%, transparent);
   transition: transform 0.15s ease;

@@ -12,6 +12,8 @@
 // by the notification rules with the applied plan only.
 
 import type { PlanLine } from './planDraft';
+import type { PlannedDebtConfidence } from '@/src/shared/firestore/types';
+import { countsInScenario } from '@/src/viewmodels/plannedDebt';
 
 export type EngineScenario = 'cautious' | 'expected' | 'optimistic';
 
@@ -25,6 +27,8 @@ export interface EngineIncome {
   received: boolean;
   /** Irregular income: the lowest and highest of the last 6 months (Cautious and Optimistic use them). */
   range?: { low: number; high: number } | null;
+  /** A planned debt's income: counted only in the scenarios its confidence allows (plannedDebt.ts). */
+  confidence?: PlannedDebtConfidence | null;
 }
 
 export interface EngineInput {
@@ -35,8 +39,10 @@ export interface EngineInput {
   income: EngineIncome[];
   /** Scheduled outflows: lines with a month. Unscheduled (backlog) lines are ignored. */
   lines: Pick<PlanLine, 'key' | 'name' | 'kind' | 'need' | 'month' | 'due' | 'amount'>[];
-  /** Transfer fees, as expenses on their date. */
+  /** Transfer fees, as expenses on their date (recorded ones and planned transfers' fees). */
   fees: { date: Date; amount: number }[];
+  /** A planned debt's planned repayments: out on their date, in the same scenarios as its income. */
+  plannedOut?: { date: Date; amount: number; name: string; confidence: PlannedDebtConfidence | null }[];
   scenario: EngineScenario;
   cushion: number;
 }
@@ -138,6 +144,7 @@ export function runEngine(input: EngineInput): EngineResult {
 
   for (const i of input.income) {
     if (!inHorizon.has(i.month)) continue;
+    if (i.confidence !== undefined && !countsInScenario(i.confidence, scenario)) continue;
     const amount = incomeAmount(i, scenario);
     if (amount <= 0) continue;
     const d = i.date < t0 ? t0 : i.date;
@@ -164,6 +171,16 @@ export function runEngine(input: EngineInput): EngineResult {
     if (line.kind === 'savings') m.savings += line.amount;
     else if (line.need === 'nice') m.flexible += line.amount;
     else m.fixed += line.amount;
+  }
+  for (const r of input.plannedOut ?? []) {
+    const month = monthOf(r.date);
+    if (!inHorizon.has(month) || r.amount <= 0 || !countsInScenario(r.confidence, scenario)) continue;
+    const d = r.date < t0 ? t0 : r.date;
+    const e = at(d);
+    e.out += r.amount;
+    e.events.push({ name: r.name, amount: -r.amount });
+    tot(month).fixed += r.amount;
+    tot(month).must += r.amount;
   }
   for (const f of input.fees) {
     const month = monthOf(f.date);

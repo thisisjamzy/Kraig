@@ -13,6 +13,9 @@ import { NOTIFICATION_TYPES, MODULE_OF, TYPE_LABEL, type NotificationModule } fr
 import { START_PAGES, type DateFormat } from '@/src/shared/firestore/preferences';
 import { useFormLink } from '@/src/shared/navigation/useFormLink';
 import { sectionInfo, type SettingsLogic, type SettingsSection } from '@/src/logic/settingsCenter/useLogic';
+import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
+import { findStaleLinks, fixStaleLinks } from '@/src/shared/firestore/staleLinkWrites';
+import type { StaleLink } from '@/src/shared/budget/staleLinks';
 import pkg from '@/package.json';
 import styles from './Settings.module.css';
 
@@ -495,7 +498,71 @@ function Tools() {
           </Row>
         ))}
       </Group>
+      <Group title="Advanced">
+        <StaleLinksTool />
+      </Group>
     </>
+  );
+}
+
+/**
+ * Basket links naming a month other than the month of their date (brief 2
+ * Dec 2026). Check counts them and shows a few; Fix removes the stale
+ * month (the basket and item stay linked). Figures already count each
+ * payment in the month of its date, so Fix changes no total.
+ */
+function StaleLinksTool() {
+  const { user } = useFirebaseUser();
+  const [state, setState] = useState<{ linked: number; stale: StaleLink[] } | null>(null);
+  const [busy, setBusy] = useState<'check' | 'fix' | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const monthName = (key: string) => new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  async function check() {
+    if (!user) return;
+    setBusy('check');
+    setMessage(null);
+    try {
+      setState(await findStaleLinks(user.uid));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not check. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function fix() {
+    if (!user || !state?.stale.length) return;
+    setBusy('fix');
+    try {
+      const n = await fixStaleLinks(user.uid, state.stale);
+      setMessage(`${n} ${n === 1 ? 'link' : 'links'} fixed.`);
+      setState(await findStaleLinks(user.uid));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not fix them. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  }
+  const stale = state?.stale ?? [];
+  const description = !state
+    ? 'Payments linked to a basket item for a month other than the month of their date. They count in the month of their date.'
+    : stale.length
+      ? `${stale.length} of ${state.linked} linked payments name another month. ${stale
+          .slice(0, 3)
+          .map((x) => `${x.description || 'A payment'} on ${x.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} named ${monthName(x.storedMonth)}, counts in ${monthName(x.dateMonth)}`)
+          .join('; ')}.`
+      : `All ${state.linked} linked payments match the month of their date.`;
+  return (
+    <Row label="Basket links with another month" description={message ? `${description} ${message}` : description}>
+      {stale.length ? (
+        <button type="button" className={styles.button} disabled={busy !== null} onClick={() => void fix()}>
+          {busy === 'fix' ? 'Fixing…' : 'Fix'}
+        </button>
+      ) : (
+        <button type="button" className={styles.button} disabled={busy !== null || !user} onClick={() => void check()}>
+          {busy === 'check' ? 'Checking…' : state ? 'Check again' : 'Check'}
+        </button>
+      )}
+    </Row>
   );
 }
 

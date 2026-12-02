@@ -6,6 +6,6 @@
 
 import { BasketItemForm } from '@/src/forms/BasketItemForm/BasketItemForm';
 
-export function BucketLineItemFormScreen({ goalId, itemId }: { goalId: string; itemId?: string }) {
-  return <BasketItemForm goalId={goalId} itemId={itemId} />;
+export function BucketLineItemFormScreen({ goalId, itemId, month }: { goalId: string; itemId?: string; month?: string }) {
+  return <BasketItemForm goalId={goalId} itemId={itemId} month={month} />;
 }

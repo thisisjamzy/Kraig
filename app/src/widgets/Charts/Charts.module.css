@@ -118,7 +118,7 @@
 .info[aria-expanded='true'] {
   border-color: var(--c-primary);
   background: var(--c-primary);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .infoSmall {
@@ -156,7 +156,7 @@
 
 .scale button[aria-pressed='true'] {
   background: var(--c-primary);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .guide {

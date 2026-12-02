@@ -30,6 +30,8 @@ import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { showToast } from '@/src/widgets/Toast/Toast';
 import { BUDGET_TYPES, NotificationsLink } from '@/src/widgets/Notifications/NotificationsLink';
 import { SummaryCards } from './SummaryCards';
+import { FundingBlock } from '@/src/widgets/Funding/FundingBlock';
+import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
 import { AttentionCard, PlanCards, attentionItems } from './PlanCards';
 import { TopBarControls } from '@/src/widgets/AppShell/TopBarSlot';
 import { useReadyToPay } from '@/src/shared/hooks/useReadyToPay';
@@ -86,7 +88,8 @@ export function BudgetMonthPage({ month, data, onMonth }: { month: string; data:
   const monthName = v.title.split(' ')[0];
   const readyCount = v.isCurrent ? ready.entries.length : 0;
   const readyTotal = v.isCurrent ? ready.entries.reduce((sum, e) => sum + e.amount, 0) : 0;
-  const attentionList = attentionItems({ month, monthName, expenses: v.rows.Expense, readyCount, readyTotal, reviewed: v.reviewed, past: v.phase !== 'future' });
+  const funding = useFundingLines(month);
+  const attentionList = attentionItems({ month, monthName, expenses: v.rows.Expense, readyCount, readyTotal, reviewed: v.reviewed, past: v.phase !== 'future', funding: funding.view });
   const peekLine = peek.row ? (v.rows[peek.row.type].find((r) => r.key === peek.row!.key) ?? peek.row) : null;
   const attention = (r: LineRow) => needsAttention(r, v.coverage.byKey);
 
@@ -117,6 +120,8 @@ export function BudgetMonthPage({ month, data, onMonth }: { month: string; data:
           <PlanCards monthName={monthName} totals={v.totals} canPayNow={v.coverage.canPayNow} waiting={v.coverage.waiting} unaccounted={unaccounted} />
 
           <SummaryCards totals={v.totals} currency={v.currency} active={v.tab} onOpen={v.setTab} totalSaved={v.isCurrent ? totalSaved : null} />
+
+          <FundingBlock view={funding.view} month={month} currency={v.currency} />
 
           <AttentionCard
             items={attentionList}

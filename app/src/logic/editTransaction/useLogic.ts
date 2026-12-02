@@ -16,7 +16,7 @@ import { editedTransactionTime, transactionClock } from '@/src/viewmodels/transa
 import { useTimeZone } from '@/src/shared/hooks/useAccountability';
 import { useEffect, useMemo, useState } from 'react';
 import { useFirestoreDoc } from '@/src/shared/firestore/hooks';
-import { useBucketItemOptions, bucketItemKey as linkKey } from '@/src/shared/hooks/useBucketItemOptions';
+import { useBucketItemOptions, bucketItemKey as linkKey, notPlannedNote } from '@/src/shared/hooks/useBucketItemOptions';
 import { transactionRef } from '@/src/shared/firestore/refs';
 import { useAccounts, useCategories, useCurrencyContext } from '@/src/shared/firestore/queries';
 import { updateTransactionWithAggregation, deleteTransactionWithAggregation } from '@/src/shared/firestore/aggregation';
@@ -130,6 +130,9 @@ export function useLogic(transactionId: string) {
   }, [original, seededFor, transactionId, timeZone]);
 
   const bucketItemOptions = useBucketItemOptions({ categoryId, dateValue, current: original?.bucketItem });
+  // The chosen item isn't planned in the month of the date: say so, never block.
+  const chosenItem = bucketItemOptions.find((option) => option.key === bucketItemKey);
+  const bucketItemNote = chosenItem && !chosenItem.planned && dateValue ? notPlannedNote(chosenItem.itemName, dateValue.slice(0, 7)) : null;
 
   async function handleSave() {
     if (!original || !uid || submitting) return;
@@ -215,6 +218,7 @@ export function useLogic(transactionId: string) {
     bucketItemKey,
     setBucketItemKey,
     bucketItemOptions,
+    bucketItemNote,
     amountString,
     setAmountString,
     accountId,

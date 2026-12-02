@@ -254,7 +254,7 @@
 
 .frame[data-layout='phone'] .segmented button[aria-checked='true'] {
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .switch {

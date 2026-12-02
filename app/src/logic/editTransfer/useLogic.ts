@@ -23,7 +23,7 @@ import { useAccounts } from '@/src/shared/firestore/queries';
 import { updateTransferWithAggregation, deleteTransferWithAggregation } from '@/src/shared/firestore/aggregation';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { useUnaccountedWallet, isUnaccountedWallet } from '@/src/shared/hooks/useUnaccountedWallet';
-import { useBucketItemOptions, bucketItemKey as linkKey } from '@/src/shared/hooks/useBucketItemOptions';
+import { useBucketItemOptions, bucketItemKey as linkKey, notPlannedNote } from '@/src/shared/hooks/useBucketItemOptions';
 import { TRANSFER_CATEGORIES } from '@/src/viewmodels/categories';
 import type { FirestoreTransfer } from '@/src/shared/firestore/types';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
@@ -103,6 +103,9 @@ export function useLogic(transferId: string) {
 
   // A Transfer bucket's items use the transfer kind as their category.
   const bucketItemOptions = useBucketItemOptions({ categoryId: kind, dateValue, current: original?.bucketItem });
+  // The chosen item isn't planned in the month of the date: say so, never block.
+  const chosenItem = bucketItemOptions.find((option) => option.key === bucketItemKey);
+  const bucketItemNote = chosenItem && !chosenItem.planned && dateValue ? notPlannedNote(chosenItem.itemName, dateValue.slice(0, 7)) : null;
 
   async function handleSave() {
     if (!original || !uid || submitting) return;
@@ -182,6 +185,7 @@ export function useLogic(transferId: string) {
     bucketItemKey,
     setBucketItemKey,
     bucketItemOptions,
+    bucketItemNote,
     amountString,
     setAmountString,
     chargesString,

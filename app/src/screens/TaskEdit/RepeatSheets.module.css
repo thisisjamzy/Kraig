@@ -73,7 +73,7 @@
   border: none;
   border-radius: 999px;
   background: var(--tf-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-family: inherit;
   font-size: 15px;
   font-weight: 600;
@@ -206,7 +206,7 @@
 
 .dayChip[aria-pressed='true'] {
   background: var(--tf-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .dayChip:focus-visible {

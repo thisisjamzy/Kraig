@@ -268,7 +268,7 @@ export function Database<T>(props: DatabaseProps<T>) {
       ) : shown.length === 0 && rows.length > 0 ? (
         <ListQueryEmpty onClear={db.clearQuery} />
       ) : layout === 'cards' ? (
-        <CardsView label={label} rows={limited} groups={grouped} rowKey={rowKey} properties={cardProps} card={card} db={db} subtotal={subtotalCol} onOpen={props.onOpen} emptyText={emptyText} more={more} />
+        <CardsView label={label} rows={limited} groups={grouped} rowKey={rowKey} properties={cardProps} card={card} db={db} subtotal={subtotalCol} onOpen={props.onOpen} rowActions={props.rowActions} emptyText={emptyText} more={more} />
       ) : layout === 'board' && boardGroup && props.board ? (
         <BoardView
           label={label}

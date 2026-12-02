@@ -154,7 +154,7 @@
 .chip[aria-pressed='true'] {
   border-color: var(--tf-accent);
   background: var(--tf-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .chips,
@@ -368,7 +368,7 @@
   border: none;
   border-radius: 20px;
   background: var(--tf-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font: inherit;
   font-size: 1rem;
   font-weight: 700;

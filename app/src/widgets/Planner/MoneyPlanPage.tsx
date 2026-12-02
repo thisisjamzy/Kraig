@@ -13,7 +13,8 @@ import { GuideProvider, KpiTile, ChartCard } from '@/src/widgets/Charts/ChartCar
 import charts from '@/src/widgets/Charts/Charts.module.css';
 import { compact, money, signedCompact } from '@/src/shared/dashboard/format';
 import { PLAN_GUIDE } from '@/src/shared/planner/guides';
-import { dayLabel, MONTH, shortDay, ymd } from '@/src/viewmodels/planner/days';
+import { dayLabel, dayOf, MONTH, shortDay, ymd } from '@/src/viewmodels/planner/days';
+import { usePlannedDebts } from '@/src/shared/hooks/usePlannedDebts';
 import { describeChanges, HORIZONS, isLocked, type MoneyHorizon } from '@/src/viewmodels/planner/money';
 import type { MoneyPlanLogic } from '@/src/logic/moneyPlan/useMoneyPlan';
 import { Modal } from '@/src/widgets/Modal/Modal';
@@ -25,6 +26,9 @@ import p from './Planner.module.css';
 
 export function MoneyPlanPage({ logic, web = false, initialView = 'list' }: { logic: MoneyPlanLogic; web?: boolean; initialView?: 'list' | 'board' }) {
   const { input, scenario, view, actions, currency, store } = logic;
+  // Planned debts (brief "funding and planned debt", 3.5): markers on the
+  // balance forecast and "At risk" cards.
+  const plannedDebts = usePlannedDebts();
   const [mode, setMode] = useState<'list' | 'board'>(initialView);
   const [applying, setApplying] = useState(false);
   const { run, start, changes } = view;
@@ -114,6 +118,20 @@ export function MoneyPlanPage({ logic, web = false, initialView = 'list' }: { lo
           />
         </div>
 
+        {plannedDebts.atRisk.length > 0 && (
+          <>
+            <h2 className={p.section}>At risk</h2>
+            <div className={p.warn}>
+              {plannedDebts.atRisk.map((r) => (
+                <p key={r.debtId}>
+                  <b>{r.text}</b>{' '}
+                  <a href={`/debts/${r.debtId}`}>Open the planned debt</a>
+                </p>
+              ))}
+            </div>
+          </>
+        )}
+
         <h2 className={p.section}>How your plan looks</h2>
         <div className={p.grid}>
           <ChartCard
@@ -138,6 +156,9 @@ export function MoneyPlanPage({ logic, web = false, initialView = 'list' }: { lo
               dividers={run.cols.slice(1).map((c) => c.start)}
               labels={run.cols.map((c) => ({ day: Math.round((c.start + c.end) / 2), text: c.type === 'month' ? MONTH[ymd(c.end).m - 1] : c.type === 'week' ? shortDay(c.end - 6) : c.label }))}
               lowest={{ day: sim.min.day, value: sim.min.value, text: `${compact(sim.min.value)}, ${shortDay(sim.min.day)}` }}
+              markers={plannedDebts.debts
+                .filter((d) => d.expectedDate && dayOf(d.expectedDate) >= input.today && dayOf(d.expectedDate) <= run.end)
+                .map((d) => ({ day: dayOf(d.expectedDate!), label: d.name }))}
               ariaLabel={`Balance forecast from ${m(input.balance)} today to ${m(sim.end)} on ${dayLabel(run.end)}, lowest ${m(sim.min.value)} on ${dayLabel(sim.min.day)}`}
             />
             {view.dip ? (

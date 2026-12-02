@@ -116,14 +116,16 @@ test('rows swipe right to edit and left to delete; Select is an icon after Searc
   }
   const bar = read('widgets/ListQuery/ListQueryBar.tsx');
   assert.ok(bar.indexOf('aria-label="Search"') < bar.indexOf('{trailing}'), 'trailing tools come after Search');
-  // Wide screens: Edit and Delete at the end of each table row.
-  assert.match(read('screens/Planning/HistoryTable.tsx'), /<RowActions/);
+  // Wide screens: Edit and Delete in each row's context menu (right-click or its "...").
+  assert.match(read('screens/Planning/HistoryTable.tsx'), /<MenuTrigger/);
+  assert.match(read('screens/Planning/HistoryTable.tsx'), /onContextMenu=/);
 });
 
 test('a fully paid basket item can still take a payment; only a closed basket takes its items away', () => {
   const add = read('logic/addTransaction/useLogic.ts');
   assert.doesNotMatch(add, /!item\.completed\)/, 'completed items are no longer filtered out');
-  assert.match(add, /closedMonths\?\.\[occurrenceMonth\]\) return \[\]/);
+  // One option per item (brief 2 Dec 2026): planned in the date's month unless its basket is closed then.
+  assert.match(add, /closedMonths\?\.\[dateMonthKey\] \? null : itemOccurrence/);
   assert.match(read('shared/hooks/useBucketItemOptions.ts'), /!bucket\?\.closedMonths\?\.\[month\]/);
 });
 

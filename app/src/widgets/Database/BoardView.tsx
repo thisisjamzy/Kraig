@@ -103,6 +103,15 @@ export function BoardView<T>({
           if ((e.target as HTMLElement).closest('a, button, input')) return;
           onOpen?.(row);
         }}
+        // Right-click: the card's menu (Move to, its actions, Open), not the browser's.
+        onContextMenu={
+          board.onMove || board.actions?.length || onOpen
+            ? (e) => {
+                e.preventDefault();
+                setMenu({ row, anchor: e.currentTarget });
+              }
+            : undefined
+        }
       >
         {card.render ? (
           card.render(row, new Set(properties.map((c) => c.id)))

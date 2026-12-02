@@ -13,6 +13,8 @@
 //   effect, which shows every balance change before saving. Totals keep
 //   the two apart: Owed (cash debts), Owed (record only), Total owed.
 
+import Link from 'next/link';
+import { CONFIDENCE_LABEL } from '@/src/viewmodels/plannedDebt';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -126,7 +128,10 @@ export function DebtsListScreen() {
       title="Debt"
       sub={debtSentence(s.totalDebt, next ? { name: next.name, amount: next.nextPaymentAmount, date: next.nextPaymentDate! } : null, today, fmt)}
       crumbs={[{ label: 'Money', href: '/home' }, { label: 'Debt', href: '/debts' }]}
-      menu={[{ label: 'New debt', href: forms.hrefFor('new') }]}
+      menu={[
+        { label: 'Record a debt', href: forms.hrefFor('new') },
+        { label: 'Plan a debt', href: '/debts/plan-new' },
+      ]}
       properties={[
         { id: 'owed', label: `You owe · ${s.debtCount} ${s.debtCount === 1 ? 'debt' : 'debts'}`, tone: s.totalDebt > 0 ? 'bad' : 'good', display: <Money value={s.totalDebt} />, sub: `${fmt(s.byType.cash)} counts in your balances` },
         {
@@ -144,6 +149,30 @@ export function DebtsListScreen() {
         <ScreenState loading />
       ) : (
         <>
+          {/* Planned debts (not received yet), then the ones that did not happen. */}
+          {v.planned.length > 0 && (
+            <section className={styles.planned} aria-label="Planned debts">
+              <h2 className={styles.plannedTitle}>Planned</h2>
+              <ul className={styles.plannedList}>
+                {v.planned.map((d) => (
+                  <li key={d.id}>
+                    <Link href={`/debts/${d.id}`} className={styles.plannedRow}>
+                      <span className={styles.plannedChip}>Planned</span>
+                      <span className={styles.plannedName}>
+                        {d.name}
+                        <small>
+                          {d.date ? `Expected ${shortDate(d.date)}` : 'No date'} · {CONFIDENCE_LABEL[d.confidence]}
+                        </small>
+                      </span>
+                      <span className={styles.plannedAmount}>
+                        <Money value={d.amount} />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <Database<DebtRow>
             id="money.debts"
@@ -168,10 +197,14 @@ export function DebtsListScreen() {
               { id: 'repay', label: 'Record a repayment', show: (d) => d.balance > 0, run: (d) => forms.open('repay', d.id) },
               { id: 'plan', label: 'Payment plan', run: (d) => forms.open('plan', d.id) },
               { id: 'wallet', label: 'Change wallet effect', run: (d) => forms.open('wallet', d.id) },
-              { id: 'archive', label: 'Archive', run: (d) => setArchiving(d) },
+              { id: 'archive', label: 'Archive', danger: true, run: (d) => setArchiving(d) },
             ]}
             onOpen={(d) => router.push(`/debts/${d.id}`)}
             onNew={() => forms.open('new')}
+            newTemplates={[
+              { id: 'record', label: 'Record a debt', onSelect: () => forms.open('new') },
+              { id: 'plan', label: 'Plan a debt', onSelect: () => router.push('/debts/plan-new') },
+            ]}
             newLabel="New debt"
             emptyText="No debts. Nice."
           />
@@ -239,6 +272,29 @@ export function DebtsListScreen() {
             </div>
           )}
 
+          {v.notHappened.length > 0 && (
+            <details className={styles.planned}>
+              <summary className={styles.plannedTitle}>Did not happen · {v.notHappened.length}</summary>
+              <ul className={styles.plannedList}>
+                {v.notHappened.map((d) => (
+                  <li key={d.id}>
+                    <Link href={`/debts/${d.id}`} className={styles.plannedRow}>
+                      <span className={styles.plannedChip} data-tone="muted">
+                        Did not happen
+                      </span>
+                      <span className={styles.plannedName}>
+                        {d.name}
+                        <small>{d.date ? `Was expected ${shortDate(d.date)}` : ''}</small>
+                      </span>
+                      <span className={styles.plannedAmount}>
+                        <Money value={d.amount} />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </>
       )}
       {archiving && (

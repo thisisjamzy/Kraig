@@ -41,6 +41,8 @@ const A4 = { width: 595.28, height: 841.89, column: 150 * MM, top: 18 * MM, bott
 const BLACK = rgb(0, 0, 0);
 const GREY = rgb(0.4, 0.4, 0.4);
 const RULE = rgb(0.82, 0.82, 0.82);
+// Over plan: dark red (#9f1239), always with the word "over".
+const OVER = rgb(0.624, 0.071, 0.224);
 
 /** Type sizes: the 80 mm roll is small print; A4 is meant to be read at a glance. */
 const SIZES = {
@@ -157,16 +159,20 @@ function layout(receipt: BasketReceipt, assets: Assets, width: number): Block[] 
   const actualRight = width;
   const plannedRight = width - amountW - gap;
   const nameW = plannedRight - amountW - gap;
-  function tableRow(cells: [string, string, string], font: PDFFont, size: number, color = BLACK, rule: 'thin' | 'solid' | null = 'thin') {
+  function tableRow(cells: [string, string, string], font: PDFFont, size: number, color = BLACK, rule: 'thin' | 'solid' | null = 'thin', over = false) {
     const names = wrap(cells[0], font, size, nameW);
-    const height = names.length * lineH(size) + SIZE.pad * 2;
+    const height = Math.max(names.length * lineH(size), over ? lineH(size) + lineH(SIZE.small) : 0) + SIZE.pad * 2;
     blocks.push({
       height,
       draw: (page, x, top) => {
         const first = top - SIZE.pad - size;
         names.forEach((n, i) => page.drawText(n, { x, y: first - i * lineH(size), size, font, color }));
         right(page, cells[1], x + plannedRight, first, font, size, color);
-        right(page, cells[2], x + actualRight, first, font, size, color);
+        if (over) {
+          // "12,000 over" in dark red: the word sits under the amount so the column keeps its width.
+          right(page, cells[2], x + actualRight, first, bold, size, OVER);
+          right(page, 'over', x + actualRight, first - lineH(SIZE.small), bold, SIZE.small, OVER);
+        } else right(page, cells[2], x + actualRight, first, font, size, color);
         if (rule) page.drawLine({ start: { x, y: top - height }, end: { x: x + width, y: top - height }, thickness: rule === 'solid' ? 0.8 : 0.4, color: rule === 'solid' ? BLACK : RULE });
       },
     });
@@ -211,8 +217,17 @@ function layout(receipt: BasketReceipt, assets: Assets, width: number): Block[] 
       space(SIZE.pad);
       blocks.push({ height: lineH(SIZE.body), draw: (page, x, top) => page.drawText(group.label!, { x, y: top - SIZE.body, size: SIZE.body, font: bold, color: BLACK }) });
     }
-    group.items.forEach((it) => tableRow([it.name, it.plannedText, it.actualText], regular, SIZE.body));
+    group.items.forEach((it) => tableRow([it.name, it.plannedText, it.actualText], regular, SIZE.body, BLACK, 'thin', it.over));
     if (group.subtotal) tableRow(['Subtotal', group.subtotal.planned, group.subtotal.actual], bold, SIZE.body, BLACK, null);
+  }
+
+  // 4b. Baskets printed with it ("Adjustments for <month>")
+  for (const extra of receipt.extras) {
+    dashed();
+    label(`${extra.title}: ${extra.name}`);
+    tableRow([columns.item, columns.planned, columns.actual], bold, SIZE.body, BLACK, 'solid');
+    extra.groups.flatMap((g) => g.items).forEach((it) => tableRow([it.name, it.plannedText, it.actualText], regular, SIZE.body, BLACK, 'thin', it.over));
+    tableRow(['Total', extra.total.planned, extra.total.actual], bold, SIZE.body, BLACK, null);
   }
 
   // 5. Adjustments

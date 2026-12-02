@@ -12,11 +12,12 @@
 
 import { CalendarDays, Clock, FileText, Tag, Target, Wallet } from 'lucide-react';
 import { useLogic } from '@/src/logic/editTransaction/useLogic';
+import { groupedItemOptions } from '@/src/shared/hooks/useBucketItemOptions';
 import { useStrings } from '@/src/strings/useStrings';
 import { CategoryRow } from '@/src/widgets/CategoryPicker/CategoryPicker';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
-import { AmountHero, DateRow, DateTimeRows, TimeRow, ImpactCallout, InputRow, RowGroup, SelectRow, TxPanel, TypeSelector, type TxKind } from '@/src/widgets/TransactionPanel/TransactionPanel';
+import { AmountHero, DateRow, DateTimeRows, TimeRow, ImpactCallout, InputRow, RowGroup, RowNote, SelectRow, TxPanel, TypeSelector, type TxKind } from '@/src/widgets/TransactionPanel/TransactionPanel';
 
 const KIND_OF = { Expense: 'expense', Income: 'income', Savings: 'savings' } as const;
 const TYPE_OF = { expense: 'Expense', income: 'Income', savings: 'Savings' } as const;
@@ -103,10 +104,12 @@ export function EditTransactionScreen({ transactionId }: { transactionId: string
                 label="Budget item"
                 value={v.bucketItemKey}
                 onChange={v.setBucketItemKey}
-                options={v.bucketItemOptions.map((o) => ({ value: o.key, label: o.label }))}
+                groups={groupedItemOptions(v.bucketItemOptions)}
+                display={v.bucketItemOptions.find((o) => o.key === v.bucketItemKey)?.label}
                 placeholder={s.bucketItemNone}
               />
             )}
+            {v.bucketItemNote && <RowNote>{v.bucketItemNote}</RowNote>}
           </RowGroup>
           <RowGroup label="When">
             <DateTimeRows>

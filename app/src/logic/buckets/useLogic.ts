@@ -33,6 +33,8 @@ export interface BucketRow {
   statusTone: 'good' | 'bad' | 'watch' | 'neutral';
   nextDue: Date | null;
   archived: boolean;
+  /** Kept by the app (Debt repayments): never archived by hand. */
+  managed: boolean;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -99,6 +101,7 @@ export function useLogic() {
         ...rowStatus(type, card, bucketLines),
         nextDue: open.length ? open.reduce((min, l) => (l.due! < min ? l.due! : min), open[0].due!) : null,
         archived: Boolean(bucket.archived),
+        managed: Boolean(bucket.managed),
       });
     }
     for (const type of FLOW_TYPES) out[type].sort((a, b) => b.planned - a.planned || a.name.localeCompare(b.name));

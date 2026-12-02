@@ -13,6 +13,8 @@
 
 import { itemCurrencyOf } from '../firestore/currency';
 import { itemSchedule, isRecurring, occurrenceDates, type CadenceBasket } from './cadence';
+import { changeIn, isItemActiveIn } from './itemLife';
+import { fundingFor } from './funding';
 import { incomeModeOf, itemKindOf } from './itemKinds';
 import {
   automationOf,
@@ -112,6 +114,9 @@ export type BudgetItemLike = Pick<
       | 'createdAt'
       | 'closedFor'
       | 'scheduleOverrides'
+      | 'activeFrom'
+      | 'retiredAfter'
+      | 'fundingLineId'
     >
   >;
 
@@ -140,11 +145,19 @@ export function buildLegacyLinks(itemsByBucket: Record<string, BudgetItemLike[]>
   return links;
 }
 
+/** A link with the month it counts in: always the month of the record's date. */
+export type ResolvedLink = { bucketId: string; itemId: string; month: string };
+
+/**
+ * `record.month` is the month of the record's date (brief 2 Dec 2026): a
+ * month stored on an older link is ignored, so changing a transaction's
+ * date moves its spending with it.
+ */
 export function resolveLink(
   record: { id: string; bucketItem?: BucketItemLink | null; month: string },
   legacyLinks: LegacyLinks
-): BucketItemLink | null {
-  if (record.bucketItem) return record.bucketItem;
+): ResolvedLink | null {
+  if (record.bucketItem) return { bucketId: record.bucketItem.bucketId, itemId: record.bucketItem.itemId, month: record.month };
   const legacy = legacyLinks.get(record.id);
   return legacy ? { ...legacy, month: record.month } : null;
 }
@@ -186,13 +199,15 @@ export interface OccurrenceDetail {
  * one; `bucket` is optional so older callers keep the item-only rule.
  */
 export function itemOccurrenceDetail(item: BudgetItemLike, month: string, bucket?: CadenceBasket | null): OccurrenceDetail | null {
+  // Not started yet, or retired (itemLife.ts): no line in this month.
+  if (!isItemActiveIn(item, month)) return null;
   if (item.excludedMonths?.includes(month)) return null;
   const [year, monthNum] = month.split('-').map(Number);
   const spec = itemSchedule(item, bucket);
   if (!spec) return null;
   const recurring = isRecurring(spec);
   // "This and future months" edits: the latest change on or before this month.
-  const change = latestChange(item.changesFrom, month);
+  const change = changeIn(item.changesFrom, month);
   const amount = change?.amount ?? item.amount;
   // A changed due day moves a monthly-style item's day in this month.
   const anchor = change?.dueDay && recurring ? new Date(spec.anchor.getFullYear(), spec.anchor.getMonth(), change.dueDay) : spec.anchor;
@@ -223,16 +238,6 @@ export function itemOccurrenceDetail(item: BudgetItemLike, month: string, bucket
   return { planned: amount * dates.length, isOverride: false, due, movedFrom, dates, unitAmount: amount, frequency: spec.frequency, recurring };
 }
 
-function latestChange(changes: BudgetItemLike['changesFrom'], month: string) {
-  if (!changes) return null;
-  const keys = Object.keys(changes)
-    .filter((key) => key <= month)
-    .sort();
-  if (!keys.length) return null;
-  // Later changes override earlier ones field by field.
-  return keys.reduce<{ amount?: number; dueDay?: number }>((merged, key) => ({ ...merged, ...changes[key] }), {});
-}
-
 export function endpointKey(endpoint: AllocationEndpoint): string {
   if (endpoint.kind === 'item') return itemMonthKey(endpoint.itemId, endpoint.month);
   if (endpoint.kind === 'pool') return 'pool';
@@ -245,6 +250,8 @@ export function itemMonthKey(itemId: string, month: string) {
 
 export interface ItemMonth {
   key: string; // itemMonthKey(itemId, month)
+  /** The income line that pays for it (funding.ts's fundingFor), null for income or none. */
+  fundingLineId: string | null;
   bucketId: string;
   bucketName: string;
   itemId: string;
@@ -400,7 +407,7 @@ export interface MonthBudgetInput {
   // month where something was recorded against them (payments, moves), so
   // archiving never hides money that was actually spent or received.
   buckets: (Pick<FirestoreBucket, 'id' | 'name' | 'currency' | 'type' | 'kind' | 'closedMonths'> &
-    Partial<Pick<FirestoreBucket, 'cadence' | 'cadenceRule' | 'startMonth'>> & { archived?: boolean })[];
+    Partial<Pick<FirestoreBucket, 'cadence' | 'cadenceRule' | 'startMonth' | 'fundingLineId' | 'defaultPaidFrom'>> & { archived?: boolean })[];
   // Set asides: per item id, what was put away (`saved`) and spent from it
   // or withdrawn (`used`) in every month before this one, display
   // currency (setAsideHistory below). Optional: without it a set aside
@@ -454,9 +461,12 @@ export function buildMonthBudget(input: MonthBudgetInput): MonthBudget {
     if (!bucket) continue;
     const bucketType = (bucket.type ?? 'Expense') as BudgetItemType;
     const kind = bucket.kind === 'Fixed' ? 'Fixed' : 'Planned';
-    for (const item of bucketItems) {
-      const occurrence = itemOccurrenceDetail(item, month, bucket);
+    for (const stored of bucketItems) {
+      const occurrence = itemOccurrenceDetail(stored, month, bucket);
       if (!occurrence) continue;
+      // This month's kind (a "from this month onwards" change can move it).
+      const monthKind = changeIn(stored.changesFrom, month)?.itemKind;
+      const item = monthKind ? { ...stored, itemKind: monthKind } : stored;
       const type = itemType(bucketType, item.categoryId, categories);
       const planned = round2(toDisplay(occurrence.planned, itemCurrencyOf(item, bucket)));
       const recurring = occurrence.recurring;
@@ -473,6 +483,7 @@ export function buildMonthBudget(input: MonthBudgetInput): MonthBudget {
       const history = input.setAsideHistory?.get(item.id);
       const entry: ItemMonth = {
         key: itemMonthKey(item.id, month),
+        fundingLineId: fundingFor(item, bucket),
         bucketId,
         bucketName: bucket.name,
         itemId: item.id,
@@ -903,7 +914,7 @@ export function buildMonthBudget(input: MonthBudgetInput): MonthBudget {
 export function setAsideHistory(input: {
   month: string;
   transactions: (Pick<FirestoreTransaction, 'id' | 'accountId' | 'amount' | 'direction' | 'type' | 'bucketItem'> &
-    Partial<Pick<FirestoreTransaction, 'isFrozenSavings'>>)[];
+    Partial<Pick<FirestoreTransaction, 'isFrozenSavings' | 'month' | 'date'>>)[];
   accountType?: Map<string, string>;
   accountCurrency: Map<string, string>;
   baseCurrency: string;
@@ -913,7 +924,9 @@ export function setAsideHistory(input: {
   const seen = new Set<string>();
   for (const t of input.transactions) {
     const link = t.bucketItem;
-    if (!link || link.month >= input.month || seen.has(t.id)) continue;
+    // The month of its date (brief 2 Dec 2026), never a month on the link.
+    const month = t.month ?? (t.date ? monthKeyOf(t.date.toDate()) : link?.month);
+    if (!link || !month || month >= input.month || seen.has(t.id)) continue;
     seen.add(t.id);
     const amount = input.toDisplay(t.amount, input.accountCurrency.get(t.accountId) ?? input.baseCurrency);
     const entry = out.get(link.itemId) ?? { saved: 0, used: 0 };

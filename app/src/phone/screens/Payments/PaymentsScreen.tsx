@@ -8,6 +8,7 @@
 // priorities: what to pay next and where the money runs out. Tapping an
 // open payment opens Mark as paid. Both halves follow ?month=.
 
+import { TransfersToMake } from '@/src/widgets/PlannedTransfers/TransfersToMake';
 import { DueTemplates } from '@/src/widgets/DueTemplates/DueTemplates';
 import { ChangeDateSheet } from '@/src/widgets/ChangeDate/ChangeDateSheet';
 import { useMemo, useState } from 'react';
@@ -57,6 +58,7 @@ export function PaymentsScreen() {
       </header>
       {howOpen && <HowOrdered onClose={() => setHowOpen(false)} />}
       <DueTemplates />
+      <TransfersToMake month={month} currency={p.currency} />
 
       {data.loading ? (
         <ScreenState loading />

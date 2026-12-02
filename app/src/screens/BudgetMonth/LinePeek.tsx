@@ -9,7 +9,13 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowDownLeft, ArrowDownToLine, ArrowLeftRight, ArrowUpRight, Calendar, CalendarX, Check, CircleDot, LayoutGrid, ListChecks, Pencil, Receipt, Repeat, Tag, Wallet, Zap } from 'lucide-react';
+import { DELETE_REFUSED, useItemLife } from '@/src/widgets/ItemLife/ItemLife';
+import { useFundingLines, NOT_DECIDED } from '@/src/shared/hooks/useFundingLines';
+import { fundingFor, fundingOrigin } from '@/src/shared/budget/funding';
+import { isItemActiveIn } from '@/src/shared/budget/itemLife';
+import { FundingUses } from '@/src/widgets/Funding/FundingUses';
+import fundingStyles from '@/src/widgets/Funding/Funding.module.css';
+import { Archive, ArrowDownLeft, ArrowDownToLine, ArrowLeftRight, ArrowUpRight, Calendar, CalendarX, Check, CircleDot, LayoutGrid, ListChecks, Pencil, Receipt, Repeat, Tag, Wallet, Zap } from 'lucide-react';
 import {
   EXPENSE_KIND_LABEL,
   FLOW_NOUN,
@@ -42,6 +48,16 @@ export function LinePeekContent({
 }) {
   const formLink = useFormLink();
   const [busy, setBusy] = useState(false);
+  const life = useItemLife(line.bucketId);
+  // Funded by (brief "funding and planned debt", 1.2.2).
+  const funding = useFundingLines(line.month);
+  const rawItem = funding.itemsById.get(line.itemId) ?? {};
+  const rawBasket = funding.bucketsById.get(line.bucketId);
+  const fundedBy = line.type === 'Income' ? null : fundingFor(rawItem, rawBasket);
+  const fundedFrom = line.type === 'Income' ? null : fundingOrigin(rawItem, rawBasket);
+  // Funded by a planned debt that did not happen: its line no longer applies this month.
+  const fundingLine = fundedBy ? (funding.itemsById.get(fundedBy) as { name?: string; plannedDebtId?: string | null; activeFrom?: string | null; retiredAfter?: string | null } | undefined) : undefined;
+  const unfunded = Boolean(fundingLine?.plannedDebtId && !isItemActiveIn(fundingLine, line.month));
   const money = (n: number) => `${formatAmountValue(n)} ${currency}`;
   const accounts = ctx.accounts.map((a) => ({ value: a.id, label: a.name }));
   const actualLabel = line.type === 'Income' ? 'Received' : line.type === 'Savings' ? 'Saved' : line.type === 'Transfer' ? 'Moved' : 'Spent';
@@ -149,6 +165,28 @@ export function LinePeekContent({
   }
   if (line.type !== 'Income') {
     properties.push({
+      id: 'funding',
+      icon: <ArrowDownLeft />,
+      label: 'Funded by',
+      // The basket's source shows in light text: "Salary, from the basket".
+      display: unfunded ? (
+        <span className={fundingStyles.unfunded}>
+          Unfunded
+          <small>Depended on {fundingLine?.name}</small>
+        </span>
+      ) : fundedBy ? (
+        fundedFrom === 'basket' ? <span className={fundingStyles.inherited}>{funding.nameOf(fundedBy)}, from the basket</span> : funding.nameOf(fundedBy)
+      ) : (
+        <span className={fundingStyles.inherited}>{NOT_DECIDED}</span>
+      ),
+      edit: {
+        type: 'select',
+        value: fundedFrom === 'item' ? fundedBy : null,
+        options: funding.lines.map((l) => ({ value: l.lineId, label: `${l.bucketName}: ${l.name}` })),
+        onSave: (next) => ctx.setField(line, { fundingLineId: typeof next === 'string' && next ? next : null }),
+      },
+    });
+    properties.push({
       id: 'automation',
       icon: <Zap />,
       label: 'Automation',
@@ -235,9 +273,21 @@ export function LinePeekContent({
             {line.type === 'Income' ? 'Mark received' : line.type === 'Savings' ? 'Mark saved' : line.type === 'Transfer' ? 'Mark moved' : 'Mark paid'} ({money(line.left)})
           </button>
         )}
-        <Link href={formLink('basket-item', { basket: line.bucketId, item: line.itemId })} className={styles.ghostButton}>
+        {fundedFrom === 'item' && (rawItem as { fundingLineId?: string | null }).fundingLineId && (
+          <button type="button" className={styles.ghostButton} onClick={() => void ctx.setField(line, { fundingLineId: null })}>
+            Use the basket&apos;s source
+          </button>
+        )}
+        <Link href={formLink('basket-item', { basket: line.bucketId, item: line.itemId, month: line.month })} className={styles.ghostButton}>
           <Pencil size={14} strokeWidth={2.25} aria-hidden /> Edit item
         </Link>
+        <button
+          type="button"
+          className={styles.ghostButton}
+          onClick={() => life.askRetire({ bucketId: line.bucketId, itemId: line.itemId, name: line.name }, line.month, life.canDelete({ bucketId: line.bucketId, itemId: line.itemId, name: line.name }) ? undefined : DELETE_REFUSED)}
+        >
+          <Archive size={14} strokeWidth={2.25} aria-hidden /> Retire
+        </button>
         <button
           type="button"
           className={styles.ghostButton}
@@ -255,6 +305,8 @@ export function LinePeekContent({
           <CalendarX size={14} strokeWidth={2.25} aria-hidden /> Remove from {monthTitle(line.month)}
         </button>
       </div>
+      {line.type === 'Income' && <FundingUses lineId={line.itemId} month={line.month} />}
+      {life.dialogs}
       {/* A side peek is narrow: the block reads as rows (container query). */}
       <PropertiesBlock properties={properties} columns={compactTitle ? 1 : undefined} />
     </>

@@ -255,7 +255,7 @@
 
 .segment[aria-checked='true'] {
   background: var(--tf-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .segment:focus-visible {
@@ -359,7 +359,7 @@ input:focus-visible + .switch {
   border: none;
   border-radius: 20px;
   background: var(--tf-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-family: inherit;
   font-size: 18px;
   font-weight: 600;
@@ -588,7 +588,7 @@ input:focus-visible + .switch {
 
 .sheetCreateSubmit {
   background: var(--tf-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .sheetCreateSubmit:disabled {
@@ -705,7 +705,7 @@ input:focus-visible + .switch {
 .calendarRoot.calendarRoot:not(:has([data-selection-start])) .dayCell[data-selected] .dayCellInner {
   border-radius: 50%;
   background: var(--tf-accent);
-  color: #fff;
+  color: var(--color-text-inverse);
 }
 .calendarHeader {
   display: flex;
@@ -779,7 +779,7 @@ input:focus-visible + .switch {
 
 .dayCell[data-selected] .dayCellInner {
   background: var(--tf-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .dayCell[data-disabled] .dayCellInner {
@@ -795,7 +795,7 @@ input:focus-visible + .switch {
 .dayCell[data-selection-start] .dayCellInner,
 .dayCell[data-selection-end] .dayCellInner {
   background: var(--tf-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .dayCell[data-selected]:not([data-selection-start]):not([data-selection-end]) .dayCellInner {

@@ -20,6 +20,8 @@ import { convert, itemCurrencyOf } from '@/src/shared/firestore/currency';
 import type { ForecastFacts } from '@/src/shared/notifications/rules';
 import { isOpen, monthKey, remaining, shiftMonth } from '@/src/viewmodels/plans/model';
 import { applyDraft, UNSCHEDULED, type IncomeLine, type PlanChange, type PlanLine } from '@/src/viewmodels/plans/planDraft';
+import { usePlannedTransfers } from '@/src/shared/hooks/usePlannedTransfers';
+import { usePlannedDebts } from '@/src/shared/hooks/usePlannedDebts';
 import { cushionStreak, defaultCushion, pastMonthLows, runEngine, type EngineInput, type EngineScenario } from '@/src/viewmodels/plans/engine';
 import { autoAllocate, type Candidate, type Placement } from '@/src/viewmodels/plans/allocate';
 import { isSavingsAccount } from '@/src/viewmodels/wallets';
@@ -193,19 +195,45 @@ export function usePlanModel() {
   const usableSavings = accounts.filter((a) => !a.archived && isSavingsAccount(a) && a.usableForPlan);
   const startBalance = r2(data.balance.spending + usableSavings.reduce((s, a) => s + convert(a.currentBalance, a.currency, ctx.display, ctx.rates), 0));
   const cushion = draftDoc?.cushion ?? defaultCushion(lines, current);
-  const fees = useMemo(() => data.transfers.filter((t) => t.date >= today && t.charges > 0).map((t) => ({ date: t.date, amount: t.charges })), [data, today]);
+  // Planned transfers' fees count too (brief "funding and planned debt",
+  // 2.4): moves between your own wallets net out in the one balance, their
+  // fees do not.
+  const planned = usePlannedTransfers(current);
+  const plannedDebts = usePlannedDebts();
+  const fees = useMemo(
+    () => [
+      ...data.transfers.filter((t) => t.date >= today && t.charges > 0).map((t) => ({ date: t.date, amount: t.charges })),
+      ...planned.all.filter((t) => t.fee > 0).map((t) => ({ date: t.needBy ?? t.expectedDate ?? today, amount: t.fee })),
+    ],
+    [data, today, planned.all]
+  );
+  // A planned debt's income and repayments follow its confidence.
+  const plannedOut = useMemo(
+    () => plannedDebts.debts.flatMap((d) => d.plannedRepayments.map((r) => ({ date: r.date, amount: r.amount, name: `${d.name} repayment`, confidence: d.confidence }))),
+    [plannedDebts.debts]
+  );
   const inputFor = (planLines: PlanLine[]): EngineInput => ({
     today,
     months,
     startBalance,
-    income: income.map((i) => ({ key: i.key, name: i.name, month: i.month, date: i.date, amount: i.amount, received: i.received, range: i.range })),
+    income: income.map((i) => ({
+      key: i.key,
+      name: i.name,
+      month: i.month,
+      date: i.date,
+      amount: i.amount,
+      received: i.received,
+      range: i.range,
+      ...(plannedDebts.confidenceOfLine.has(i.itemId) ? { confidence: plannedDebts.confidenceOfLine.get(i.itemId)! } : {}),
+    })),
     lines: planLines.filter((l) => l.month && !l.paid),
     fees,
+    plannedOut,
     scenario,
     cushion,
   });
-  const appliedInput = useMemo(() => inputFor(lines), [lines, months, startBalance, income, fees, scenario, cushion]); // eslint-disable-line react-hooks/exhaustive-deps
-  const draftInput = useMemo(() => inputFor(withSuggestions), [withSuggestions, months, startBalance, income, fees, scenario, cushion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const appliedInput = useMemo(() => inputFor(lines), [lines, months, startBalance, income, fees, plannedOut, plannedDebts.confidenceOfLine, scenario, cushion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const draftInput = useMemo(() => inputFor(withSuggestions), [withSuggestions, months, startBalance, income, fees, plannedOut, plannedDebts.confidenceOfLine, scenario, cushion]); // eslint-disable-line react-hooks/exhaustive-deps
   const applied = useMemo(() => runEngine(appliedInput), [appliedInput]);
   const forecast = useMemo(() => runEngine(draftInput), [draftInput]);
 
@@ -276,6 +304,8 @@ export function usePlanModel() {
     streak,
     candidatesOf,
     forecastFacts,
+    /** Planned debts that fund items due before they arrive. */
+    atRisk: plannedDebts.atRisk,
   };
 }
 

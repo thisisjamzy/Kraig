@@ -5,6 +5,7 @@
 
 import { TimeField } from '@/src/shared/ui/TimePicker/TimePicker';
 import { useLogic } from '@/src/logic/editTransfer/useLogic';
+import { groupedItemOptions } from '@/src/shared/hooks/useBucketItemOptions';
 import { useStrings } from '@/src/strings/useStrings';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { FieldCard, FieldRow, FormFrame, MoreOptions, SelectField, formFrameStyles as ff } from '@/src/widgets/FormFrame/FormFrame';
@@ -21,6 +22,7 @@ export function EditTransferScreen({ transferId }: { transferId: string }) {
     bucketItemKey,
     setBucketItemKey,
     bucketItemOptions,
+    bucketItemNote,
     amountString,
     setAmountString,
     chargesString,
@@ -143,10 +145,11 @@ export function EditTransferScreen({ transferId }: { transferId: string }) {
                 label={strings.editTransaction.bucketItemLabel}
                 value={bucketItemKey}
                 onChange={setBucketItemKey}
-                options={bucketItemOptions.map((o) => ({ value: o.key, label: o.label }))}
+                groups={groupedItemOptions(bucketItemOptions)}
                 placeholder={strings.editTransaction.bucketItemNone}
               />
             )}
+            {bucketItemNote && <p className={ff.hint}>{bucketItemNote}</p>}
           </MoreOptions>
         </>
       )}

@@ -103,8 +103,9 @@ export function ReadyToPayCard({ page = false }: { page?: boolean }) {
                   </span>
                 )}
                 <span>
-                  {FLOW_LABEL[e.flow]} · {e.bucketName}
+                  {e.bucketName} · {FLOW_LABEL[e.flow]}
                   {e.fee ? ` · fee ${money(e.fee)}` : ''}
+                  {e.coverNote ? ` · ${e.coverNote}` : ''}
                 </span>
               </span>
               <label className={styles.amount}>
@@ -159,7 +160,7 @@ export function ReadyToPayCard({ page = false }: { page?: boolean }) {
             {q.waiting.map((e) => (
               <li key={e.id}>
                 <span>
-                  {e.name} · waiting for {e.waitingFor}
+                  {e.name} · {e.coverNote ?? `waiting for ${e.waitingFor}`}
                 </span>
                 <span>
                   {money(e.amount)} {q.currency}

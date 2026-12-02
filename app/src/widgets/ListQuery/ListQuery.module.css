@@ -69,7 +69,7 @@
   padding: 0 4px;
   border-radius: 999px;
   background: var(--lq-primary, var(--color-brand));
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-size: 0.625rem;
   font-weight: 700;
 }
@@ -534,7 +534,7 @@
 .presetGrid button[aria-pressed='true'],
 .customRow button[aria-pressed='true'] {
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .customRow {

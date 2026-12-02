@@ -30,6 +30,8 @@ import { formPageHref, peekAwareParams } from '@/src/shared/navigation/formPeek'
 import { useFormLink } from '@/src/shared/navigation/useFormLink';
 import { addMonths, monthKeyOf, monthTitleOf } from '@/src/shared/budget/monthBudget';
 import { useIncomeLines } from '@/src/logic/debtForm/planFields';
+import { useFundingLines, NOT_DECIDED } from '@/src/shared/hooks/useFundingLines';
+export { NOT_DECIDED };
 import { BASKET_CADENCES, CADENCE_LABEL, basketCadenceOf, parseRRule } from '@/src/shared/budget/cadence';
 import type { BasketCadence, FirestoreBucket, FirestoreBucketLineItem } from '@/src/shared/firestore/types';
 
@@ -88,6 +90,9 @@ export function useLogic(basketId: string | null = null) {
   const [cadenceRule, setCadenceRule] = useState('');
   const repeats: 'monthly' | 'once' = cadence === 'Once' ? 'once' : 'monthly';
   const [paidFrom, setPaidFrom] = useState('');
+  // Funded by: the income line that pays for it ('' = Not decided yet).
+  const [fundingLineId, setFundingLineId] = useState('');
+  const funding = useFundingLines(startMonth);
   const [targetAmount, setTargetAmount] = useState('');
   const [deadline, setDeadline] = useState('');
   const [currency, setCurrency] = useState('');
@@ -106,6 +111,7 @@ export function useLogic(basketId: string | null = null) {
     setCadence(basketCadenceOf(existing));
     setCadenceRule(existing.cadenceRule ?? '');
     setPaidFrom(existing.defaultPaidFrom ?? '');
+    setFundingLineId(existing.fundingLineId ?? (existing.defaultPaidFrom?.startsWith('income:') ? existing.defaultPaidFrom.slice(7) : ''));
     setTargetAmount(existing.targetAmount ? String(existing.targetAmount) : '');
     setDeadline(existing.deadline ? existing.deadline.toDate().toISOString().slice(0, 10) : '');
     setCurrency(existing.currency ?? '');
@@ -157,6 +163,8 @@ export function useLogic(basketId: string | null = null) {
       cadence,
       cadenceRule: cadence === 'Custom' ? cadenceRule.trim() : null,
       defaultPaidFrom: showPaidFrom ? paidFrom || null : null,
+      // Income baskets are never funded by a line.
+      fundingLineId: type === 'Income' ? null : fundingLineId || null,
       automationDefault: automation || null,
       targetAmount: type === 'Savings' && Number(targetAmount) > 0 ? Number(targetAmount) : null,
     };
@@ -206,6 +214,9 @@ export function useLogic(basketId: string | null = null) {
     setCadenceRule,
     ruleValid,
     showPaidFrom,
+    fundingLineId,
+    setFundingLineId,
+    fundingGroups: funding.groups,
     paidFrom,
     setPaidFrom,
     paidFromGroups,

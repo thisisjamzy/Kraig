@@ -123,7 +123,7 @@ p.muted {
 
 .seg button[aria-pressed='true'] {
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .field {
@@ -185,7 +185,7 @@ p.muted {
 
 .button[data-primary] {
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .button:disabled {
@@ -211,7 +211,7 @@ p.muted {
 .small[data-primary] {
   border-color: var(--color-brand);
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .scenario {
@@ -1173,4 +1173,27 @@ span.grip {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* A planned debt on its expected day (brief "funding and planned debt", 3.5.2). */
+.debtMarker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px dotted var(--color-money-debt-fg);
+  pointer-events: auto;
+}
+
+.debtMarkerLabel {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--color-money-debt-bg);
+  color: var(--color-money-debt-fg);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
 }

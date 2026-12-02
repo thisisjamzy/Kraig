@@ -17,6 +17,7 @@ import { usePeriod } from '@/src/shared/dashboard/usePeriod';
 import { cardsIn, MONEY_LAYOUT } from '@/src/shared/dashboard/layouts';
 import { moneyDashboard, type MoneyInput } from '@/src/viewmodels/dashboard/money';
 import { moneyVerdict } from '@/src/viewmodels/dashboard/verdict';
+import { isRealDebt } from '@/src/viewmodels/plannedDebt';
 import type { FirestoreDebt, FirestoreReconciliation, FirestoreRepayment } from '@/src/shared/firestore/types';
 
 const MONTHLY: Record<string, number> = { weekly: 52 / 12, biweekly: 26 / 12, monthly: 1, yearly: 1 / 12 };
@@ -25,7 +26,10 @@ export function useMoneyDashboard() {
   const fin = useFinanceData();
   const { user } = useFirebaseUser();
   const uid = user?.uid;
-  const debts = useFirestoreCollection<FirestoreDebt>(useMemo(() => (uid ? query(debtsRef(uid), where('archivedAt', '==', null)) : null), [uid]));
+  const debtDocs = useFirestoreCollection<FirestoreDebt>(useMemo(() => (uid ? query(debtsRef(uid), where('archivedAt', '==', null)) : null), [uid]));
+  // Planned debts (not received) and ones that did not happen count in no debt figure.
+  const realDebts = useMemo(() => debtDocs.data.filter(isRealDebt), [debtDocs.data]);
+  const debts = { ...debtDocs, data: realDebts };
   // Each open debt's repayments, for Debt over time: one listener per debt
   // (the rules have no collection-group match for repayments).
   const [repaymentsByDebt, setRepaymentsByDebt] = useState<Record<string, { date: Date; amount: number }[]>>({});

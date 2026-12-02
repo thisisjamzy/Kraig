@@ -33,6 +33,7 @@ import { Modal } from '@/src/widgets/Modal/Modal';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { MonthGrid } from '@/src/widgets/TimeCalendar/MonthGrid';
 import { PriorityList } from './PriorityList';
+import { TransfersToMake } from '@/src/widgets/PlannedTransfers/TransfersToMake';
 import styles from './Payments.module.css';
 
 const SHORT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
@@ -128,6 +129,8 @@ export function PaymentsScreen() {
       </TopBarActions>
 
       <DueTemplates />
+      {/* Planned transfers between wallets, before anything else is paid. */}
+      <TransfersToMake month={month} currency={p.currency} />
       <div className={styles.kindTabs} role="tablist" aria-label="Which payments">
         {FILTERS.map((f) => (
           <button key={f.key} type="button" role="tab" aria-selected={filter === f.key} onClick={() => setFilter(f.key)}>

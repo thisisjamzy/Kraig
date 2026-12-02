@@ -10,7 +10,7 @@
 // Impact, then "Create basket" and the text button "Create and add items".
 // No corner checkmark.
 
-import { useLogic, BASKET_TYPES, BASKET_TYPE_LABEL, CADENCE_OPTIONS } from '@/src/logic/createBucket/useLogic';
+import { useLogic, BASKET_TYPES, BASKET_TYPE_LABEL, CADENCE_OPTIONS, NOT_DECIDED } from '@/src/logic/createBucket/useLogic';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { FieldCard, FieldRow, FormFrame, ImpactCard, MoreOptions, SegmentedField, SelectField, formFrameStyles as ff } from '@/src/widgets/FormFrame/FormFrame';
 import styles from './BasketForm.module.css';
@@ -66,6 +66,17 @@ export function BasketForm({ basketId = null }: { basketId?: string | null }) {
                 { value: 'Variable', label: 'Variable' },
               ]}
               hint={v.kind === 'Fixed' ? 'Set bills: rent, school fees, subscriptions.' : 'A limit used through the month: food, transport.'}
+            />
+          )}
+
+          {/* Funded by: which planned income line pays for this basket (funding.ts). */}
+          {v.showPaidFrom && (
+            <SelectField
+              label="Funded by"
+              value={v.fundingLineId}
+              onChange={v.setFundingLineId}
+              groups={[...v.fundingGroups, { label: ' ', options: [{ value: '', label: NOT_DECIDED }] }]}
+              placeholder={NOT_DECIDED}
             />
           )}
 

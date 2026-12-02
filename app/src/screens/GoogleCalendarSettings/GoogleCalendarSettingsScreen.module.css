@@ -83,7 +83,7 @@
   border: none;
   border-radius: 20px;
   background: var(--tf-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-family: inherit;
   font-size: 16px;
   font-weight: 600;

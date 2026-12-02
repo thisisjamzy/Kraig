@@ -9,7 +9,8 @@ import { ItemCloseBar, itemCloseMenu } from '@/src/widgets/ItemClose/ItemClose';
 import { DismissibleCta } from '@/src/phone/widgets/DismissibleCard/DismissibleCard';
 import { useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, ArrowLeft, ArrowLeftRight, MoreHorizontal, Pencil, Sparkles, Undo2 } from 'lucide-react';
+import { AlertCircle, Archive, ArrowLeft, ArrowLeftRight, MoreHorizontal, Pencil, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { DELETE_REFUSED, useItemLife } from '@/src/widgets/ItemLife/ItemLife';
 import { useLogic } from '@/src/logic/planningItem/useLogic';
 import { useLogic as useItemMonth } from '@/src/logic/bucketItemMonth/useLogic';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
@@ -55,6 +56,10 @@ function ItemBody({ it, entry }: { it: ReturnType<typeof useLogic>; entry: ItemM
   });
   const [editingAmount, setEditingAmount] = useState(false);
   const [confirmSkip, setConfirmSkip] = useState(false);
+  const life = useItemLife(entry.bucketId);
+  const raw = data.itemsByBucket[entry.bucketId]?.find((i) => i.id === entry.itemId);
+  const lifeItem = { bucketId: entry.bucketId, itemId: entry.itemId, name: entry.name, legacyPayments: (raw?.payments?.length ?? 0) + (raw?.expenseId || raw?.transferId ? 1 : 0) };
+  const managed = data.buckets.find((b) => b.id === entry.bucketId)?.managed;
   const income = entry.type === 'Income';
   // Still needs action: never settled, or settled with part left open.
   const over = prompt?.kind === 'over' || prompt?.kind === 'uncovered';
@@ -72,7 +77,7 @@ function ItemBody({ it, entry }: { it: ReturnType<typeof useLogic>; entry: ItemM
         }
         right={
           <>
-            <Link href={`/edit-basket-item/${entry.bucketId}/${entry.itemId}`} className={p.roundButton} aria-label="Edit item">
+            <Link href={`/edit-basket-item/${entry.bucketId}/${entry.itemId}?month=${month}`} className={p.roundButton} aria-label="Edit item">
               <Pencil size={17} strokeWidth={2} />
             </Link>
             <ActionMenu
@@ -93,6 +98,15 @@ function ItemBody({ it, entry }: { it: ReturnType<typeof useLogic>; entry: ItemM
                   ? [{ key: 'skip', label: `Skip ${monthTitle(month)}`, icon: <Undo2 size={14} strokeWidth={2} />, onSelect: () => setConfirmSkip(true) }]
                   : []),
                 ...itemCloseMenu(it, entry),
+                // The item's life (brief 2 Dec 2026): Retire, or Delete when nothing was recorded.
+                ...(managed
+                  ? []
+                  : life.canDelete(lifeItem)
+                    ? [
+                        { key: 'retire', label: 'Retire', icon: <Archive size={14} strokeWidth={2} />, onSelect: () => life.askRetire(lifeItem, month) },
+                        { key: 'delete', label: 'Delete', icon: <Trash2 size={14} strokeWidth={2} />, onSelect: () => life.askDelete(lifeItem) },
+                      ]
+                    : [{ key: 'retire', label: 'Retire (has payments)', icon: <Archive size={14} strokeWidth={2} />, onSelect: () => life.askRetire(lifeItem, month, DELETE_REFUSED) }]),
               ]}
             />
           </>
@@ -301,6 +315,7 @@ function ItemBody({ it, entry }: { it: ReturnType<typeof useLogic>; entry: ItemM
           onCancel={() => m.setConfirmUndoId(null)}
         />
       )}
+      {life.dialogs}
       {confirmSkip && (
         <ConfirmDialog
           title={`Skip ${monthTitle(month)}?`}

@@ -34,6 +34,7 @@ export function BalanceForecast({
   dividers,
   labels,
   lowest,
+  markers = [],
   ariaLabel,
 }: {
   from: number;
@@ -47,6 +48,8 @@ export function BalanceForecast({
   /** Period labels at their middle day. */
   labels: { day: number; text: string }[];
   lowest: { day: number; value: number; text: string };
+  /** Planned debts on their expected day: a small debt-coloured marker with the name. */
+  markers?: { day: number; label: string }[];
   ariaLabel: string;
 }) {
   const values = [...points.map((x) => x[1]), ...(startPoints ?? []).map((x) => x[1]), buffer, 0];
@@ -103,6 +106,11 @@ export function BalanceForecast({
       >
         {lowest.text}
       </span>
+      {markers.map((mk) => (
+        <span key={`${mk.day}-${mk.label}`} className={p.debtMarker} style={{ left: pct(x(mk.day)) }} title={`${mk.label}, planned`}>
+          <span className={p.debtMarkerLabel}>{mk.label}</span>
+        </span>
+      ))}
       {last && (
         <span
           className={s.dot}

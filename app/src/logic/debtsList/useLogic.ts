@@ -6,6 +6,7 @@
 // data only — a debt's repayment history/trend lives on its own detail
 // screen (src/logic/debtDetail).
 
+import { isRealDebt } from '@/src/viewmodels/plannedDebt';
 import { useEffect, useMemo, useState } from 'react';
 import { onSnapshot, query, where } from 'firebase/firestore';
 import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
@@ -28,9 +29,30 @@ export function useLogic() {
 
   const currency = ctx.display;
 
+  // Planned debts and ones that did not happen are listed apart and count
+  // in no total (brief "funding and planned debt", Part 3).
+  const planned = useMemo(
+    () =>
+      debtDocs
+        .filter((d) => d.status === 'planned' || d.status === 'not_happened')
+        .map((d) => ({
+          id: d.id,
+          name: d.name,
+          lender: d.lender ?? '',
+          status: d.status as 'planned' | 'not_happened',
+          amount: round2(toDisplay(ctx, d.expectedAmount ?? 0, d.currency ?? ctx.base)),
+          date: d.expectedDate?.toDate() ?? null,
+          confidence: d.confidence ?? 'likely',
+          incomeLineId: d.incomeLineId ?? null,
+        }))
+        .sort((a, b) => (a.date?.getTime() ?? Infinity) - (b.date?.getTime() ?? Infinity)),
+    [debtDocs, ctx]
+  );
+
   const debts = useMemo(
     () =>
       debtDocs
+        .filter(isRealDebt)
         .map((debt) => {
           const principal = round2(toDisplay(ctx, debt.principalAmount, ctx.base));
           const balance = round2(toDisplay(ctx, debt.currentBalance, ctx.base));
@@ -204,6 +226,10 @@ export function useLogic() {
   }
 
   return {
+    /** Planned (not received) debts, soonest first. */
+    planned: planned.filter((d) => d.status === 'planned'),
+    /** Planned debts that did not happen, kept with what was tied to them. */
+    notHappened: planned.filter((d) => d.status === 'not_happened'),
     currency,
     debts,
     debtSummary,

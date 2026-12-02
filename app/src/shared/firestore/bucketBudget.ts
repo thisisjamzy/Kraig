@@ -13,8 +13,12 @@
 import {
   arrayRemove,
   arrayUnion,
+  deleteDoc,
   deleteField,
   getDoc,
+  getDocs,
+  query,
+  where,
   runTransaction,
   serverTimestamp,
   setDoc,
@@ -22,10 +26,11 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { getFirebaseFirestore } from '@/src/shared/config/firebaseClient';
-import { accountRef, allocationRef, bucketLineItemRef, bucketRef } from './refs';
+import { accountRef, allocationRef, bucketLineItemRef, bucketRef, paymentQueueRef } from './refs';
+import { keysAfter } from '@/src/shared/budget/itemLife';
 import { convert, round2, type CurrencyContext } from './currency';
 import { writeTransferContribution } from './aggregation';
-import type { AllocationEndpoint, AllocationReason, JustificationReason } from './types';
+import type { AllocationEndpoint, AllocationReason, ItemKind, JustificationReason } from './types';
 import { guardWrite } from './writeGuard';
 
 export async function skipItemMonth(uid: string, bucketId: string, itemId: string, month: string) {
@@ -291,6 +296,111 @@ export async function editMonthLine(
     [`monthOverrides.${month}`]: deleteField(),
     updatedAt: serverTimestamp(),
   });
+}
+
+/** The plan figures an item edit can change (brief 2 Dec 2026, Task 1). */
+export interface PlanChange {
+  amount?: number;
+  dueDay?: number | null;
+  itemKind?: ItemKind;
+}
+
+function addMonth(month: string, delta: number) {
+  const [year, num] = month.split('-').map(Number);
+  const d = new Date(year, num - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Changes an item's plan figures (amount, due day, kind) without
+ * rewriting history:
+ *   - 'month' ("Just <month>"): an override for that month only
+ *     (monthOverrides; the kind as a change in that month that ends the
+ *     next month);
+ *   - 'future' ("From <month> onwards"): a dated change (changesFrom);
+ *     months before it keep the figures they had.
+ * An item that never repeats has only the one month: its own fields change.
+ * `current` is the item's plan in `month` (itemLife.ts's planFor). Amounts
+ * are in the item's currency.
+ */
+export async function editItemPlan(
+  uid: string,
+  bucketId: string,
+  itemId: string,
+  month: string,
+  change: PlanChange,
+  scope: EditScope,
+  current: { amount: number; dueDay: number | null; kind: ItemKind | null; recurring: boolean; due: Date | null }
+) {
+  const ref = bucketLineItemRef(uid, bucketId, itemId);
+  const [year, num] = month.split('-').map(Number);
+  const dayIn = (day: number) => new Date(year, num - 1, Math.min(day, new Date(year, num, 0).getDate()));
+  if (!current.recurring) {
+    const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (change.amount !== undefined) patch.amount = round2(change.amount);
+    if (change.itemKind !== undefined) patch.itemKind = change.itemKind;
+    if (change.dueDay !== undefined) patch.dueDate = change.dueDay ? Timestamp.fromDate(dayIn(change.dueDay)) : null;
+    await updateDoc(ref, patch);
+    return;
+  }
+  const snap = await getDoc(ref);
+  const data = snap.data();
+  const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  if (scope === 'month') {
+    if (change.amount !== undefined || change.dueDay !== undefined) {
+      const day = change.dueDay !== undefined ? change.dueDay : current.dueDay;
+      const due = day ? dayIn(day) : current.due;
+      patch[`monthOverrides.${month}`] = { amount: round2(change.amount ?? current.amount), ...(due ? { dueDate: Timestamp.fromDate(due) } : {}) };
+    }
+    if (change.itemKind !== undefined && change.itemKind !== current.kind) {
+      // Just this month: the kind changes in `month` and goes back after,
+      // unless a later change already sets it then.
+      const next = addMonth(month, 1);
+      patch[`changesFrom.${month}`] = { ...(data?.changesFrom?.[month] ?? {}), itemKind: change.itemKind };
+      if (current.kind && !data?.changesFrom?.[next]?.itemKind) patch[`changesFrom.${next}`] = { ...(data?.changesFrom?.[next] ?? {}), itemKind: current.kind };
+    }
+    await updateDoc(ref, patch);
+    return;
+  }
+  // From this month onwards: merged into any change already starting this
+  // month. Later months' own exceptions stay, they were set on purpose.
+  const existing = data?.changesFrom?.[month] ?? {};
+  patch[`changesFrom.${month}`] = {
+    ...existing,
+    ...(change.amount !== undefined ? { amount: round2(change.amount) } : {}),
+    ...(change.dueDay ? { dueDay: change.dueDay } : {}),
+    ...(change.itemKind !== undefined ? { itemKind: change.itemKind } : {}),
+  };
+  // This month's own exception would hide the change it was just given.
+  patch[`monthOverrides.${month}`] = deleteField();
+  await updateDoc(ref, patch);
+}
+
+/**
+ * Retires an item (brief 2 Dec 2026): `lastMonth` is the last month it
+ * applies in. Later months no longer show it anywhere (Budget, Basket,
+ * Payments, reminders, forecasts: they all derive lines through
+ * itemLife.ts's isItemActiveIn); earlier months keep it with its payments.
+ * Its overrides for later months go, and so do its waiting payment-queue
+ * entries for them (confirmed or skipped ones are a record and stay).
+ * Reminders are derived from the lines, so later months' resolve on their
+ * own. Mirrors archiving a basket. Restore with restoreItem.
+ */
+export async function retireItem(uid: string, bucketId: string, itemId: string, lastMonth: string) {
+  const ref = bucketLineItemRef(uid, bucketId, itemId);
+  const data = (await getDoc(ref)).data();
+  const patch: Record<string, unknown> = { retiredAfter: lastMonth, updatedAt: serverTimestamp() };
+  for (const field of ['scheduleOverrides', 'monthOverrides', 'closedFor'] as const) {
+    for (const key of keysAfter(data?.[field] as Record<string, unknown> | undefined, lastMonth)) patch[`${field}.${key}`] = deleteField();
+  }
+  await updateDoc(ref, patch);
+  const queued = await getDocs(query(paymentQueueRef(uid), where('itemId', '==', itemId)));
+  await Promise.all(queued.docs.filter((d) => d.data().status === 'ready' && d.data().month > lastMonth).map((d) => deleteDoc(d.ref)));
+}
+
+/** Brings a retired item back: it applies again from the month it started. */
+export async function restoreItem(uid: string, bucketId: string, itemId: string) {
+  await updateDoc(bucketLineItemRef(uid, bucketId, itemId), { retiredAfter: deleteField(), updatedAt: serverTimestamp() });
 }
 
 /** Inline property edits on an item (kind, need, priority, automation, notes, ...). */

@@ -80,6 +80,28 @@ import type {
 } from './types';
 import { guardWrite } from './writeGuard';
 
+/**
+ * A basket link as stored: the basket and the item, never a month (brief 2
+ * Dec 2026). The month it counts in is the month of the record's date.
+ */
+export function storedLink(link: BucketItemLink | null | undefined): BucketItemLink | null {
+  return link ? { bucketId: link.bucketId, itemId: link.itemId } : null;
+}
+
+/**
+ * The date a payment for `occurrenceMonth` is recorded on, when it is made
+ * from that month's line (Mark paid, Ready to pay): today when today is in
+ * that month; otherwise the line's own month, so it still counts there now
+ * that the month always comes from the date. A past month takes its last
+ * day, a later month its first. The time of day is kept.
+ */
+export function paymentDateFor(occurrenceMonth: string | undefined, date: Date): Date {
+  if (!occurrenceMonth || occurrenceMonth === monthKey(date)) return date;
+  const [year, month] = occurrenceMonth.split('-').map(Number);
+  const day = occurrenceMonth < monthKey(date) ? new Date(year, month, 0).getDate() : 1;
+  return new Date(year, month - 1, day, date.getHours(), date.getMinutes(), date.getSeconds());
+}
+
 function monthKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
@@ -241,7 +263,7 @@ export function writeTransactionContribution(
     ...(input.isFrozenSavings ? { isFrozenSavings: true } : {}),
     ...(input.type === 'Income' && input.incomeSubtype ? { incomeSubtype: input.incomeSubtype } : {}),
     ...(input.incomeSubtype === 'debt_financing' && input.linkedDebtId && !input.isDebtRepayment ? { linkedDebtId: input.linkedDebtId } : {}),
-    bucketItem: input.bucketItem ?? null,
+    bucketItem: storedLink(input.bucketItem),
     createdBy: input.createdBy,
     createdAt: dateTimestamp,
     loggedAt: serverTimestamp(),
@@ -437,7 +459,7 @@ export async function updateTransactionWithAggregation(
       direction: input.direction,
       signedAmount: newSignedAmount,
       month: newMonth,
-      ...(input.bucketItem !== undefined ? { bucketItem: input.bucketItem } : {}),
+      ...(input.bucketItem !== undefined ? { bucketItem: storedLink(input.bucketItem) } : {}),
       ...unaccountedFlag,
       updatedAt: dateTimestamp,
     });
@@ -838,6 +860,8 @@ export interface CreateTransferInput {
   isHistoricBackfill?: boolean;
   backfillBatchId?: string | null;
   bucketItem?: BucketItemLink | null;
+  // A planned transfer's income line (viewmodels/plans/plannedTransfers.ts).
+  fundingLineId?: string | null;
 }
 
 /**
@@ -892,7 +916,8 @@ export function writeTransferContribution(
     loggedAt: serverTimestamp(),
     ...timeFieldsForCreate(input),
     ...(input.isHistoricBackfill ? { isHistoricBackfill: true, backfillBatchId: input.backfillBatchId ?? null } : {}),
-    bucketItem: input.bucketItem ?? null,
+    bucketItem: storedLink(input.bucketItem),
+    ...(input.fundingLineId ? { fundingLineId: input.fundingLineId } : {}),
   });
   // fromAccountId pays the transfer amount AND the charges; toAccountId
   // only ever receives the transfer amount itself.
@@ -1002,7 +1027,7 @@ export async function updateTransferWithAggregation(uid: string, input: UpdateTr
       amount: input.amount,
       charges: newCharges,
       kind: input.kind,
-      ...(input.bucketItem !== undefined ? { bucketItem: input.bucketItem } : {}),
+      ...(input.bucketItem !== undefined ? { bucketItem: storedLink(input.bucketItem) } : {}),
       updatedAt: dateTimestamp,
     });
 
@@ -1137,11 +1162,13 @@ export interface BasketDefaults {
   targetAmount?: number | null;
   cadence?: BasketCadence | null;
   cadenceRule?: string | null;
+  // The income line that pays for the basket (funding.ts).
+  fundingLineId?: string | null;
 }
 
 const basketDefaults = (input: BasketDefaults) =>
   Object.fromEntries(
-    (['categoryId', 'startMonth', 'repeats', 'defaultPaidFrom', 'automationDefault', 'targetAmount', 'cadence', 'cadenceRule'] as const)
+    (['categoryId', 'startMonth', 'repeats', 'defaultPaidFrom', 'automationDefault', 'targetAmount', 'cadence', 'cadenceRule', 'fundingLineId'] as const)
       .filter((k) => input[k] !== undefined)
       .map((k) => [k, input[k] ?? null])
   );
@@ -1346,6 +1373,9 @@ export interface CreateBucketLineItemInput {
   // .subItems's header) — ticking one off afterward from Bucket Detail goes
   // through toggleBucketLineItemSubItem instead, not this.
   subItems?: BucketLineItemSubItem[];
+  // New items: the first month (yyyy-MM) they apply in (brief 2 Dec 2026).
+  // Left out: since the basket started.
+  activeFrom?: string | null;
 }
 
 /**
@@ -1478,6 +1508,7 @@ function lineItemExtras(input: CreateBucketLineItemInput) {
   if (input.targetAmount !== undefined) out.targetAmount = input.targetAmount;
   if (input.currency !== undefined) out.currency = input.currency || null;
   if (input.targetDate !== undefined) out.targetDate = input.targetDate ? Timestamp.fromDate(input.targetDate) : null;
+  if (input.activeFrom !== undefined) out.activeFrom = input.activeFrom || null;
   return out;
 }
 
@@ -1586,9 +1617,9 @@ export interface MarkBucketLineItemCompleteInput {
   // CreateTransferInput).
   toAccountId?: string | null;
   charges?: number | null;
-  // PRD-BUDGETS-V2.md section 4.3 — which month's occurrence of this item
-  // the payment settles (yyyy-MM). Defaults to the payment date's own month;
-  // differs for an early/late payment (September's rent paid Aug 30).
+  // The month's line this payment is made from (yyyy-MM). Not stored on
+  // the link (brief 2 Dec 2026): when it isn't the date's month, the date
+  // moves into it (paymentDateFor) so the payment counts there.
   occurrenceMonth?: string;
   // Income items only — see FirestoreTransaction.incomeSubtype.
   incomeSubtype?: IncomeSubtype | null;
@@ -1636,18 +1667,16 @@ async function recordBucketLineItemPaymentWrite(
   const db = getFirebaseFirestore();
   const clientId = crypto.randomUUID();
   const categoryType = input.categoryType ?? 'Expense';
-  const bucketItem: BucketItemLink = {
-    bucketId: goalId,
-    itemId: lineItemId,
-    month: input.occurrenceMonth ?? monthKey(input.date),
-  };
+  input = { ...input, date: paymentDateFor(input.occurrenceMonth, input.date) };
+  if (input.occurredAt) input.occurredAt = paymentDateFor(input.occurrenceMonth, input.occurredAt);
+  const bucketItem: BucketItemLink = { bucketId: goalId, itemId: lineItemId };
 
   // A scheduled debt repayment's line: the repayment is recorded on the
   // debt, with its wallet effect (dynamic import: debtSchedule.ts imports
   // this file).
   if (goalId === 'debt-repayments') {
     const { recordScheduledLine } = await import('./debtSchedule');
-    await recordScheduledLine(uid, bucketItem, { amount: paymentAmount, accountId: input.accountId, date: input.date }, ctx);
+    await recordScheduledLine(uid, { ...bucketItem, month: monthKey(input.date) }, { amount: paymentAmount, accountId: input.accountId, date: input.date }, ctx);
     return;
   }
 
@@ -1914,7 +1943,7 @@ async function createDebtWrite(uid: string, input: CreateDebtInput, ctx: Currenc
           // linked to the debt that tracks paying it back.
           incomeSubtype: 'debt_financing',
           linkedDebtId: id,
-          bucketItem: input.credit?.bucketItem ?? null,
+          bucketItem: storedLink(input.credit?.bucketItem),
         },
         accountSnap!.data(),
         ctx
@@ -2025,7 +2054,7 @@ async function recordRepaymentWrite(
           createdBy: uid,
           isDebtRepayment: true,
           linkedDebtId: debt.id,
-          ...(input.bucketItem ? { bucketItem: input.bucketItem } : {}),
+          ...(input.bucketItem ? { bucketItem: storedLink(input.bucketItem) } : {}),
         },
         account,
         ctx

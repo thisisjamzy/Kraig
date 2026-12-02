@@ -17,7 +17,7 @@ import { assignTransactionToItem } from '@/src/shared/firestore/aggregation';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { useBucketItemOptions, bucketItemKey } from '@/src/shared/hooks/useBucketItemOptions';
 import { useBucketLineItemsByBucket } from '@/src/shared/hooks/useBucketLineItemsByBucket';
-import { monthLabel } from '@/src/shared/budget/monthBudget';
+import { monthKeyOf, monthLabel } from '@/src/shared/budget/monthBudget';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
 import type { BucketItemLink, FirestoreBucket, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
 
@@ -53,6 +53,7 @@ export function useLogic(id: string, opts: { transfer?: boolean; assign?: boolea
 
   const account = new Map(accounts.map((a) => [a.id, a]));
   const link: BucketItemLink | null = transaction?.bucketItem ?? transferDoc?.bucketItem ?? null;
+  const linkDate = (transaction ?? transferDoc)?.date?.toDate() ?? null;
   const linkedBucket = link ? buckets.find((b) => b.id === link.bucketId) ?? null : null;
   const linkedItem = link ? itemsByBucket[link.bucketId]?.find((i) => i.id === link.itemId) ?? null : null;
 
@@ -145,8 +146,9 @@ export function useLogic(id: string, opts: { transfer?: boolean; assign?: boolea
     isTransfer,
     link,
     linkLabel: link ? `${linkedItem?.name ?? 'Item'} · ${linkedBucket?.name ?? 'Basket'}` : null,
-    linkMonth: link ? monthLabel(link.month) : null,
-    bucketHref: link ? `/budget/basket/${link.bucketId}?month=${link.month}` : null,
+    // The month it counts towards is the month of its date (brief 2 Dec 2026).
+    linkMonth: link && linkDate ? monthLabel(monthKeyOf(linkDate)) : null,
+    bucketHref: link ? `/budget/basket/${link.bucketId}${linkDate ? `?month=${monthKeyOf(linkDate)}` : ''}` : null,
     canAssign: Boolean(transaction && transaction.categoryId && !transaction.isDebtRepayment && !transaction.isUnjustifiedAdjustment),
     options,
     currentKey: bucketItemKey(transaction?.bucketItem),

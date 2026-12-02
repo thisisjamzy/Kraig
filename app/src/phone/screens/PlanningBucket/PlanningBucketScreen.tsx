@@ -20,7 +20,7 @@ import { SeeAll } from '@/src/widgets/SeeAll/SeeAll';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { ArrowLeft, ChevronRight, FileDown, Lock, LockOpen, MoreHorizontal, Pencil, Plus, Printer, ArrowRight } from 'lucide-react';
+import { Archive, ArrowLeft, ChevronRight, FileDown, Lock, LockOpen, MoreHorizontal, Pencil, Plus, Printer, ArrowRight } from 'lucide-react';
 import { useLogic } from '@/src/logic/planningBucket/useLogic';
 import { payHref } from '@/src/logic/planning/usePaymentsTab';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
@@ -28,6 +28,8 @@ import { ActionMenu } from '@/src/widgets/ActionMenu/ActionMenu';
 import { Modal } from '@/src/widgets/Modal/Modal';
 import { ScreenHeader } from '@/src/widgets/ScreenHeader/ScreenHeader';
 import { BasketAllTime } from '@/src/widgets/BasketAllTime/BasketAllTime';
+import { useItemLife } from '@/src/widgets/ItemLife/ItemLife';
+import { useArchiveBasket } from '@/src/widgets/ArchiveBasket/ArchiveBasket';
 import { dayMonth, money, monthTitle } from '@/src/viewmodels/planning';
 import { ITEM_KIND_GROUP, type ItemKind } from '@/src/shared/budget/itemKinds';
 import { occurrenceBuild } from '@/src/shared/budget/cadence';
@@ -66,6 +68,8 @@ export function PlanningBucketView({ bucketId, b }: { bucketId: string; b: Retur
   const [closing, setClosing] = useState(false);
   const [receipt, setReceipt] = useState(false);
   const [more, setMore] = useState(false);
+  const life = useItemLife(bucketId);
+  const archive = useArchiveBasket(() => router.replace('/baskets'));
   const card = b.card;
   const view = b.view;
 
@@ -113,8 +117,9 @@ export function PlanningBucketView({ bucketId, b }: { bucketId: string; b: Retur
             triggerClassName={p.roundButton}
             triggerIcon={<MoreHorizontal size={18} strokeWidth={2} />}
             items={[
-              { key: 'add', label: 'Add item', icon: <Plus size={14} strokeWidth={2} />, onSelect: () => router.push(`/add-basket-item/${bucketId}`) },
+              { key: 'add', label: 'Add item', icon: <Plus size={14} strokeWidth={2} />, onSelect: () => router.push(`/add-basket-item/${bucketId}?month=${b.month}`) },
               { key: 'edit', label: 'Edit basket', icon: <Pencil size={14} strokeWidth={2} />, onSelect: () => router.push(`/baskets/${bucketId}/edit`) },
+              ...(b.bucket.managed || b.archived ? [] : [{ key: 'archive', label: 'Archive basket', icon: <Archive size={14} strokeWidth={2} />, onSelect: () => archive.ask({ id: bucketId, name: b.bucket!.name }) }]),
               b.closed
                 ? { key: 'reopen', label: 'Reopen basket', icon: <LockOpen size={14} strokeWidth={2} />, onSelect: () => b.reopenBucket() }
                 : { key: 'close', label: `Close for ${monthTitle(b.month)}`, icon: <Lock size={14} strokeWidth={2} />, onSelect: () => setClosing(true) },
@@ -162,9 +167,16 @@ export function PlanningBucketView({ bucketId, b }: { bucketId: string; b: Retur
 
       {b.allTime || !view ? (
         <div className={`${m.bleed} ${m.section}`}>
-          <BasketAllTime view={b.allTimeView} bucketId={bucketId} currency={b.currency} loading={b.allTimeLoading} paidWord={income ? 'Received' : b.bucket.type === 'Savings' ? 'Saved' : 'Paid'} />
+          <BasketAllTime
+            view={b.allTimeView}
+            bucketId={bucketId}
+            currency={b.currency}
+            loading={b.allTimeLoading}
+            paidWord={income ? 'Received' : b.bucket.type === 'Savings' ? 'Saved' : 'Paid'}
+            onRestore={b.bucket.managed ? undefined : (i) => life.restore({ bucketId, itemId: i.id, name: i.name })}
+          />
           <div className={`${m.list} ${m.section}`}>
-            <Link href={`/add-basket-item/${bucketId}`} className={m.quiet}>
+            <Link href={`/add-basket-item/${bucketId}?month=${b.month}`} className={m.quiet}>
               <Plus size={16} strokeWidth={2.5} aria-hidden />
               Add item
             </Link>
@@ -212,7 +224,7 @@ export function PlanningBucketView({ bucketId, b }: { bucketId: string; b: Retur
               );
             })}
             <div className={`${m.list} ${m.section}`}>
-              <Link href={`/add-basket-item/${bucketId}`} className={m.quiet}>
+              <Link href={`/add-basket-item/${bucketId}?month=${b.month}`} className={m.quiet}>
                 <Plus size={16} strokeWidth={2.5} aria-hidden />
                 Add item
               </Link>
@@ -285,6 +297,8 @@ export function PlanningBucketView({ bucketId, b }: { bucketId: string; b: Retur
         </Link>
       </div>
 
+      {life.dialogs}
+      {archive.dialog}
       {b.receiving && (
         <Modal title={`Add received · ${b.receiving.name}`} onClose={b.cancelReceiving}>
           <p className={m.sheetText}>

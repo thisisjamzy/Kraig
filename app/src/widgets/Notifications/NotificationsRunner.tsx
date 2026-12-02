@@ -29,6 +29,7 @@ import { insightTasks } from '@/src/shared/insights/adapter';
 import { notify } from '@/src/shared/insights/notify';
 import { evaluateRules, type MoneyFacts, type NotificationFacts } from '@/src/shared/notifications/rules';
 import { reconcileNotifications } from '@/src/shared/notifications/reconcile';
+import { isRealDebt } from '@/src/viewmodels/plannedDebt';
 import type { PlanSnapshot } from '@/src/shared/notifications/types';
 import { useBudgetMonth } from '@/src/logic/budgetMonth/useLogic';
 import { useBasketsMigrationReview } from '@/src/shared/hooks/useBudgetMonthState';
@@ -49,9 +50,11 @@ export function NotificationsRunner() {
   const readyQueue = useReadyToPay();
   const queue = readyQueue.entries;
   const queueLoading = readyQueue.loading;
-  const { data: debts, loading: debtsLoading } = useFirestoreCollection<FirestoreDebt>(
+  const { data: debtDocs, loading: debtsLoading } = useFirestoreCollection<FirestoreDebt>(
     useMemo(() => (uid ? query(debtsRef(uid), where('archivedAt', '==', null)) : null), [uid])
   );
+  // Planned debts (not received) and ones that did not happen remind about nothing.
+  const debts = useMemo(() => debtDocs.filter(isRealDebt), [debtDocs]);
   const { data: snapshotDoc } = useFirestoreDoc<Record<string, unknown>>(useMemo(() => (uid ? planSnapshotRef(uid) : null), [uid]));
 
   const kindReview = useBasketsMigrationReview();

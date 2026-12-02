@@ -87,11 +87,27 @@ function isoOf(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-export function BasketItemForm({ goalId, itemId }: { goalId: string; itemId?: string }) {
+/** "December 2026" */
+function longMonth(month: string) {
+  const [year, num] = month.split('-').map(Number);
+  return `${MONTHS[num - 1]} ${year}`;
+}
+
+/** The month in view, the twelve after it and the twelve before (an item can start in a past month). */
+function startOptions(around: string) {
+  const [year, num] = around.split('-').map(Number);
+  return Array.from({ length: 25 }, (_, i) => {
+    const d = new Date(year, num - 1 + i - 12, 1);
+    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    return { value, label: longMonth(value) };
+  });
+}
+
+export function BasketItemForm({ goalId, itemId, month }: { goalId: string; itemId?: string; month?: string }) {
   const router = useRouter();
-  const v = useLogic(goalId);
+  const v = useLogic(goalId, month);
   // The basket's page (the month view), not the older /baskets/<id> page.
-  const basketHref = `/budget/basket/${goalId}`;
+  const basketHref = `/budget/basket/${goalId}${month ? `?month=${month}` : ''}`;
   const exits = useFormExits({ close: () => router.replace(basketHref) });
 
   // Seed the form once the item (if any) has loaded: during render, the
@@ -235,6 +251,19 @@ export function BasketItemForm({ goalId, itemId }: { goalId: string; itemId?: st
             onConfirm={() => void confirmDelete()}
             onCancel={() => !deleting && setDeleteAsk(null)}
           />
+        ) : v.scopeAsk ? (
+          <Modal title={`Change ${itemLabel}`} onClose={() => void v.answerScope(null)}>
+            <p className={ff.hint}>This item repeats. The amount, due day or kind changed: which months should take the new figures? Names and categories change everywhere.</p>
+            <div className={styles.choiceButtons}>
+              <button type="button" className={styles.choicePrimary} onClick={() => void v.answerScope('future')}>
+                From {longMonth(v.scopeAsk.month)} onwards
+              </button>
+              <button type="button" className={styles.choiceSecondary} onClick={() => void v.answerScope('month')}>
+                Just {longMonth(v.scopeAsk.month)}
+              </button>
+            </div>
+            <p className={ff.hint}>Months before {longMonth(v.scopeAsk.month)} keep what they had.</p>
+          </Modal>
         ) : v.recordedAsk ? (
           <Modal title="Also update this month's recorded payment?" onClose={() => void v.answerRecorded(false)}>
             <p className={ff.hint}>{v.recordedAsk.name} already has a payment recorded this month. It keeps its amount unless you update it.</p>
@@ -253,6 +282,15 @@ export function BasketItemForm({ goalId, itemId }: { goalId: string; itemId?: st
       <ScreenState loading={v.loading} error={v.error} />
       {!v.loading && !v.error && seeded && (
         <>
+          {!editing && (
+            <SelectField
+              label="Starts in"
+              value={v.itemStartsIn}
+              onChange={v.setItemStartsIn}
+              options={startOptions(v.formMonth)}
+            />
+          )}
+
           <FieldCard label="Name">
             <input className={ff.input} value={v.itemName} onChange={(e) => v.setItemName(e.target.value)} placeholder="School fees" autoFocus={!editing} />
           </FieldCard>

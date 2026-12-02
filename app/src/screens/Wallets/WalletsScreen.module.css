@@ -51,7 +51,7 @@
   border: none;
   border-radius: 6px;
   background: var(--color-brand);
-  color: #fff;
+  color: var(--color-text-inverse);
   font: inherit;
   font-weight: 600;
   cursor: pointer;

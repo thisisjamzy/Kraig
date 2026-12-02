@@ -132,7 +132,7 @@
   border: none;
   border-radius: var(--radius-lg);
   background: var(--ink-bg);
-  color: var(--sg-neutral-0);
+  color: var(--color-text-inverse);
   font-family: inherit;
   font-size: var(--font-size-md);
   font-weight: 700;
@@ -141,7 +141,7 @@
 
 .primary:disabled {
   background: var(--sg-neutral-500);
-  color: var(--sg-neutral-0);
+  color: var(--color-text-inverse);
   cursor: not-allowed;
 }
 

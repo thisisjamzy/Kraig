@@ -127,7 +127,7 @@
 
 .segmented button[aria-checked='true'] {
   background: var(--pl-navy);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .segmented[data-dark] {
@@ -155,7 +155,7 @@
 
 .card[data-navy] {
   background: var(--pl-navy);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .cardHead {
@@ -185,7 +185,7 @@
 }
 
 .card[data-navy] .cardAction {
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .chip {
@@ -607,7 +607,7 @@
 .sortChips button[aria-pressed='true'] {
   border-color: var(--pl-navy);
   background: var(--pl-navy);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .group {
@@ -737,7 +737,7 @@
 
 .rowChips span[data-priority='High'] {
   background: var(--pl-navy);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .rowChips span[data-priority='Medium'] {
@@ -826,7 +826,7 @@
   display: flex;
   align-items: center;
   padding: 0 18px;
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-size: 0.8125rem;
   font-weight: 700;
 }
@@ -861,7 +861,7 @@
   border: none;
   border-radius: 6px;
   background: var(--pl-navy);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 700;
@@ -923,7 +923,7 @@
 .reasons button[aria-pressed='true'] {
   border-color: var(--sg-primary-dark);
   background: var(--sg-primary-dark);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .sheetActions {
@@ -938,7 +938,7 @@
   border: none;
   border-radius: 6px;
   background: var(--sg-primary-dark);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-family: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -1190,7 +1190,7 @@
   padding: 8px 12px;
   border-radius: 6px;
   background: var(--pl-navy);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-size: 0.75rem;
   font-weight: 700;
   text-decoration: none;
@@ -1291,7 +1291,7 @@
 .card[data-navy] .monthPill button {
   width: 34px;
   height: 34px;
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .swatch[data-style='marker'] {

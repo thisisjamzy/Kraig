@@ -281,7 +281,7 @@
   min-height: 30px;
   border: 0;
   background: var(--db-blue);
-  color: #fff;
+  color: var(--color-text-inverse);
   font: inherit;
   font-size: 0.875rem;
   font-weight: 600;
@@ -321,7 +321,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--db-blue);
-  color: #fff;
+  color: var(--color-text-inverse);
   box-shadow: 0 6px 20px color-mix(in srgb, var(--sg-primary) 35%, transparent);
   cursor: pointer;
 }
@@ -705,6 +705,41 @@
 
 .row[data-selected] > td {
   background: var(--db-blue-tint);
+}
+
+/* Rows open on click; their actions are in a classic context menu
+   (right-click, or the "..." at the end of the row). */
+.row[data-clickable] > td {
+  cursor: pointer;
+}
+
+.row[data-clickable] > td[data-editable] {
+  cursor: text;
+}
+
+.row[data-clickable] > td[data-first] {
+  cursor: pointer;
+}
+
+.row[data-menu-open] > td {
+  background: var(--sg-neutral-100);
+}
+
+/* The "..." column, pinned to the right edge while scrolling sideways. */
+.table .menuCell {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  padding: 0 8px 0 0;
+  text-align: right;
+  cursor: default;
+}
+
+.table th.menuCell {
+  z-index: 3;
 }
 
 .cellContent {

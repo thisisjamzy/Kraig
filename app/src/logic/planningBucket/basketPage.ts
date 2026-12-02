@@ -6,6 +6,7 @@
 
 import { addMonths, itemOccurrence, itemOccurrenceDetail, monthKeyOf, type BudgetItemLike } from '../../shared/budget/monthBudget';
 import { itemSchedule, scheduleLabel, type CadenceBasket } from '../../shared/budget/cadence';
+import { planFor } from '../../shared/budget/itemLife';
 import type { Coverage } from '@/src/shared/budget/coverage';
 import type { Priority } from '@/src/shared/firestore/types';
 import type { LineRow } from '@/src/logic/budgetMonth/lines';
@@ -153,7 +154,11 @@ export interface AllTimeItem {
   lastPaid: Date | null;
   /** The next date it falls on from today (null: none ahead). */
   next: Date | null;
-  status: 'Open' | 'Done' | 'Dropped' | 'Ended' | 'Not scheduled';
+  status: 'Open' | 'Done' | 'Dropped' | 'Ended' | 'Not scheduled' | 'Retired';
+  /** Retired: the last month it applies in (yyyy-MM). */
+  retiredAfter: string | null;
+  /** Can be deleted: nothing has ever been recorded against it. */
+  deletable: boolean;
 }
 
 export interface AllTimeView {
@@ -198,21 +203,36 @@ export function basketAllTime(
     }
     const pay = byItem.get(item.id);
     const once = !spec || spec.frequency === 'Once';
-    const status: AllTimeItem['status'] =
-      item.status === 'dropped' ? 'Dropped' : once && item.completed ? 'Done' : !spec ? 'Not scheduled' : next ? 'Open' : once ? 'Open' : 'Ended';
+    const status: AllTimeItem['status'] = item.retiredAfter
+      ? 'Retired'
+      : item.status === 'dropped'
+        ? 'Dropped'
+        : once && item.completed
+          ? 'Done'
+          : !spec
+            ? 'Not scheduled'
+            : next
+              ? 'Open'
+              : once
+                ? 'Open'
+                : 'Ended';
+    // What it costs now (planFor): its latest plan, or its last month's when retired.
+    const planMonth = item.retiredAfter && item.retiredAfter < current ? item.retiredAfter : current;
     return {
       id: item.id,
       name: item.name,
       schedule: scheduleLabel(spec),
-      amount: r2(toDisplay(item, item.amount)),
+      amount: r2(toDisplay(item, planFor(item, planMonth).amount)),
       paid: r2(pay?.paid ?? 0),
       payments: pay?.count ?? 0,
       lastPaid: pay?.last ?? null,
       next: status === 'Open' ? next : null,
       status,
+      retiredAfter: item.retiredAfter ?? null,
+      deletable: !pay?.count && !item.payments?.length && !item.expenseId && !item.transferId,
     };
   });
-  const order = { Open: 0, 'Not scheduled': 1, Ended: 2, Done: 3, Dropped: 4 } as const;
+  const order = { Open: 0, 'Not scheduled': 1, Ended: 2, Retired: 3, Done: 4, Dropped: 5 } as const;
   out.sort((a, b) => order[a.status] - order[b.status] || (a.next?.getTime() ?? Infinity) - (b.next?.getTime() ?? Infinity) || a.name.localeCompare(b.name));
   const firsts = [...byItem.values()].map((r) => r.first).filter((d): d is Date => Boolean(d));
   return {

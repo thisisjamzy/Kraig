@@ -412,3 +412,88 @@ body {
     display: none !important;
   }
 }
+
+/* Printing an app page (the browser's Print, "Export as PDF" in the top
+   bar, Print on the phone's Baskets list): always light, dark ink on
+   white, whatever the screen theme (brief 2 Dec 2026). Printers drop
+   background fills by default, so text that sits on a fill on screen
+   (purple and ink cards, the brand button, chips) would print white on
+   white: every text, surface and border role is pinned to its light value
+   and every "on a fill" text role to ink. Raw values on purpose: print
+   must not depend on the theme. Secondary text is #4b5563 (7.6:1 on
+   white), tertiary #6b7280 (4.8:1). The budget snapshot
+   (widgets/Receipt) is paper already and keeps its own rules. */
+@media print {
+  :root,
+  [data-theme] {
+    color-scheme: light;
+    --color-bg-page: #ffffff;
+    --color-bg-surface: #ffffff;
+    --color-bg-sunken: #ffffff;
+    --color-bg-hover: #ffffff;
+    --color-bg-pressed: #ffffff;
+    --color-bg-selected: #ffffff;
+    --color-bg-inverse: #ffffff;
+    --color-page: #ffffff;
+    --color-background: #ffffff;
+    --color-surface: #ffffff;
+    --color-text-primary: #111827;
+    --color-text-secondary: #4b5563;
+    --color-text-tertiary: #6b7280;
+    --color-text-disabled: #6b7280;
+    --color-text-inverse: #111827;
+    --color-border-subtle: #d1d5db;
+    --color-border-default: #d1d5db;
+    --color-border-strong: #9ca3af;
+    --color-border: #d1d5db;
+    --color-brand-on: #111827;
+    --color-accent-on: #111827;
+    --color-status-success-on: #111827;
+    --color-status-warning-on: #111827;
+    --color-status-danger-on: #111827;
+    --color-status-info-on: #111827;
+    --color-card-purple-bg: #ffffff;
+    --color-card-purple-fg: #111827;
+    --color-card-purple-muted: #4b5563;
+    --color-card-lilac-bg: #ffffff;
+    --color-card-lilac-fg: #111827;
+    --color-card-lilac-muted: #4b5563;
+    --color-card-ink-bg: #ffffff;
+    --color-card-ink-fg: #111827;
+    --color-card-ink-muted: #4b5563;
+    --color-card-lime-bg: #ffffff;
+    --color-card-lime-fg: #111827;
+    --color-card-lime-muted: #4b5563;
+    --ink-bg: #ffffff;
+    --ink-surface: #ffffff;
+    --ink-border: #d1d5db;
+    --ink-text: #111827;
+    --ink-text-secondary: #4b5563;
+    --money-ink: #111827;
+    /* Over plan: dark red, readable in black and white too (the word
+       "over" goes with it). */
+    --color-money-expense-fg: #9f1239;
+    --money-red: #9f1239;
+    --color-status-danger-fg: #991b1b;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  /* Nothing carries meaning through a fill on paper: fills go, and a
+     filled box keeps its shape as a 1px outline. Text that a CSS module
+     set to white for a fill turns to ink. The budget snapshot is exempt. */
+  body *:not([data-receipt-print], [data-receipt-print] *) {
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  body *:not([data-receipt-print], [data-receipt-print] *):where([style*='color: #fff'], [style*='color: white'], [style*='color: rgb(255, 255, 255)']) {
+    color: #111827 !important;
+  }
+}

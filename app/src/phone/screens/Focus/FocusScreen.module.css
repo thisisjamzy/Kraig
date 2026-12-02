@@ -73,7 +73,7 @@
   border: none;
   border-radius: 50%;
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   cursor: pointer;
   box-shadow: 0 6px 14px color-mix(in srgb, var(--color-brand) 35%, transparent);
   transition: transform var(--duration-press) var(--ease-out);
@@ -213,7 +213,7 @@
   border: none;
   border-radius: 50%;
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   cursor: pointer;
 }
 
@@ -342,7 +342,7 @@
 
   .topNew {
     background: var(--color-brand);
-    color: #ffffff;
+    color: var(--color-text-inverse);
   }
 
   .topLink {

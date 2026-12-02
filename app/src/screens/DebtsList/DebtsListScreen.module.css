@@ -42,3 +42,85 @@
   width: 10px;
   height: 10px;
 }
+
+/* Planned debts, and the ones that did not happen. */
+.planned {
+  margin: 0 0 20px;
+}
+
+.plannedTitle {
+  margin: 0 0 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: default;
+}
+
+summary.plannedTitle {
+  cursor: pointer;
+}
+
+.plannedList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+  list-style: none;
+  overflow: hidden;
+}
+
+.plannedList li + li {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.plannedRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.plannedRow:hover {
+  background: var(--color-bg-hover);
+}
+
+.plannedChip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-status-info-bg);
+  color: var(--color-status-info-fg);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.plannedChip[data-tone='muted'] {
+  background: var(--color-bg-sunken);
+  color: var(--color-text-secondary);
+}
+
+.plannedName {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.plannedName small {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
+.plannedAmount {
+  color: var(--color-money-debt-fg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

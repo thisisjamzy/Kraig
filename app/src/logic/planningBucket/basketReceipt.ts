@@ -21,6 +21,8 @@ export interface ReceiptOptions {
   notes: boolean;
   qr: boolean;
   groupByStatus: boolean;
+  /** Other baskets printed with this one: the month's one-time baskets ("Adjustments for <month>"). */
+  extraBaskets?: string[];
 }
 
 export const DEFAULT_RECEIPT_OPTIONS: ReceiptOptions = {
@@ -29,7 +31,15 @@ export const DEFAULT_RECEIPT_OPTIONS: ReceiptOptions = {
   notes: true,
   qr: false,
   groupByStatus: false,
+  extraBaskets: [],
 };
+
+/** A basket printed with the main one (brief 2 Dec 2026, Task 4). */
+export interface ExtraBasketSource {
+  id: string;
+  name: string;
+  type?: FlowType | null;
+}
 
 export interface ReceiptSource {
   /** The month budget for the receipt's month (the basket page's own). */
@@ -46,6 +56,8 @@ export interface ReceiptSource {
   offline?: { lastSync: Date | null } | null;
   /** The basket in the app, for the QR code. */
   link?: string;
+  /** The baskets options.extraBaskets names, when printed with this one. */
+  extras?: ExtraBasketSource[];
 }
 
 export interface ReceiptLine {
@@ -62,6 +74,8 @@ export interface ReceiptItem {
   plannedText: string;
   actualText: string;
   status: ReceiptItemStatus;
+  /** Spent more than planned: printed in dark red with the word "over". */
+  over: boolean;
 }
 
 export interface ReceiptGroup {
@@ -83,6 +97,8 @@ export interface BasketReceipt {
   /** "No items this month." when the basket has none. */
   emptyText: string | null;
   adjustments: { date: string; title: string; amount: string }[];
+  /** Baskets printed with this one, each with its items and its own total. */
+  extras: { title: string; name: string; groups: ReceiptGroup[]; total: { planned: string; actual: string } }[];
   notes: string | null;
   totals: ReceiptLine[];
   footer: { text: string; reference: string; qr: string | null };
@@ -150,7 +166,9 @@ export function buildBasketReceipt(basketId: string, month: string, options: Rec
   const type: FlowType = (bucket.type ?? 'Expense') as FlowType;
   const words = RECEIPT_WORDS[type];
   // The basket page's lines: same builder, same filter, same order.
-  const lines = lineRows(budget, now, source.accountName)[type].filter((l) => l.bucketId === basketId);
+  // Only items active in the month, with that month's plan (itemLife.ts, through monthBudget.ts).
+  const allLines = lineRows(budget, now, source.accountName);
+  const lines = allLines[type].filter((l) => l.bucketId === basketId);
   const planned = r2(lines.reduce((s, l) => s + l.available, 0));
   const actual = r2(lines.reduce((s, l) => s + l.actual, 0));
   const left = r2(planned - actual);
@@ -177,14 +195,16 @@ export function buildBasketReceipt(basketId: string, month: string, options: Rec
 
   // ---- Items ----
   // Just the item and its two figures: no dates, needs or statuses.
-  const items: ReceiptItem[] = lines.map((l) => ({
+  const toItem = (l: LineRow, flow: FlowType): ReceiptItem => ({
     name: l.name,
     planned: l.available,
     actual: l.actual,
     plannedText: receiptAmount(l.available),
     actualText: receiptAmount(l.actual),
     status: statusOf(l),
-  }));
+    over: flow !== 'Income' && l.actual > l.available + 0.5,
+  });
+  const items: ReceiptItem[] = lines.map((l) => toItem(l, type));
   const subtotal = (xs: ReceiptItem[]) => ({ planned: receiptAmount(xs.reduce((s, x) => s + x.planned, 0)), actual: receiptAmount(xs.reduce((s, x) => s + x.actual, 0)) });
   const groups: ReceiptGroup[] = options.groupByStatus
     ? (['done', 'open', 'overdue'] as const)
@@ -217,15 +237,40 @@ export function buildBasketReceipt(basketId: string, month: string, options: Rec
     ? source.adjustments.filter((a) => !a.reverted).map((a) => ({ date: a.date ? dayMonth(a.date) : '', title: a.title, amount: receiptAmount(a.amount) }))
     : [];
   const notes = options.notes && bucket.notes?.trim() ? bucket.notes.trim() : null;
-  const totals: ReceiptLine[] = [
-    { label: `TOTAL ${words.planned.toUpperCase()}`, value: `${receiptAmount(planned)} ${currency}` },
-    { label: `TOTAL ${words.actual.toUpperCase()}`, value: `${receiptAmount(actual)} ${currency}` },
-    { label: 'BALANCE LEFT', value: `${receiptAmount(left)} ${currency}` },
-  ];
+
+  // ---- Baskets printed with it: "Adjustments for <month>" ----
+  const monthShort = monthTitle(month).split(' ')[0];
+  const wanted = new Set(options.extraBaskets ?? []);
+  const extras = (source.extras ?? [])
+    .filter((x) => wanted.has(x.id) && x.id !== basketId)
+    .map((x) => {
+      const flow = (x.type ?? 'Expense') as FlowType;
+      const xs = allLines[flow].filter((l) => l.bucketId === x.id).map((l) => toItem(l, flow));
+      const p = r2(xs.reduce((sum, i) => sum + i.planned, 0));
+      const a = r2(xs.reduce((sum, i) => sum + i.actual, 0));
+      return { title: `Adjustments for ${monthShort}`, name: x.name, groups: xs.length ? [{ label: null, items: xs, subtotal: null }] : [], total: { planned: receiptAmount(p), actual: receiptAmount(a) }, p, a };
+    });
+  const grandPlanned = r2(planned + extras.reduce((sum, x) => sum + x.p, 0));
+  const grandActual = r2(actual + extras.reduce((sum, x) => sum + x.a, 0));
+  const totals: ReceiptLine[] = extras.length
+    ? [
+        // A total per basket, then the grand total.
+        { label: bucket.name, value: `${receiptAmount(planned)} / ${receiptAmount(actual)} ${currency}` },
+        ...extras.map((x) => ({ label: x.name, value: `${x.total.planned} / ${x.total.actual} ${currency}` })),
+        { label: `GRAND TOTAL ${words.planned.toUpperCase()}`, value: `${receiptAmount(grandPlanned)} ${currency}` },
+        { label: `GRAND TOTAL ${words.actual.toUpperCase()}`, value: `${receiptAmount(grandActual)} ${currency}` },
+        { label: 'BALANCE LEFT', value: `${receiptAmount(grandPlanned - grandActual)} ${currency}` },
+      ]
+    : [
+        { label: `TOTAL ${words.planned.toUpperCase()}`, value: `${receiptAmount(planned)} ${currency}` },
+        { label: `TOTAL ${words.actual.toUpperCase()}`, value: `${receiptAmount(actual)} ${currency}` },
+        { label: 'BALANCE LEFT', value: `${receiptAmount(left)} ${currency}` },
+      ];
   const reference = `REF ${basketId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}-${month}`;
 
   return {
-    header: { title: 'BUDGET SNAPSHOT', name: bucket.name, typeLine, description: bucket.description?.trim() || null },
+    // The month in the title (Task 4).
+    header: { title: `BUDGET SNAPSHOT · ${monthTitle(month).toUpperCase()}`, name: bucket.name, typeLine, description: bucket.description?.trim() || null },
     details,
     summary,
     overLines,
@@ -233,6 +278,7 @@ export function buildBasketReceipt(basketId: string, month: string, options: Rec
     groups,
     emptyText: items.length ? null : 'No items this month.',
     adjustments,
+    extras: extras.map(({ title, name, groups, total }) => ({ title, name, groups, total })),
     notes,
     totals,
     footer: { text: 'Generated with Dreda', reference, qr: options.qr && source.link ? source.link : null },

@@ -114,6 +114,7 @@ export function ReadyToPayScreen() {
                         <span className={p.rowNote}>
                           {e.bucketName}
                           {e.fee ? ` · fee ${money(e.fee)}` : ''}
+                          {e.coverNote ? ` · ${e.coverNote}` : ''}
                         </span>
                         <select
                           className={styles.account}
@@ -173,7 +174,7 @@ export function ReadyToPayScreen() {
                 <div key={e.id} className={p.row}>
                   <span className={p.rowMain}>
                     <span className={p.rowName}>{e.name}</span>
-                    <span className={p.rowNote}>Waiting for {e.waitingFor}</span>
+                    <span className={p.rowNote}>{e.coverNote ?? `Waiting for ${e.waitingFor}`}</span>
                   </span>
                   <span className={p.rowSide}>
                     <span className={p.rowAmount}>

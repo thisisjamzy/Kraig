@@ -60,7 +60,7 @@
   border: none;
   border-radius: 999px;
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -117,7 +117,7 @@
   height: 24px;
   border: 3px solid var(--i-card);
   border-radius: 50%;
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .milestoneText {
@@ -224,7 +224,7 @@
   border: none;
   border-radius: 999px;
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-family: inherit;
   font-size: 1rem;
   font-weight: 600;

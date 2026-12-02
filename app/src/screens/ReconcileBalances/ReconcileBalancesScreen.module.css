@@ -245,7 +245,7 @@
   padding: 2px 8px;
   border-radius: var(--radius-full);
   background: var(--color-danger);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-size: 0.7rem;
   font-weight: 700;
   white-space: nowrap;

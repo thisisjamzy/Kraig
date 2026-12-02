@@ -96,13 +96,18 @@ export function paymentOf(
   let event: IncomeEvent | null = null;
   let fired = true;
   let waitingFor: string | null = null;
-  const trigger = a.trigger ?? 'any_income';
+  // Funded by an income line (funding.ts): covered once that line's
+  // income has arrived, whatever the trigger said, unless it waits for its
+  // due date. Unfunded items keep their own trigger.
+  const fundedBy = (a.trigger ?? 'any_income') !== 'due' ? entry.fundingLineId : null;
+  const trigger = fundedBy ? 'income' : (a.trigger ?? 'any_income');
+  const incomeItemId = fundedBy ?? a.incomeItemId;
   if (trigger === 'due') {
     fired = Boolean(entry.due) && startOfDay(entry.due!) <= startOfDay(today);
   } else if (trigger === 'income') {
-    event = (a.incomeItemId && events.byItem.get(a.incomeItemId)) || null;
+    event = (incomeItemId && events.byItem.get(incomeItemId)) || null;
     fired = Boolean(event);
-    if (!fired) waitingFor = (a.incomeItemId && incomeName?.(a.incomeItemId)) || 'income';
+    if (!fired) waitingFor = (incomeItemId && incomeName?.(incomeItemId)) || 'income';
   } else {
     event = events.any;
     fired = Boolean(event);

@@ -51,7 +51,12 @@ export interface Occurrence extends QueueDraft {
   edited: boolean;
   /** An edit dropped because the item changed: "was 150,000, now 160,000". */
   updated: { from: number; to: number } | null;
+  /** Funded by an income line (funding.ts): "Covered by Salary, received 25 Nov" or "Waiting for Salary, expected 28 Nov". */
+  coverNote: string | null;
 }
+
+const shortDay = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const ORDER = { Urgent: 0, High: 1, Medium: 2, Low: 3 } as Record<string, number>;
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
@@ -60,12 +65,24 @@ export function deriveOccurrences(
   budget: MonthBudget,
   today: Date,
   actions: Map<string, OccurrenceAction>,
-  incomeName?: (itemId: string) => string | undefined
+  incomeName?: (itemId: string) => string | undefined,
+  /** When an income line's money arrived this month (its latest payment). */
+  receivedOn?: (itemId: string) => Date | null
 ): Occurrence[] {
   const events = incomeEvents(budget);
   const names = incomeName ?? ((itemId: string) => budget.items.find((i) => i.itemId === itemId && i.type === 'Income')?.name);
   const out: Occurrence[] = [];
-  for (const entry of budget.items) {
+  // A funded payment is covered by its line's money received, up to that
+  // amount, in Priorities order (first, then due date, then priority).
+  const incomeLine = new Map(budget.items.filter((i) => i.type === 'Income').map((i) => [i.itemId, i]));
+  const left = new Map([...events.byItem.values()].map((e) => [e.itemId, e.amount]));
+  const ordered = [...budget.items].sort(
+    (a, b) =>
+      Number(b.necessity === 'MustHave') - Number(a.necessity === 'MustHave') ||
+      (a.due?.getTime() ?? Infinity) - (b.due?.getTime() ?? Infinity) ||
+      (ORDER[a.priority ?? 'Medium'] ?? 2) - (ORDER[b.priority ?? 'Medium'] ?? 2)
+  );
+  for (const entry of ordered) {
     const payment = paymentOf(entry, today, events, names);
     if (!payment) continue;
     // A due date not reached isn't in Ready to pay at all: it's upcoming.
@@ -86,7 +103,23 @@ export function deriveOccurrences(
         updated = { from: action.amountEdit, to: draft.amount };
       }
     }
-    out.push({ ...draft, amount, planned: draft.amount, edited, updated, state: payment.fired ? 'ready' : 'waiting', waitingFor: payment.fired ? null : payment.waitingFor });
+    let state: Occurrence['state'] = payment.fired ? 'ready' : 'waiting';
+    let waitingFor = payment.fired ? null : payment.waitingFor;
+    let coverNote: string | null = null;
+    const line = entry.fundingLineId && draft.trigger.kind === 'income' ? incomeLine.get(entry.fundingLineId) : undefined;
+    if (line) {
+      const remaining = left.get(line.itemId) ?? 0;
+      if (state === 'ready' && remaining + 0.004 >= amount) {
+        left.set(line.itemId, remaining - amount);
+        coverNote = `Covered by ${line.name}${receivedOn?.(line.itemId) ? `, received ${shortDay(receivedOn(line.itemId)!)}` : ''}`;
+      } else {
+        // Not received yet, or what arrived is used by earlier payments.
+        state = 'waiting';
+        waitingFor = line.name;
+        coverNote = `Waiting for ${line.name}${line.due ? `, expected ${shortDay(line.due)}` : ''}`;
+      }
+    }
+    out.push({ ...draft, amount, planned: draft.amount, edited, updated, state, waitingFor, coverNote });
   }
   return out;
 }

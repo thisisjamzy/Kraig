@@ -60,3 +60,18 @@
   font-size: 12px;
   font-weight: 400;
 }
+
+/* ?unfunded=1: what the list is showing, and the way back. */
+.filterNote {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--color-status-info-bg);
+  color: var(--color-text-primary);
+  font-size: 13px;
+}
+
+.filterNote a {
+  color: var(--color-link);
+  font-weight: 600;
+}

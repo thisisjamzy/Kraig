@@ -205,7 +205,7 @@
 .primary {
   border: 0;
   background: var(--sg-primary);
-  color: #fff;
+  color: var(--color-text-inverse);
 }
 
 .primary:disabled {

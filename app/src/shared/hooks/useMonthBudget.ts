@@ -5,11 +5,10 @@
 // month sheet, and Add Transaction's item picker so all three read the
 // exact same figures (PRD-BUDGETS-V2.md section 5).
 //
-// Two transaction queries, not one: `month == M` (everything dated this
-// month — linked or not, the source of unplanned spend) and
-// `bucketItem.month == M` (early/late payments dated in another month but
-// paying this month's occurrence). Same pair for transfers, which have no
-// stored `month`, hence the date range. buildMonthBudget de-duplicates.
+// The month's transactions are the ones dated in it (`month == M`), linked
+// or not: a payment always counts in the month of its date (brief 2 Dec
+// 2026), so nothing dated in another month can count here. Transfers have
+// no stored `month`, hence the date range.
 
 import { useMemo } from 'react';
 import { query, where, limit, Timestamp } from 'firebase/firestore';
@@ -54,13 +53,9 @@ export function useMonthBudget(monthOrNull: string | null) {
       [uid, month]
     )
   );
-  const { data: linkedAll, loading: linkedLoading } = useFirestoreCollection<FirestoreTransaction>(
-    useMemo(() => (uid ? query(transactionsRef(uid), where('bucketItem.month', '==', month)) : null), [uid, month])
-  );
   // Excluded transactions (a debt changed to record only) count nowhere;
   // the Transactions page lists them under "Show excluded".
   const datedTransactions = useMemo(() => datedAll.filter(countsInFigures), [datedAll]);
-  const linkedTransactions = useMemo(() => linkedAll.filter(countsInFigures), [linkedAll]);
   const excludedTransactions = useMemo(() => datedAll.filter((t) => !countsInFigures(t)), [datedAll]);
 
   const { data: datedTransfers, loading: datedTransfersLoading } = useFirestoreCollection<FirestoreTransfer>(
@@ -71,9 +66,6 @@ export function useMonthBudget(monthOrNull: string | null) {
       const end = new Date(year, monthNum, 0, 23, 59, 59, 999);
       return query(transfersRef(uid), where('date', '>=', Timestamp.fromDate(start)), where('date', '<=', Timestamp.fromDate(end)));
     }, [uid, month])
-  );
-  const { data: linkedTransfers, loading: linkedTransfersLoading } = useFirestoreCollection<FirestoreTransfer>(
-    useMemo(() => (uid ? query(transfersRef(uid), where('bucketItem.month', '==', month)) : null), [uid, month])
   );
 
   // Set asides add up across months: every linked transaction (the same
@@ -115,11 +107,11 @@ export function useMonthBudget(monthOrNull: string | null) {
       month,
       buckets,
       itemsByBucket: itemsByBucket,
-      transactions: [...linkedTransactions, ...datedTransactions].map((t) => ({
+      transactions: datedTransactions.map((t) => ({
         ...t,
         month: t.month ?? monthKeyOf(t.date.toDate()),
       })),
-      transfers: [...linkedTransfers, ...datedTransfers].map(toMonthed),
+      transfers: datedTransfers.map(toMonthed),
       allocations,
       justifications,
       accountCurrency,
@@ -128,19 +120,19 @@ export function useMonthBudget(monthOrNull: string | null) {
       baseCurrency: ctx.base,
       toDisplay: display,
     });
-  }, [month, buckets, itemsByBucket, linkedTransactions, datedTransactions, linkedTransfers, datedTransfers, linkedEver, allocations, justifications, accounts, categoryDocs, ctx]);
+  }, [month, buckets, itemsByBucket, datedTransactions, datedTransfers, linkedEver, allocations, justifications, accounts, categoryDocs, ctx]);
 
   // Per flow type: expected, received, spent, saved, moved, available.
   const totals = useMemo(() => monthTotals(budget, new Date()), [budget]);
 
   // For the item sheet's own payment list — ItemMonth only carries ids.
   const transactionsById = useMemo(
-    () => new Map([...datedTransactions, ...linkedTransactions].map((t) => [t.id, t])),
-    [datedTransactions, linkedTransactions]
+    () => new Map(datedTransactions.map((t) => [t.id, t])),
+    [datedTransactions]
   );
   const transfersById = useMemo(
-    () => new Map([...datedTransfers, ...linkedTransfers].map((t) => [t.id, t])),
-    [datedTransfers, linkedTransfers]
+    () => new Map(datedTransfers.map((t) => [t.id, t])),
+    [datedTransfers]
   );
 
   return {
@@ -160,9 +152,7 @@ export function useMonthBudget(monthOrNull: string | null) {
       bucketsLoading ||
       itemsLoading ||
       datedLoading ||
-      linkedLoading ||
       datedTransfersLoading ||
-      linkedTransfersLoading ||
       linkedEverLoading ||
       allocationsLoading ||
       justificationsLoading ||

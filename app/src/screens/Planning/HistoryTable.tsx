@@ -8,8 +8,11 @@
 // a row opens the transaction.
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Maximize2, Pencil, Trash2 } from 'lucide-react';
+import { ContextMenu, MenuTrigger, useRowMenu, type ContextMenuItem } from '@/src/widgets/ContextMenu/ContextMenu';
+import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
 import type { HistoryRow } from '@/src/logic/planning/rows';
 import { isSelectable, type RecordSelection } from '@/src/logic/planning/useRecordSelection';
 import type { FieldDef, ListQuery } from '@/src/shared/listQuery/engine';
@@ -53,6 +56,20 @@ export function HistoryTable({
 }) {
   const actions = Boolean(editHref || onDelete) && !selection;
   const primary = query.sorts[0];
+  // Right-click a row (or its "..."): a classic context menu, Open, Edit, Delete.
+  const router = useRouter();
+  const rowMenu = useRowMenu<HistoryRow>();
+  const [deleting, setDeleting] = useState<HistoryRow | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  function menuItems(r: HistoryRow): ContextMenuItem[] {
+    const edit = editHref?.(r) ?? null;
+    return [
+      { id: 'open', label: 'Open', icon: Maximize2, run: () => router.push(r.href) },
+      ...(edit ? [{ id: 'edit', label: 'Edit', icon: Pencil, run: () => router.push(edit) }] : []),
+      ...(onDelete ? [{ id: 'delete', label: 'Delete', icon: Trash2, danger: true, run: () => (setDeleteError(null), setDeleting(r)) }] : []),
+    ];
+  }
 
   function sortBy(field: string) {
     setQuery((q) => {
@@ -108,7 +125,13 @@ export function HistoryTable({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={`${r.kind}-${r.id}`} className={styles.row} data-selected={selection?.isSelected(r) || undefined}>
+            <tr
+              key={`${r.kind}-${r.id}`}
+              className={styles.row}
+              data-selected={selection?.isSelected(r) || undefined}
+              data-menu-open={rowMenu.menu?.row === r || undefined}
+              onContextMenu={actions && isSelectable(r) ? rowMenu.onContextMenu(r) : undefined}
+            >
               {selection && (
                 <td className={styles.pick}>
                   <input type="checkbox" aria-label={`Select ${r.name}`} disabled={!isSelectable(r)} checked={selection.isSelected(r)} onChange={() => selection.toggle(r)} />
@@ -136,62 +159,35 @@ export function HistoryTable({
               </td>
               {actions && (
                 <td className={styles.actions}>
-                  {isSelectable(r) && <RowActions label={r.name} editHref={editHref?.(r) ?? null} onDelete={onDelete ? () => onDelete(r) : null} />}
+                  {isSelectable(r) && <MenuTrigger label={`Actions for ${r.name}`} open={rowMenu.menu?.row === r} onOpen={(at) => rowMenu.openAt(r, at)} />}
                 </td>
               )}
             </tr>
           ))}
         </tbody>
       </table>
+      {rowMenu.menu && <ContextMenu at={rowMenu.menu.at} label="Actions" onClose={rowMenu.close} items={menuItems(rowMenu.menu.row)} />}
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete ${deleting.name}?`}
+          message={deleteError ?? 'It goes from your records and its wallet balance is put back. This cannot be undone.'}
+          confirmLabel={busy ? 'Deleting…' : 'Delete'}
+          cancelLabel="Keep it"
+          onCancel={() => !busy && setDeleting(null)}
+          onConfirm={async () => {
+            if (!onDelete || busy) return;
+            setBusy(true);
+            try {
+              await onDelete(deleting);
+              setDeleting(null);
+            } catch (err) {
+              setDeleteError(err instanceof Error ? err.message : 'Could not delete it.');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      )}
     </div>
-  );
-}
-
-/** A row's Edit and Delete; Delete asks first, in the cell. */
-function RowActions({ label, editHref, onDelete }: { label: string; editHref: string | null; onDelete: (() => Promise<void>) | null }) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (confirming) {
-    return (
-      <span className={styles.confirm}>
-        {error ? <span className={styles.confirmError}>{error}</span> : <span>Delete?</span>}
-        <button type="button" className={styles.actionText} onClick={() => (setConfirming(false), setError(null))} disabled={busy}>
-          Cancel
-        </button>
-        {!error && (
-          <button
-            type="button"
-            className={styles.actionDanger}
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await onDelete?.();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : 'Could not delete it.');
-                setBusy(false);
-              }
-            }}
-          >
-            {busy ? 'Deleting…' : 'Delete'}
-          </button>
-        )}
-      </span>
-    );
-  }
-  return (
-    <span className={styles.actionButtons}>
-      {editHref && (
-        <Link href={editHref} className={styles.action} aria-label={`Edit ${label}`} title="Edit">
-          <Pencil size={15} strokeWidth={2} />
-        </Link>
-      )}
-      {onDelete && (
-        <button type="button" className={styles.action} aria-label={`Delete ${label}`} title="Delete" onClick={() => setConfirming(true)}>
-          <Trash2 size={15} strokeWidth={2} />
-        </button>
-      )}
-    </span>
   );
 }

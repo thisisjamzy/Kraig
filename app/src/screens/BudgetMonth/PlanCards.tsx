@@ -12,6 +12,7 @@
 import Link from 'next/link';
 import { BadgeCheck, ClipboardCheck, Info, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
 import type { MonthTotals } from '@/src/shared/budget/monthTotals';
+import type { FundingView } from '@/src/shared/budget/funding';
 import type { LineRow } from '@/src/logic/budgetMonth/lines';
 import { UNJUSTIFIED_WALLET_ID } from '@/src/shared/firestore/refs';
 import styles from './PlanCards.module.css';
@@ -124,6 +125,7 @@ export function attentionItems({
   readyTotal,
   reviewed,
   past,
+  funding,
 }: {
   month: string;
   monthName: string;
@@ -132,8 +134,34 @@ export function attentionItems({
   readyTotal: number;
   reviewed: boolean;
   past: boolean;
+  /** The month's funding (funding.ts), for its two warnings. */
+  funding?: FundingView | null;
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
+  // An income line assigned more than it brings in.
+  const overLine = funding?.rows.filter((r) => r.over).sort((a, b) => a.free - b.free)[0];
+  if (overLine) {
+    items.push({
+      key: 'funding-over',
+      icon: TrendingDown,
+      tone: 'watch',
+      title: `${overLine.name} is assigned ${money(-overLine.free)} more than it brings in`,
+      text: 'Move a basket or item to another income line, or lower what is planned.',
+      action: { label: 'Open the line', href: `/budget/item/${overLine.bucketId}/${overLine.lineId}?month=${month}` },
+    });
+  }
+  // Baskets with no source, once the household funds baskets at all.
+  if (funding?.inUse && funding.unfunded > 0.5) {
+    const n = funding.unfundedBuckets.length;
+    items.push({
+      key: 'unfunded',
+      icon: ClipboardCheck,
+      tone: 'info',
+      title: `${n} ${n === 1 ? 'basket has' : 'baskets have'} no funding source`,
+      text: `${money(funding.unfunded)} planned this month is not tied to an income line yet.`,
+      action: { label: 'Choose sources', href: `/baskets?unfunded=1&month=${month}` },
+    });
+  }
   const over = expenses.filter((r) => !r.closed && r.actual > r.available + 0.5).sort((a, b) => b.actual - b.available - (a.actual - a.available));
   if (over[0]) {
     const r = over[0];

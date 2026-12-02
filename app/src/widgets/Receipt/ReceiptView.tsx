@@ -11,7 +11,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { BasketReceipt, ReceiptLine } from '@/src/logic/planningBucket/basketReceipt';
+import type { BasketReceipt, ReceiptItem, ReceiptLine } from '@/src/logic/planningBucket/basketReceipt';
 import { qrPath, RECEIPT_LOGO_SRC } from '@/src/logic/planningBucket/receiptPdf';
 import styles from './Receipt.module.css';
 
@@ -21,6 +21,16 @@ function Row({ line, strong }: { line: ReceiptLine; strong?: boolean }) {
       <span className={styles.rowLabel}>{line.label}</span>
       <span className={styles.amount}>{line.value}</span>
     </div>
+  );
+}
+
+/** Spent, in dark red with "over" when above plan, so it reads in black and white too. */
+function Actual({ item }: { item: ReceiptItem }) {
+  if (!item.over) return <>{item.actualText}</>;
+  return (
+    <span className={styles.overAmount}>
+      {item.actualText} over
+    </span>
   );
 }
 
@@ -88,7 +98,9 @@ export function ReceiptView({ receipt, className }: { receipt: BasketReceipt; cl
                 <tr key={`${it.name}-${i}`}>
                   <td>{it.name}</td>
                   <td>{it.plannedText}</td>
-                  <td>{it.actualText}</td>
+                  <td>
+                    <Actual item={it} />
+                  </td>
                 </tr>
               ))}
               {g.subtotal && (
@@ -103,6 +115,39 @@ export function ReceiptView({ receipt, className }: { receipt: BasketReceipt; cl
         </table>
         {receipt.emptyText && <p className={styles.empty}>{receipt.emptyText}</p>}
       </section>
+
+      {receipt.extras.map((x) => (
+        <section key={x.name} className={styles.section}>
+          <p className={styles.label}>
+            {x.title}: {x.name}
+          </p>
+          <table className={styles.items}>
+            <thead>
+              <tr>
+                <th scope="col">{columns.item}</th>
+                <th scope="col">{columns.planned}</th>
+                <th scope="col">{columns.actual}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {x.groups.flatMap((g) => g.items).map((it, i) => (
+                <tr key={`${it.name}-${i}`}>
+                  <td>{it.name}</td>
+                  <td>{it.plannedText}</td>
+                  <td>
+                    <Actual item={it} />
+                  </td>
+                </tr>
+              ))}
+              <tr className={styles.subtotal}>
+                <td>Total</td>
+                <td>{x.total.planned}</td>
+                <td>{x.total.actual}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      ))}
 
       {receipt.adjustments.length > 0 && (
         <section className={styles.section}>

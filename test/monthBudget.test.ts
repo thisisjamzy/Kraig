@@ -114,13 +114,21 @@ test('linked spend is per item-month; unlinked spend is unplanned by category', 
   assert.equal(budget.unplannedTotal, 25);
 });
 
-test('an early payment counts toward the occurrence month, not the payment month', () => {
+test('a payment counts in the month of its date, whatever month an older link names (brief 2 Dec 2026)', () => {
   const early = tx('t1', 100, { month: '2026-08', bucketItem: { bucketId: 'b1', itemId: 'rent', month: '2026-09' } });
   const sep = buildMonthBudget(base({ itemsByBucket: { b1: [item('rent')] }, transactions: [early] }));
-  assert.equal(sep.itemsByKey.get('rent@2026-09')!.actual, 100);
+  assert.equal(sep.itemsByKey.get('rent@2026-09')!.actual, 0);
   const aug = buildMonthBudget(base({ month: '2026-08', itemsByBucket: { b1: [item('rent')] }, transactions: [early] }));
-  assert.equal(aug.itemsByKey.get('rent@2026-08')!.actual, 0);
+  assert.equal(aug.itemsByKey.get('rent@2026-08')!.actual, 100);
   assert.equal(aug.unplannedTotal, 0);
+});
+
+test('changing the date moves the spending to the new month', () => {
+  const paid = (month: string) => tx('t1', 100, { month, bucketItem: { bucketId: 'b1', itemId: 'rent' } });
+  const sep = buildMonthBudget(base({ itemsByBucket: { b1: [item('rent')] }, transactions: [paid('2026-09')] }));
+  assert.equal(sep.itemsByKey.get('rent@2026-09')!.actual, 100);
+  const oct = buildMonthBudget(base({ month: '2026-10', itemsByBucket: { b1: [item('rent')] }, transactions: [paid('2026-10')] }));
+  assert.equal(oct.itemsByKey.get('rent@2026-10')!.actual, 100);
 });
 
 test('spend linked to a skipped occurrence falls back to unplanned', () => {

@@ -41,13 +41,13 @@
 .edit {
   left: 0;
   background: var(--ink-bg);
-  color: var(--sg-neutral-0);
+  color: var(--color-text-inverse);
 }
 
 .delete {
   right: 0;
   background: var(--color-danger);
-  color: var(--sg-neutral-0);
+  color: var(--color-text-inverse);
 }
 
 .confirm {
@@ -88,5 +88,5 @@
 .confirmDelete {
   border: none;
   background: var(--color-danger);
-  color: var(--sg-neutral-0);
+  color: var(--color-text-inverse);
 }

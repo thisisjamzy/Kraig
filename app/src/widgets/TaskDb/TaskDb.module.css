@@ -44,7 +44,7 @@
   border: 1.5px solid var(--sg-neutral-400);
   border-radius: 50%;
   background: none;
-  color: #fff;
+  color: var(--color-text-inverse);
   cursor: pointer;
   position: relative;
 }

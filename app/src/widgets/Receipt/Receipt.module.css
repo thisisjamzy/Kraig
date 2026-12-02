@@ -19,7 +19,10 @@
 
 .receipt {
   --ink: #000;
+  /* 5.7:1 on white: secondary text never lighter than 4.5:1. */
   --grey: #666;
+  /* Over plan: dark red, always with the word "over". */
+  --over: #9f1239;
   --rule: #d1d1d1;
   --body: 8pt;
   --small: 6.5pt;
@@ -146,6 +149,11 @@
 .over {
   font-weight: 700;
   text-align: center;
+}
+
+.overAmount {
+  color: var(--over);
+  font-weight: 700;
 }
 
 /* The items: Item, Planned, Spent. */

@@ -10,9 +10,10 @@
 
 import type { ReactNode } from 'react';
 import { AlertCircle, ChevronDown } from 'lucide-react';
-import { DefaultCell, isCollapsed, type TableGroup } from './TableView';
+import { DefaultCell, isCollapsed, rowMenuItems, type TableGroup } from './TableView';
+import { ContextMenu, useRowMenu } from '@/src/widgets/ContextMenu/ContextMenu';
 import { formatNumber } from './format';
-import type { ColumnDef } from './types';
+import type { ColumnDef, RowAction } from './types';
 import type { DatabaseStateApi } from './useDatabaseState';
 import styles from './Database.module.css';
 
@@ -42,6 +43,7 @@ export function CardsView<T>({
   db,
   subtotal,
   onOpen,
+  rowActions,
   emptyText,
   more,
 }: {
@@ -55,10 +57,15 @@ export function CardsView<T>({
   db: DatabaseStateApi;
   subtotal?: ColumnDef<T>;
   onOpen?: (row: T) => void;
+  /** Right-click a card: a classic context menu with Open and these. */
+  rowActions?: RowAction<T>[];
   emptyText: string;
   more: ReactNode;
 }) {
+  const rowMenu = useRowMenu<T>();
   if (!rows.length) return <p className={styles.emptyCards}>{emptyText}</p>;
+  const hasMenu = Boolean(onOpen || rowActions?.length);
+  const actionsFor = (row: T) => (rowActions ?? []).filter((a) => !a.show || a.show(row));
   const view = db.view;
   const sections = groups ?? [{ key: '__all', label: '', rows }];
   const shown = new Set(properties.map((c) => c.id));
@@ -81,11 +88,20 @@ export function CardsView<T>({
               {!collapsed &&
                 section.rows.map((row) =>
                   card.render ? (
-                    <div key={rowKey(row)} role="listitem" className={styles.cardSlot}>
+                    <div key={rowKey(row)} role="listitem" className={styles.cardSlot} onContextMenu={hasMenu ? rowMenu.onContextMenu(row) : undefined}>
                       {card.render(row, shown)}
                     </div>
                   ) : (
-                    <DefaultCard key={rowKey(row)} row={row} card={card} properties={properties} onOpen={onOpen} preview={view.cardPreview} fit={view.fitProperties} />
+                    <DefaultCard
+                      key={rowKey(row)}
+                      row={row}
+                      card={card}
+                      properties={properties}
+                      onOpen={onOpen}
+                      preview={view.cardPreview}
+                      fit={view.fitProperties}
+                      onContextMenu={hasMenu ? rowMenu.onContextMenu(row) : undefined}
+                    />
                   )
                 )}
             </div>
@@ -93,6 +109,18 @@ export function CardsView<T>({
         })}
       </div>
       {more}
+      {rowMenu.menu && (
+        <ContextMenu
+          at={rowMenu.menu.at}
+          label="Card actions"
+          onClose={rowMenu.close}
+          items={rowMenuItems(rowMenu.menu.row, onOpen, actionsFor(rowMenu.menu.row), (action) => {
+            void Promise.resolve()
+              .then(action)
+              .catch(() => {});
+          })}
+        />
+      )}
     </div>
   );
 }
@@ -115,6 +143,7 @@ function DefaultCard<T>({
   onOpen,
   preview,
   fit,
+  onContextMenu,
 }: {
   row: T;
   card: CardSpec<T>;
@@ -122,6 +151,7 @@ function DefaultCard<T>({
   onOpen?: (row: T) => void;
   preview: 'none' | 'progress' | 'chart';
   fit: 'wrap' | 'truncate';
+  onContextMenu?: (e: React.MouseEvent) => void;
 }) {
   const progress = preview !== 'none' ? (card.progress?.(row) ?? null) : null;
   const chart = preview === 'chart' ? (card.chart?.(row) ?? null) : null;
@@ -133,6 +163,7 @@ function DefaultCard<T>({
       className={styles.card}
       data-clickable={onOpen ? true : undefined}
       data-fit={fit}
+      onContextMenu={onContextMenu}
       onClick={(e) => {
         if (!onOpen || (e.target as HTMLElement).closest('a, button:not([data-card-title]), input')) return;
         onOpen(row);

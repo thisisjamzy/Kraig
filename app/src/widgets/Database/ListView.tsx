@@ -8,13 +8,16 @@
 //
 // Touch: swipe right for the row's main action (Mark paid), left for the
 // second (Postpone); a long press starts selection, with the bulk actions
-// in a bottom bar. Mouse: the row's actions show on hover. On a phone the
+// in a bottom bar. Mouse: clicking a row opens it; right-click (or the
+// "...") opens a classic context menu with Open and its actions; nothing
+// shows on hover. On a phone the "..." opens them as a sheet. On a phone the
 // totals sit in a sticky bar above the bottom navigation.
 
 import { useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, MoreHorizontal, X } from 'lucide-react';
 import { Popover } from '@/src/widgets/ListQuery/Popover';
-import { DefaultCell, isCollapsed, type TableGroup } from './TableView';
+import { DefaultCell, isCollapsed, rowMenuItems, type TableGroup } from './TableView';
+import { ContextMenu, pointOf, pointUnder, type MenuPoint } from '@/src/widgets/ContextMenu/ContextMenu';
 import { formatNumber } from './format';
 import type { BulkAction, ColumnDef, ListSpec, RowAction } from './types';
 import type { DatabaseStateApi } from './useDatabaseState';
@@ -64,7 +67,8 @@ export function ListView<T>({
 }) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [menu, setMenu] = useState<{ row: T; anchor: HTMLElement } | null>(null);
+  // `at`: a mouse context menu at that point; without it, the touch sheet.
+  const [menu, setMenu] = useState<{ row: T; anchor: HTMLElement | null; at?: MenuPoint } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [swiping, setSwiping] = useState<{ key: string; dx: number } | null>(null);
@@ -197,7 +201,14 @@ export function ListView<T>({
                             else onOpen?.(row);
                           }}
                           onContextMenu={(e) => {
-                            if (compact) e.preventDefault();
+                            if (compact) {
+                              e.preventDefault();
+                              return;
+                            }
+                            if (selecting || (!onOpen && !actions.length)) return;
+                            if ((e.target as HTMLElement).closest('input, textarea')) return;
+                            e.preventDefault();
+                            setMenu({ row, anchor: null, at: pointOf(e) });
                           }}
                           role={onOpen || selecting ? 'button' : undefined}
                           tabIndex={onOpen ? 0 : undefined}
@@ -223,7 +234,7 @@ export function ListView<T>({
                             {spec.status && <span className={styles.listStatus}>{spec.status(row, shown)}</span>}
                           </span>
                           {actions.length > 0 && !selecting && (
-                            <button type="button" className={styles.listMore} aria-label="Actions" onClick={(e) => setMenu({ row, anchor: e.currentTarget })}>
+                            <button type="button" className={styles.listMore} aria-label="Actions" onClick={(e) => setMenu(compact ? { row, anchor: e.currentTarget } : { row, anchor: null, at: pointUnder(e.currentTarget) })}>
                               <MoreHorizontal size={16} strokeWidth={2} />
                             </button>
                           )}
@@ -280,7 +291,29 @@ export function ListView<T>({
         </div>
       )}
 
-      {menu && (
+      {menu?.at && (
+        <ContextMenu
+          at={menu.at}
+          label="Actions"
+          onClose={() => setMenu(null)}
+          items={[
+            ...rowMenuItems(menu.row, onOpen, actionsFor(menu.row), (action) => void run(action)),
+            ...((bulkActions ?? []).length > 0
+              ? [
+                  {
+                    id: '__select',
+                    label: 'Select',
+                    run: () => {
+                      setSelecting(true);
+                      setSelected(new Set([rowKey(menu.row)]));
+                    },
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
+      {menu && !menu.at && (
         <Popover anchor={menu.anchor} label="Actions" onClose={() => setMenu(null)}>
           <div className={styles.menu}>
             {actionsFor(menu.row).map((a) => (

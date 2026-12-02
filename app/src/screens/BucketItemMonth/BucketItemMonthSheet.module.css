@@ -49,7 +49,7 @@
   padding: var(--space-lg);
   border-radius: 0;
   background: linear-gradient(135deg, var(--money-ink) 0%, var(--money-blue) 70%, var(--money-blue-soft) 100%);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .hero[data-status='over'] {
@@ -229,7 +229,7 @@
 
 .primaryAction {
   background: var(--money-blue);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .secondaryAction {
@@ -239,7 +239,7 @@
 
 .dangerAction {
   background: var(--money-red);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .ghostAction {
@@ -369,7 +369,7 @@
   height: 18px;
   border: 2px solid color-mix(in srgb, var(--color-text-secondary) 60%, transparent);
   border-radius: 50%;
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .optionCard[aria-checked='true'] .optionRadio {
@@ -526,7 +526,7 @@
   height: 28px;
   border-radius: 50%;
   background: var(--money-blue);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .timelineIcon[data-direction='out'] {

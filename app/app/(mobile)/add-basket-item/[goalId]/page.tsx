@@ -5,7 +5,8 @@ export const metadata: Metadata = {
   title: 'Add basket item · Dreda',
 };
 
-export default async function AddBucketItemPage({ params }: PageProps<'/add-basket-item/[goalId]'>) {
+export default async function AddBucketItemPage({ params, searchParams }: PageProps<'/add-basket-item/[goalId]'>) {
   const { goalId } = await params;
-  return <BucketLineItemFormScreen goalId={decodeURIComponent(goalId)} />;
+  const { month } = await searchParams;
+  return <BucketLineItemFormScreen goalId={decodeURIComponent(goalId)} month={typeof month === 'string' ? month : undefined} />;
 }

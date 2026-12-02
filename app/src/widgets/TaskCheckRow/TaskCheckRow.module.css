@@ -75,7 +75,7 @@
 
 .checkIcon {
   position: relative;
-  color: #ffffff;
+  color: var(--color-text-inverse);
   opacity: 0;
   transform: scale(0.5);
   transition:
@@ -154,7 +154,7 @@
   padding: 1px 7px;
   border-radius: 6px;
   background: var(--color-danger);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-size: 0.5625rem;
   font-weight: 600;
   letter-spacing: 0.04em;

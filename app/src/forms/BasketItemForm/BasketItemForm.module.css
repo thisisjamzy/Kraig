@@ -118,7 +118,7 @@
 .choicePrimary {
   border: none;
   background: var(--color-brand);
-  color: #fff;
+  color: var(--color-text-inverse);
 }
 
 .choiceSecondary {

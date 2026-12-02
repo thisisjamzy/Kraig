@@ -60,7 +60,7 @@ const SectionEditScreen = dynamic(() => import('@/src/screens/SectionEdit/Sectio
 const CreateSectionScreen = dynamic(() => import('@/src/screens/CreateSection/CreateSectionScreen').then((m) => m.CreateSectionScreen), { ssr: false });
 
 const PEEK_FORMS: Partial<Record<FormKind, ComponentType<{ params: Record<string, string> }>>> = {
-  'basket-item': ({ params }) => <BasketItemForm goalId={params.basket} itemId={params.item || undefined} />,
+  'basket-item': ({ params }) => <BasketItemForm goalId={params.basket} itemId={params.item || undefined} month={params.month || undefined} />,
   area: ({ params }) => <AreaFormScreen areaId={params.id || undefined} />,
   project: ({ params }) => <ProjectFormScreen projectId={params.id || undefined} />,
   section: ({ params }) => (params.id ? <SectionEditScreen bucketId={params.id} /> : <CreateSectionScreen areaId={params.areaId ?? ''} />),

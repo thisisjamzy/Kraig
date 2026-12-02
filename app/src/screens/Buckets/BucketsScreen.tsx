@@ -11,7 +11,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
 import { useLogic, type BucketRow } from '@/src/logic/buckets/useLogic';
 import { useSwipeModeSwitch } from '@/src/shared/hooks/useSwipeModeSwitch';
 import { FLOW_LABEL, FLOW_NOUN, FLOW_TYPES, type FlowType } from '@/src/shared/budget/flow';
@@ -29,6 +30,8 @@ import bm from '@/src/screens/BudgetMonth/BudgetMonth.module.css';
 import styles from './BucketsScreen.module.css';
 import { ReceiptPanel } from '@/src/screens/PlanningBucket/ReceiptPanel';
 import { useFormLink } from '@/src/shared/navigation/useFormLink';
+import { useArchiveBasket } from '@/src/widgets/ArchiveBasket/ArchiveBasket';
+import { Archive } from 'lucide-react';
 
 // Kept here for the screens that already import it from this file.
 export { formatAmount } from '@/src/viewmodels/format';
@@ -132,6 +135,13 @@ export function BucketsScreen() {
   const { coverHref, reallocateHref } = useFlowLinks();
   const v = useLogic();
   const router = useRouter();
+  const archive = useArchiveBasket();
+  // ?unfunded=1 (from Budget's Funding): only baskets with no funding source this month.
+  const params = useSearchParams();
+  const funding = useFundingLines(v.month);
+  const unfundedOnly = params.get('unfunded') === '1';
+  const unfundedIds = new Set(funding.view.unfundedBuckets.map((b) => b.bucketId));
+  const rowsFor = (rows: BucketRow[]) => (unfundedOnly ? rows.filter((r) => unfundedIds.has(r.id)) : rows);
   const swipeRef = useSwipeModeSwitch('money');
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
   const counts = FLOW_TYPES.map((t) => {
@@ -174,13 +184,19 @@ export function BucketsScreen() {
           <ScreenState loading />
         ) : (
           <div role="tabpanel" aria-label={FLOW_LABEL[v.flow]}>
+            {unfundedOnly && (
+              <p className={styles.filterNote}>
+                Baskets with no funding source in {v.monthText}. Set &quot;Funded by&quot; on each basket.{' '}
+                <Link href={`/baskets?month=${v.month}`}>Show all baskets</Link>
+              </p>
+            )}
             <Database<BucketRow>
               key={v.flow}
               id={`buckets.${v.flow.toLowerCase()}`}
               label={`${FLOW_LABEL[v.flow]} baskets`}
               noun={['basket', 'baskets']}
               tabs={tabs}
-              rows={v.byType[v.flow]}
+              rows={rowsFor(v.byType[v.flow])}
               rowKey={(r) => r.id}
               columns={bucketColumns(v.flow, v.month)}
               views={[
@@ -203,6 +219,8 @@ export function BucketsScreen() {
                 { id: 'reallocate', label: 'Reallocate', show: (r) => r.card.prompt?.kind === 'leftover', run: (r) => router.push(reallocateHref(v.month, r.id)) },
                 { id: 'print', label: 'Print basket', run: (r) => setReceiptFor(r.id) },
                 { id: 'export', label: 'Export as PDF', run: (r) => setReceiptFor(r.id) },
+                { id: 'edit', label: 'Edit basket', run: (r) => router.push(formLink('edit-basket', { id: r.id })) },
+                { id: 'archive', label: 'Archive basket', icon: Archive, danger: true, show: (r) => !r.archived && !r.managed, run: (r) => archive.ask({ id: r.id, name: r.name }) },
               ]}
               onOpen={(r) => router.push(`/budget/basket/${r.id}?month=${v.month}`)}
               onNew={() => router.push(formLink('basket', { type: v.flow }))}
@@ -213,6 +231,7 @@ export function BucketsScreen() {
         )}
       </NotionPage>
       {receiptFor && <ReceiptPanel bucketId={receiptFor} month={v.month} onClose={() => setReceiptFor(null)} />}
+      {archive.dialog}
     </div>
   );
 }

@@ -11,7 +11,7 @@
   padding: 0 4px;
   border-radius: 8px;
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-size: 10px;
   font-weight: 700;
   line-height: 16px;

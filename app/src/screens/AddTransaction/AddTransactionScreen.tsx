@@ -210,6 +210,7 @@ export function AddTransactionScreen() {
                 placeholder="Choose an item"
               />
             )}
+            {v.linkedItemNote && <RowNote>{v.linkedItemNote}</RowNote>}
             {showCategory && !v.linkedBucketItem && !v.isTransferLike && (
               <CategoryRow
                 icon={<Tag />}

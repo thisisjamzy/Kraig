@@ -177,7 +177,7 @@
 
 .miniDay[data-today] .miniNum {
   background: var(--tc-brand);
-  color: #fff;
+  color: var(--color-text-inverse);
   font-weight: 600;
 }
 
@@ -369,7 +369,7 @@
 
 .weekHeadDay[data-today] .weekHeadNum {
   background: var(--tc-brand);
-  color: #fff;
+  color: var(--color-text-inverse);
 }
 
 .allDayLabel {
@@ -792,7 +792,7 @@
 .monthCell[data-today] .monthNum,
 .monthCellCompact[data-today] .monthNum {
   background: var(--tc-brand);
-  color: #fff;
+  color: var(--color-text-inverse);
   font-weight: 600;
 }
 

@@ -206,7 +206,7 @@
 .confirmButton {
   border: none;
   background: var(--color-danger);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .confirmButton:disabled,

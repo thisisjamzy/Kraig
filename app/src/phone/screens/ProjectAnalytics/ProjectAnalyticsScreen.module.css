@@ -184,7 +184,7 @@
 
 .periodTabActive {
   background: var(--ink-bg);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .emptyText {

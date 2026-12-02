@@ -149,14 +149,14 @@ export interface FirestoreTransaction {
   // other Savings entry, and still shows up in Transaction History; only
   // its effect on the account's own balance differs.
   isFrozenSavings?: boolean;
-  // PRD-BUDGETS-V2.md section 4.3 — which bucket item (and which month's
-  // occurrence of it) this transaction pays for. The single source of truth
-  // for "spent against item X in month M" (src/shared/budget/monthBudget.ts)
-  // — nothing on the item itself is denormalized from it, so editing or
-  // deleting the transaction keeps every budget figure right for free.
-  // `month` is explicit rather than derived from `date`: paying September's
-  // rent on Aug 30 counts toward September. Absent/null = not tied to any
-  // item (category-only spend, shown as "Unplanned" on the Budget screen).
+  // PRD-BUDGETS-V2.md section 4.3: which basket item this transaction pays
+  // for. The single source of truth for "spent against item X in month M"
+  // (src/shared/budget/monthBudget.ts); nothing on the item itself is
+  // denormalized from it, so editing or deleting the transaction keeps
+  // every budget figure right for free. The month is the month of `date`
+  // (brief 2 Dec 2026): changing the date moves the spending with it.
+  // Absent/null = not tied to any item (category-only spend, shown as
+  // "Unplanned" on the Budget screen).
   bucketItem?: BucketItemLink | null;
   // Income only: what kind of money came in (earned, other, or borrowed —
   // see IncomeSubtype). Absent on an older Income transaction, which reads
@@ -229,6 +229,9 @@ export interface FirestoreTransfer {
   // Same as FirestoreTransaction.bucketItem — a Transfer (or moved-Savings)
   // bucket item's own occurrence this transfer settles.
   bucketItem?: BucketItemLink | null;
+  // Recorded from a planned transfer: the income line it moves money for
+  // (viewmodels/plans/plannedTransfers.ts).
+  fundingLineId?: string | null;
 }
 
 /** See FirestoreTransaction.bucketItem. `bucketId` is the buckets/{id} doc id
@@ -236,7 +239,10 @@ export interface FirestoreTransfer {
 export interface BucketItemLink {
   bucketId: string;
   itemId: string;
-  month: string; // yyyy-MM of the occurrence being paid, not the payment's own date
+  // Legacy (brief 2 Dec 2026): no longer written and never read in totals.
+  // The month a payment counts towards is always the month of its date
+  // (monthBudget.ts's resolveLink). Settings > Tools removes stale ones.
+  month?: string | null;
 }
 
 /**
@@ -564,6 +570,10 @@ export interface FirestoreBucket {
   repeats?: 'monthly' | 'once' | null;
   defaultPaidFrom?: string | null;
   automationDefault?: 'off' | 'remind' | 'prepare' | null;
+  // Funded by (brief "funding and planned debt", 2 Dec 2026): the planned
+  // income line (an item of an Income basket) that pays for this basket.
+  // Never set on an Income basket. Read through funding.ts's fundingFor.
+  fundingLineId?: string | null;
   // Savings baskets: the amount to reach (by `deadline`).
   targetAmount?: number | null;
   // When its items apply (src/shared/budget/cadence.ts). Items without a
@@ -744,12 +754,25 @@ export interface FirestoreBucketLineItem {
   // "This and future months" edits to a recurring item: from the keyed
   // month (yyyy-MM) on, the amount and/or day of the month change. Earlier
   // months keep what they had. Read through monthBudget.ts's itemOccurrence.
-  changesFrom?: Record<string, { amount?: number; dueDay?: number }>;
+  // `itemKind` changes how the money is used (Payment, Allowance, Set
+  // aside) from that month on. Read through planFor (itemLife.ts).
+  changesFrom?: Record<string, { amount?: number; dueDay?: number; itemKind?: ItemKind }>;
+  // Funded by another income line than its basket's (funding.ts's
+  // fundingFor). Absent or null: the basket's.
+  fundingLineId?: string | null;
+  // The first month (yyyy-MM) the item applies in (brief 2 Dec 2026). Absent:
+  // since the basket started. Read through itemLife.ts's isItemActiveIn.
+  activeFrom?: string | null;
+  // Retired: the last month (yyyy-MM) it applies in. Later months never
+  // show it; earlier months keep it, with its payments. Absent: still active.
+  retiredAfter?: string | null;
   // Flow subtypes (src/shared/budget/flow.ts) — only the one matching the
   // bucket's type is used. Absent on older items, inferred on read.
   incomeSubtype?: IncomeSubtype | null;
   expenseKind?: ExpenseKind | null;
   savingsMode?: SavingsMode | null;
+  // A planned debt's Debt financing income line: the debt it plans.
+  plannedDebtId?: string | null;
   // Variable expenses: roll an unused amount into next month (off by default).
   rollover?: boolean;
   // Expense, savings and transfer items: how money leaves the basket
@@ -905,7 +928,12 @@ export interface FirestoreDebtPaymentPlan {
  * stale client copy without re-deriving.
  */
 export type DebtDirection = 'owe' | 'owed';
-export type DebtStatus = 'active' | 'forgiven' | 'cancelled';
+// 'planned': not received yet (brief "funding and planned debt", Part 3);
+// 'not_happened': planned, then it did not come. Neither counts in any debt
+// figure (viewmodels/plannedDebt.ts's isRealDebt). 'cancelled' stays the
+// lender writing a debt off.
+export type DebtStatus = 'active' | 'forgiven' | 'cancelled' | 'planned' | 'not_happened';
+export type PlannedDebtConfidence = 'confirmed' | 'likely' | 'uncertain';
 
 export interface FirestoreDebt {
   id: string;
@@ -944,6 +972,17 @@ export interface FirestoreDebt {
   // move. Absent or 'active': still open. Reopen reverses it.
   status?: DebtStatus;
   settledEvent?: { kind: 'forgiven' | 'cancelled'; amount: number; date: Timestamp; note: string; at: Timestamp } | null;
+  // A planned debt (status 'planned'): what is expected, when, into which
+  // wallet, how sure, the Debt financing income line it planned (in
+  // incomeBucketId), repayments planned ahead, and once settled what came.
+  expectedDate?: Timestamp | null;
+  expectedAmount?: number | null;
+  expectedWalletId?: string | null;
+  confidence?: PlannedDebtConfidence;
+  incomeLineId?: string | null;
+  incomeBucketId?: string | null;
+  plannedRepayments?: { date: Timestamp; amount: number }[] | null;
+  outcome?: { receivedAmount: number; receivedAt: Timestamp; transactionId: string | null } | null;
   archivedAt: Timestamp | null;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;

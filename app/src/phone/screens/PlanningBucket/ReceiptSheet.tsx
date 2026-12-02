@@ -47,6 +47,9 @@ export function ReceiptSheet({ bucketId, month, onClose }: { bucketId: string; m
               <SwitchField label="Notes" checked={r.options.notes} onChange={(v) => r.setOption('notes', v)} />
               <SwitchField label="QR code" checked={r.options.qr} onChange={(v) => r.setOption('qr', v)} />
               <SwitchField label="Group items by status" checked={r.options.groupByStatus} onChange={(v) => r.setOption('groupByStatus', v)} />
+              {r.adjustmentBaskets.map((x) => (
+                <SwitchField key={x.id} label={`${r.adjustmentsTitle}: ${x.name}`} description="A one-time basket this month, printed after this one." checked={r.isExtraTicked(x.id)} onChange={(v) => r.toggleExtra(x.id, v)} />
+              ))}
             </div>
             {r.amountsHidden && <p className={styles.hint}>Amounts will be visible on the snapshot.</p>}
             {r.error && (

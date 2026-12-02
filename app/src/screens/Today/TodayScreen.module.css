@@ -76,7 +76,7 @@
   padding: 24px;
   border-radius: 20px;
   background: var(--color-text-primary);
-  color: #fff;
+  color: var(--color-text-inverse);
 }
 
 .nowLabel {
@@ -93,7 +93,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #fff;
+  color: var(--color-text-inverse);
   font-family: var(--font-family-heading);
   font-size: 22px;
   font-weight: 700;

@@ -1,0 +1,238 @@
+'use client';
+
+// Planned debt, the write side (brief "funding and planned debt", Part 3).
+// A planned debt is a debt with status 'planned' plus a Debt financing
+// income line in an Income basket, linked both ways; baskets are funded by
+// that line like by any other (funding.ts). Nothing here records money:
+// "It came in" goes through Add transaction, then markPlannedDebtReceived
+// turns the plan into the real debt.
+
+import { addDoc, getDoc, getDocs, query, serverTimestamp, Timestamp, updateDoc, where } from 'firebase/firestore';
+import { bucketLineItemRef, bucketRef, debtRef, debtsRef, transactionRef, transactionsRef } from './refs';
+import { createBucketLineItemWrite, createBucketWrite } from './aggregation';
+import { retireItem, skipItemMonth } from './bucketBudget';
+import { saveScheduledRepayment } from './debtSchedule';
+import type { PlannedDebtConfidence } from './types';
+
+const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+function addMonth(month: string, delta: number) {
+  const [y, m] = month.split('-').map(Number);
+  return monthOf(new Date(y, m - 1 + delta, 1));
+}
+
+export type PlannedPurpose = { kind: 'tie'; bucketIds: string[] } | { kind: 'create' } | { kind: 'later' };
+
+export interface PlannedDebtInput {
+  name: string;
+  lender: string;
+  notes: string;
+  expectedAmount: number;
+  expectedDate: Date;
+  walletId: string | null;
+  confidence: PlannedDebtConfidence;
+  currency: string;
+  /** The Income basket its line goes in. */
+  incomeBucketId: string;
+  /** An Income category for the line. */
+  categoryId: string;
+  plannedRepayments: { date: Date; amount: number }[];
+  purpose: PlannedPurpose;
+}
+
+/**
+ * Plans a debt: the debt (status 'planned', nothing owed yet), its Debt
+ * financing income line for the expected month, and what it is for: tie
+ * baskets to the line, create a basket funded by it, or decide later.
+ * Returns the ids, with the new basket's when one was made.
+ */
+export async function createPlannedDebt(uid: string, input: PlannedDebtInput): Promise<{ debtId: string; lineId: string; bucketId: string | null }> {
+  const month = monthOf(input.expectedDate);
+  const lineName = input.name.trim() || (input.lender.trim() ? `Loan from ${input.lender.trim()}` : 'Planned loan');
+  const debtDoc = await addDoc(debtsRef(uid), {
+    name: lineName,
+    description: '',
+    debtType: 'cash',
+    accountId: input.walletId,
+    // Nothing is owed until it arrives: every debt figure reads these.
+    principalAmount: 0,
+    currentBalance: 0,
+    totalRepaid: 0,
+    currency: input.currency,
+    priority: 'medium',
+    startDate: Timestamp.fromDate(input.expectedDate),
+    paymentPlan: { type: 'none' },
+    notes: input.notes,
+    lender: input.lender.trim(),
+    direction: 'owe',
+    status: 'planned',
+    expectedDate: Timestamp.fromDate(input.expectedDate),
+    expectedAmount: input.expectedAmount,
+    expectedWalletId: input.walletId,
+    confidence: input.confidence,
+    incomeBucketId: input.incomeBucketId,
+    plannedRepayments: input.plannedRepayments.length ? input.plannedRepayments.map((r) => ({ date: Timestamp.fromDate(r.date), amount: r.amount })) : null,
+    outcome: null,
+    archivedAt: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  } as never);
+  const debtId = debtDoc.id;
+
+  // Its income line: one-off, in the expected month, into the wallet.
+  const lineId = await createBucketLineItemWrite(uid, input.incomeBucketId, 'Variable', {
+    name: lineName,
+    description: input.lender.trim() ? `Planned loan from ${input.lender.trim()}` : 'Planned loan',
+    amount: input.expectedAmount,
+    priority: 'Medium',
+    necessity: 'MustHave',
+    categoryId: input.categoryId,
+    categoryType: 'Income',
+    accountId: input.walletId,
+    dueDate: input.expectedDate,
+    recurrence: { frequency: 'Once', interval: 1 },
+    incomeMode: 'lump_sum',
+    itemKind: null,
+    confidence: input.confidence === 'confirmed' ? 'Confirmed' : 'Expected',
+    activeFrom: month,
+  });
+  await updateDoc(bucketLineItemRef(uid, input.incomeBucketId, lineId), { incomeSubtype: 'debt_financing', plannedDebtId: debtId, updatedAt: serverTimestamp() });
+  await updateDoc(debtRef(uid, debtId), { incomeLineId: lineId, updatedAt: serverTimestamp() });
+
+  let bucketId: string | null = null;
+  if (input.purpose.kind === 'tie') {
+    for (const id of input.purpose.bucketIds) await updateDoc(bucketRef(uid, id), { fundingLineId: lineId, updatedAt: serverTimestamp() });
+  } else if (input.purpose.kind === 'create') {
+    bucketId = await createBucketWrite(uid, {
+      name: lineName,
+      description: `What ${lineName} is for.`,
+      deadline: null,
+      currency: input.currency,
+      kind: 'Variable',
+      type: 'Expense',
+      startMonth: month,
+      repeats: 'once',
+      cadence: 'Once',
+      fundingLineId: lineId,
+    });
+  }
+  return { debtId, lineId, bucketId };
+}
+
+/**
+ * "It came in" (or partly): the income was recorded through Add
+ * transaction against the debt's line. The debt becomes active: owed what
+ * arrived, from the day it arrived, in that wallet; its planned repayments
+ * become its repayment plan; the income is linked to it as its borrowing.
+ */
+export async function markPlannedDebtReceived(
+  uid: string,
+  debtId: string,
+  received: { amount: number; date: Date; accountId: string | null; incomeLineId: string | null }
+): Promise<void> {
+  const snap = await getDoc(debtRef(uid, debtId));
+  const debt = snap.data();
+  if (!debt || debt.status !== 'planned') return;
+  const lineId = received.incomeLineId ?? debt.incomeLineId ?? null;
+  // The income just recorded against the line.
+  let transactionId: string | null = null;
+  if (lineId) {
+    const linked = await getDocs(query(transactionsRef(uid), where('bucketItem.itemId', '==', lineId)));
+    const latest = linked.docs.map((d) => ({ id: d.id, at: d.data().loggedAt?.toMillis?.() ?? d.data().date.toMillis() })).sort((a, b) => b.at - a.at)[0];
+    if (latest) {
+      transactionId = latest.id;
+      await updateDoc(transactionRef(uid, latest.id), { linkedDebtId: debtId, incomeSubtype: 'debt_financing', updatedAt: serverTimestamp() });
+    }
+  }
+  const repaid = debt.totalRepaid ?? 0;
+  await updateDoc(debtRef(uid, debtId), {
+    status: 'active',
+    principalAmount: received.amount,
+    currentBalance: Math.max(0, received.amount - repaid),
+    startDate: Timestamp.fromDate(received.date),
+    accountId: received.accountId ?? debt.accountId ?? null,
+    borrowingTransactionId: transactionId,
+    outcome: { receivedAmount: received.amount, receivedAt: Timestamp.fromDate(received.date), transactionId },
+    updatedAt: serverTimestamp(),
+  });
+  const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+  for (const r of debt.plannedRepayments ?? []) {
+    await saveScheduledRepayment(
+      uid,
+      debtId,
+      {
+        date: r.date.toDate(),
+        amountMode: 'set',
+        amount: r.amount,
+        paidFrom: received.accountId ? { kind: 'account', accountId: received.accountId } : null,
+        automation: 'remind',
+        note: 'Planned before the loan came in',
+      },
+      fmt
+    );
+  }
+}
+
+/**
+ * "It did not happen": the debt is kept, as not happened, with what was
+ * tied to it; its income line stops counting from its month. Funded items
+ * stay where they are, unfunded, until the user chooses (resolveFunded).
+ */
+export async function markPlannedDebtNotHappened(uid: string, debtId: string): Promise<void> {
+  const debt = (await getDoc(debtRef(uid, debtId))).data();
+  if (!debt) return;
+  await updateDoc(debtRef(uid, debtId), { status: 'not_happened', updatedAt: serverTimestamp() });
+  if (debt.incomeLineId && debt.incomeBucketId && debt.expectedDate) {
+    await retireItem(uid, debt.incomeBucketId, debt.incomeLineId, addMonth(monthOf(debt.expectedDate.toDate()), -1));
+  }
+}
+
+/** "Change the date": the debt and its line move; one-off funded items move with them when asked. */
+export async function changePlannedDebtDate(
+  uid: string,
+  debtId: string,
+  to: Date,
+  moveItems: { bucketId: string; itemId: string; due: Date | null; recurring: boolean }[] | null
+): Promise<void> {
+  const debt = (await getDoc(debtRef(uid, debtId))).data();
+  if (!debt) return;
+  await updateDoc(debtRef(uid, debtId), { expectedDate: Timestamp.fromDate(to), startDate: Timestamp.fromDate(to), updatedAt: serverTimestamp() });
+  if (debt.incomeLineId && debt.incomeBucketId) {
+    await updateDoc(bucketLineItemRef(uid, debt.incomeBucketId, debt.incomeLineId), { dueDate: Timestamp.fromDate(to), activeFrom: monthOf(to), updatedAt: serverTimestamp() });
+  }
+  for (const item of moveItems ?? []) {
+    if (item.recurring) continue; // A repeating item keeps its months.
+    const day = item.due ? item.due.getDate() : to.getDate();
+    const next = new Date(to.getFullYear(), to.getMonth(), Math.min(day, new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate()));
+    await updateDoc(bucketLineItemRef(uid, item.bucketId, item.itemId), { dueDate: Timestamp.fromDate(next), updatedAt: serverTimestamp() });
+  }
+}
+
+/** What to do with one funded item when the money came in short or not at all. */
+export type FundedChoice = { kind: 'keep' } | { kind: 'postpone'; month: string } | { kind: 'move'; lineId: string } | { kind: 'retire' };
+
+/**
+ * Applies the user's choices, item by item, for `month`: postpone to a
+ * later month (a one-off moves; a repeating item skips this month), fund
+ * from another line, or retire it for this month (skipped). Nothing is
+ * changed for an item left on 'keep'.
+ */
+export async function resolveFunded(
+  uid: string,
+  month: string,
+  choices: { bucketId: string; itemId: string; recurring: boolean; due: Date | null; choice: FundedChoice }[]
+): Promise<void> {
+  for (const c of choices) {
+    const ref = bucketLineItemRef(uid, c.bucketId, c.itemId);
+    if (c.choice.kind === 'move') await updateDoc(ref, { fundingLineId: c.choice.lineId, updatedAt: serverTimestamp() });
+    else if (c.choice.kind === 'retire') await skipItemMonth(uid, c.bucketId, c.itemId, month);
+    else if (c.choice.kind === 'postpone') {
+      if (c.recurring) {
+        await skipItemMonth(uid, c.bucketId, c.itemId, month);
+      } else {
+        const [y, m] = c.choice.month.split('-').map(Number);
+        const day = Math.min(c.due?.getDate() ?? 1, new Date(y, m, 0).getDate());
+        await updateDoc(ref, { dueDate: Timestamp.fromDate(new Date(y, m - 1, day)), updatedAt: serverTimestamp() });
+      }
+    }
+  }
+}

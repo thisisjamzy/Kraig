@@ -5,7 +5,8 @@ export const metadata: Metadata = {
   title: 'Edit basket item · Dreda',
 };
 
-export default async function EditBucketItemPage({ params }: PageProps<'/edit-basket-item/[goalId]/[itemId]'>) {
+export default async function EditBucketItemPage({ params, searchParams }: PageProps<'/edit-basket-item/[goalId]/[itemId]'>) {
   const { goalId, itemId } = await params;
-  return <BucketLineItemFormScreen goalId={decodeURIComponent(goalId)} itemId={decodeURIComponent(itemId)} />;
+  const { month } = await searchParams;
+  return <BucketLineItemFormScreen goalId={decodeURIComponent(goalId)} itemId={decodeURIComponent(itemId)} month={typeof month === 'string' ? month : undefined} />;
 }

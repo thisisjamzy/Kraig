@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const read = (path: string) => readFileSync(join(__dirname, '../app/src', path), 'utf8');
 
 test('the item form, saving and creating a basket go to the basket page, never the older /baskets/<id>', () => {
-  assert.match(read('forms/BasketItemForm/BasketItemForm.tsx'), /const basketHref = `\/budget\/basket\/\$\{goalId\}`/);
+  assert.match(read('forms/BasketItemForm/BasketItemForm.tsx'), /const basketHref = `\/budget\/basket\/\$\{goalId\}/);
   assert.doesNotMatch(read('logic/bucketDetail/useLogic.ts'), /router\.replace\(`\/baskets\/\$\{goalId\}`\)/);
   assert.doesNotMatch(read('logic/createBucket/useLogic.ts'), /`\/baskets\/\$\{id\}`/);
   assert.match(read('phone/screens/PlanningBucket/PlanningBucketScreen.tsx'), /router\.push\(`\/baskets\/\$\{bucketId\}\/edit`\)/);
@@ -45,4 +45,19 @@ test('a part-paid payment can be closed for the month at what was paid', () => {
   const web = read('screens/Planning/PaymentsTab.tsx');
   assert.match(web, /Close at \{money\(payment\.paid\)\}/);
   assert.match(web, /p\.closeAtPaid\(payment\)/);
+});
+
+test('table rows open on click and keep their actions in a classic context menu, never on hover', () => {
+  const table = read('widgets/Database/TableView.tsx');
+  assert.doesNotMatch(table, /rowHover/);
+  assert.match(table, /onContextMenu=\{menuCol \? rowMenu\.onContextMenu\(row\)/);
+  assert.match(table, /else if \(onOpen\) onOpen\(row\)/);
+  assert.match(read('widgets/Database/ListView.tsx'), /<ContextMenu/);
+  assert.match(read('widgets/Database/CardsView.tsx'), /<ContextMenu/);
+});
+
+test('a basket can be archived from the Baskets list and from its page', () => {
+  assert.match(read('screens/Buckets/BucketsScreen.tsx'), /id: 'archive', label: 'Archive basket'/);
+  assert.match(read('screens/PlanningBucket/BucketPage.tsx'), /label: 'Archive basket'/);
+  assert.match(read('phone/screens/PlanningBucket/PlanningBucketScreen.tsx'), /label: 'Archive basket'/);
 });

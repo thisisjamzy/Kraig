@@ -46,6 +46,7 @@ import {
 import { buildCurrencyContext, toDisplay, round2, type CurrencyContext } from './currency';
 import { buildMonthBudget, monthKeyOf as budgetMonthKeyOf } from '../budget/monthBudget';
 import { buildItemSpend, bucketProgress } from '../budget/bucketProgress';
+import { isRealDebt } from '@/src/viewmodels/plannedDebt';
 import type {
   FirestoreAccount,
   FirestoreDebt,
@@ -464,7 +465,7 @@ export async function generateAuditReport(uid: string, selection: AuditReportSel
   const accounts = accountsSnap.docs
     .map((d) => ({ ...d.data(), id: d.id }) as FirestoreAccount)
     .filter((a) => !a.archived && !a.isSystemWallet);
-  const debts = debtsSnap.docs.map((d) => ({ ...d.data(), id: d.id }) as FirestoreDebt).filter((d) => !d.archivedAt);
+  const debts = debtsSnap.docs.map((d) => ({ ...d.data(), id: d.id }) as FirestoreDebt).filter((d) => !d.archivedAt && isRealDebt(d));
   const categories = categoriesSnap.docs.map((d) => ({ ...d.data(), id: d.id }) as FirestoreCategory);
   const categoryById = new Map(categories.map((c) => [c.id, c]));
   const buckets = bucketsSnap.docs.map((d) => ({ ...d.data(), id: d.id }) as FirestoreBucket).filter((g) => !g.archived);
@@ -478,24 +479,24 @@ export async function generateAuditReport(uid: string, selection: AuditReportSel
   const monthKeys = trailing12.map((m) => m.key);
   const trailingStart = new Date(trailing12[0].year, trailing12[0].month, 1);
   const trailingEnd = new Date(end.getFullYear(), end.getMonth() + 1, 1);
-  const [itemSnaps, trailingTxSnap, linkedTxSnap, trailingTransferSnap, linkedTransferSnap, allocationsSnap] = await Promise.all([
+  // A payment counts in the month of its date (brief 2 Dec 2026): the
+  // trailing months' dated records are all there is.
+  const [itemSnaps, trailingTxSnap, trailingTransferSnap, allocationsSnap] = await Promise.all([
     Promise.all(buckets.map((bucket) => getDocs(bucketLineItemsRef(uid, bucket.id)))),
     getDocs(query(transactionsRef(uid), where('date', '>=', Timestamp.fromDate(trailingStart)), where('date', '<', Timestamp.fromDate(trailingEnd)))),
-    getDocs(query(transactionsRef(uid), where('bucketItem.month', 'in', monthKeys))),
     getDocs(query(transfersRef(uid), where('date', '>=', Timestamp.fromDate(trailingStart)), where('date', '<', Timestamp.fromDate(trailingEnd)))),
-    getDocs(query(transfersRef(uid), where('bucketItem.month', 'in', monthKeys))),
     getDocs(query(allocationsRef(uid), where('months', 'array-contains-any', monthKeys))),
   ]);
   const itemsByBucket = Object.fromEntries(
     buckets.map((bucket, i) => [bucket.id, itemSnaps[i].docs.map((d) => ({ ...d.data(), id: d.id }))])
   );
-  const budgetTransactions = [...linkedTxSnap.docs, ...trailingTxSnap.docs]
+  const budgetTransactions = trailingTxSnap.docs
     .map((d) => {
       const t = { ...d.data(), id: d.id } as FirestoreTransaction;
       return { ...t, month: t.month ?? budgetMonthKeyOf(t.date.toDate()) };
     })
     .filter(countsInFigures);
-  const budgetTransfers = [...linkedTransferSnap.docs, ...trailingTransferSnap.docs].map((d) => {
+  const budgetTransfers = trailingTransferSnap.docs.map((d) => {
     const t = { ...d.data(), id: d.id } as FirestoreTransfer;
     return { ...t, month: budgetMonthKeyOf(t.date.toDate()) };
   });

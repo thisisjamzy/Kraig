@@ -14,6 +14,7 @@ import { monthTitle } from '@/src/viewmodels/planning';
 import { useAmountsHidden } from '@/src/shared/hooks/usePrivacy';
 import { useSyncState } from '@/src/shared/hooks/useSyncStatus';
 import { buildAdjustments } from '@/src/logic/planning/adjustments';
+import { basketRepeats, type FlowType } from '@/src/shared/budget/flow';
 import { buildBasketReceipt, DEFAULT_RECEIPT_OPTIONS, type ReceiptOptions } from './basketReceipt';
 import { canShareFiles, downloadFile, loadReceiptAssets, receiptFile, receiptPdf, shareOrDownload } from './receiptPdf';
 
@@ -32,11 +33,26 @@ export function useBasketReceipt(bucketId: string, initialMonth: string) {
 
   const bucket = data.buckets.find((b) => b.id === bucketId) ?? null;
 
+  // A fixed basket can be printed with the month's one-time variable
+  // baskets, "Adjustments for <month>" (brief 2 Dec 2026, Task 4): any
+  // one-time basket with something planned that month. Unticked by default.
+  const adjustmentBaskets = useMemo(() => {
+    if (!bucket || bucket.kind !== 'Fixed') return [];
+    const withLines = new Set(data.budget.items.map((i) => i.bucketId));
+    return data.buckets
+      .filter((b) => b.id !== bucketId && !b.archived && b.kind !== 'Fixed' && basketRepeats(b) === 'once' && withLines.has(b.id))
+      .map((b) => ({ id: b.id, name: b.name, type: (b.type ?? 'Expense') as FlowType }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [bucket, bucketId, data.buckets, data.budget.items]);
+
   const receipt = useMemo(() => {
     if (!bucket) return null;
     const { budget, accounts, ctx } = data;
     const adjustments = buildAdjustments(data.allocations, data.justifications, { itemsByBucket: data.itemsByBucket, accounts, ctx }, bucketId);
-    return buildBasketReceipt(bucketId, month, options, {
+    // Only baskets offered for this month print.
+    const offered = new Set(adjustmentBaskets.map((x) => x.id));
+    return buildBasketReceipt(bucketId, month, { ...options, extraBaskets: (options.extraBaskets ?? []).filter((id) => offered.has(id)) }, {
+      extras: adjustmentBaskets,
       budget,
       bucket,
       accountName: (id) => (id ? (accounts.find((a) => a.id === id)?.name ?? null) : null),
@@ -46,7 +62,7 @@ export function useBasketReceipt(bucketId: string, initialMonth: string) {
       offline: sync.online ? null : { lastSync: sync.lastSync ? new Date(sync.lastSync) : null },
       link: typeof window === 'undefined' ? undefined : `${window.location.origin}/budget/basket/${bucketId}?month=${month}`,
     });
-  }, [bucket, data, bucketId, month, options, now, sync.online, sync.lastSync]);
+  }, [bucket, data, bucketId, month, options, now, sync.online, sync.lastSync, adjustmentBaskets]);
 
   // The PDF is made ahead, so the share sheet opens straight from the tap
   // (browsers only allow it right after one).
@@ -102,6 +118,17 @@ export function useBasketReceipt(bucketId: string, initialMonth: string) {
     months,
     options,
     setOption: <K extends keyof ReceiptOptions>(key: K, value: ReceiptOptions[K]) => setOptions((o) => ({ ...o, [key]: value })),
+    /** The month's one-time baskets a fixed basket can print with. */
+    adjustmentBaskets,
+    adjustmentsTitle: `Adjustments for ${monthTitle(month).split(' ')[0]}`,
+    isExtraTicked: (id: string) => (options.extraBaskets ?? []).includes(id),
+    toggleExtra: (id: string, on: boolean) =>
+      setOptions((o) => {
+        const now = new Set(o.extraBaskets ?? []);
+        if (on) now.add(id);
+        else now.delete(id);
+        return { ...o, extraBaskets: [...now] };
+      }),
     receipt,
     /** The hide-amounts switch is on: the receipt still shows them. */
     amountsHidden,

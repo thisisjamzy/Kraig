@@ -84,7 +84,7 @@
   border: none;
   border-radius: 999px;
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 600;

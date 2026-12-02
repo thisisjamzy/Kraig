@@ -242,7 +242,7 @@
 .actionDanger {
   border: none;
   background: var(--color-danger);
-  color: var(--sg-neutral-0);
+  color: var(--color-text-inverse);
 }
 
 .srOnly {

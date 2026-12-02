@@ -116,7 +116,7 @@
   border: none;
   border-radius: 50%;
   background: var(--ink-bg);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   cursor: pointer;
 }
 
@@ -479,7 +479,7 @@
 .chipActive {
   border-color: var(--ink-bg);
   background: var(--ink-bg);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 /* Two selects side by side (category+priority) — each field keeps its own
@@ -592,7 +592,7 @@
 
 .statusToggleOptionActive {
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .formInput,
@@ -774,7 +774,7 @@
   border: none;
   border-radius: 6px;
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-family: inherit;
   font-weight: 700;
   cursor: pointer;

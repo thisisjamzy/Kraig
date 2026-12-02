@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, Plus, Trash2 } from 'lucide-react';
 import { useLogic } from '@/src/logic/debtsList/useLogic';
+import { CONFIDENCE_LABEL } from '@/src/viewmodels/plannedDebt';
 import { useStrings } from '@/src/strings/useStrings';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { TrendChart } from '@/src/widgets/TrendChart/TrendChart';
@@ -95,7 +96,7 @@ export function DebtsListScreen() {
   const router = useRouter();
   const navigateBack = useGoBack();
   const strings = useStrings();
-  const { currency, debts, debtSummary, totalDebtTrend, archiveDebt, loading, error } = useLogic();
+  const { currency, debts, debtSummary, totalDebtTrend, archiveDebt, loading, error, planned, notHappened } = useLogic();
 
   const [confirmDebtId, setConfirmDebtId] = useState<string | null>(null);
   // Cards or List, remembered on this device; List by default (owner, 23 Nov 2026).
@@ -176,6 +177,38 @@ export function DebtsListScreen() {
               <Plus size={18} strokeWidth={2.25} />
             </button>
           </div>
+          <button type="button" className={styles.planLink} onClick={() => router.push('/debts/plan-new')}>
+            Plan a debt you have not received yet
+          </button>
+
+          {/* Planned debts (not received yet), and the ones that did not happen. */}
+          {[
+            { key: 'planned', label: 'Planned', rows: planned },
+            { key: 'not', label: 'Did not happen', rows: notHappened },
+          ]
+            .filter((g) => g.rows.length > 0 && (g.key === 'planned' ? filter === 'open' : filter === 'settled'))
+            .map((g) => (
+              <section key={g.key} className={styles.group} aria-label={g.label}>
+                <h2 className={styles.groupHead}>
+                  {g.label} <span>{g.rows.length}</span>
+                </h2>
+                <div className={styles.rows}>
+                  {g.rows.map((d) => (
+                    <button key={d.id} type="button" className={styles.plannedRow} onClick={() => router.push(`/debts/${d.id}`)}>
+                      <span>
+                        <strong>{d.name}</strong>
+                        <small>
+                          {d.date ? `${g.key === 'planned' ? 'Expected' : 'Was expected'} ${d.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''} · {CONFIDENCE_LABEL[d.confidence]}
+                        </small>
+                      </span>
+                      <span className={styles.plannedAmount}>
+                        {Math.round(d.amount).toLocaleString('en-US')} {currency}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
 
           {shown.length === 0 ? (
             <p className={styles.emptyText}>{filter === 'settled' ? 'No forgiven or cancelled debts.' : strings.buckets.emptyDebt}</p>

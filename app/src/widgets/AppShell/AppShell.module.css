@@ -155,7 +155,7 @@
   padding: 10px 14px;
   border-radius: 6px;
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-weight: 600;
   text-decoration: none;
 }

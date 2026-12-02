@@ -75,7 +75,7 @@
 
 .ranges button[aria-checked='true'] {
   background: var(--color-brand);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .ranges button:focus-visible,
@@ -406,7 +406,7 @@ button.tile:focus-visible {
 
 .window[data-mode='blocked'] {
   background: var(--i-blocked);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .window span {

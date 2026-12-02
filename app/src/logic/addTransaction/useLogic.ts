@@ -20,7 +20,9 @@ import { recordHistoricEntry } from '@/src/shared/firestore/unaccountedBalance';
 import { useBucketLineItemsByBucket } from '@/src/shared/hooks/useBucketLineItemsByBucket';
 import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
 import { basketItemFormFields, recordHint } from '@/src/shared/budget/itemKinds';
-import { addMonths, itemOccurrence, monthLabel } from '@/src/shared/budget/monthBudget';
+import { itemMonthKey, itemOccurrence } from '@/src/shared/budget/monthBudget';
+import { notPlannedNote } from '@/src/shared/hooks/useBucketItemOptions';
+import { markPlannedDebtReceived } from '@/src/shared/firestore/plannedDebt';
 import { TRANSFER_CATEGORIES } from '@/src/viewmodels/categories';
 import { isSavingsAccount } from '@/src/viewmodels/wallets';
 import { feeFor, hasFeesFor } from '@/src/viewmodels/walletFees';
@@ -156,6 +158,27 @@ function bucketItemFromSearch(): { bucketId: string; itemId: string; month: stri
   return { bucketId, itemId, month };
 }
 
+// A plan's "Record transfer" or "It came in" (brief "funding and planned
+// debt"): ?from=&to= wallets, &fee=, &date=yyyy-MM-dd, &note=, the funding
+// line the transfer serves (&fundingLine=) and the planned debt the income
+// is (&debt=). Prefilled only: the user still checks and records it.
+function planPrefillFromSearch(): { from: string | null; to: string | null; fee: string | null; date: string | null; note: string | null; fundingLine: string | null; debt: string | null } {
+  const none = { from: null, to: null, fee: null, date: null, note: null, fundingLine: null, debt: null };
+  if (typeof window === 'undefined') return none;
+  const p = peekAwareParams(window.location.search);
+  const date = p.get('date');
+  const fee = p.get('fee');
+  return {
+    from: p.get('from'),
+    to: p.get('to'),
+    fee: fee && Number(fee) >= 0 ? String(Number(fee)) : null,
+    date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+    note: p.get('note'),
+    fundingLine: p.get('fundingLine'),
+    debt: p.get('debt'),
+  };
+}
+
 // A transaction's or transfer's "Duplicate" (?duplicate=id or
 // ?duplicateTransfer=id): every field is copied in, the date set to today,
 // and the form opens on its details so the copy is checked before saving.
@@ -178,16 +201,19 @@ export function useLogic() {
   const [prefillBucketItem] = useState(bucketItemFromSearch);
   const [prefillAmount] = useState(amountFromSearch);
   const [duplicateOf] = useState(duplicateFromSearch);
-  const [step, setStep] = useState<Step>(() => (prefillCategoryId || prefillTemplateId || duplicateOf ? 'details' : 'type'));
+  const [planPrefill] = useState(planPrefillFromSearch);
+  const [step, setStep] = useState<Step>(() => (prefillCategoryId || prefillTemplateId || duplicateOf || planPrefill.from ? 'details' : 'type'));
   const [type, setType] = useState<TransactionType>(typeFromSearch);
   const [savingsMode, setSavingsModeState] = useState<SavingsMode>('moved');
   // Income: earned, other, or borrowed (debt financing). Suggested from the
   // description and category until the household picks one.
   const [chosenIncomeSubtype, setIncomeSubtype] = useState<IncomeSubtype | null>(null);
-  const [category, setCategory] = useState(''); // categoryId, or a TRANSFER_CATEGORIES value for transfers
+  // categoryId, or a TRANSFER_CATEGORIES value for transfers; a planned
+  // transfer (Record transfer) starts as a move between your own wallets.
+  const [category, setCategory] = useState(() => (planPrefill.from && planPrefill.to && typeFromSearch() === 'transfer' ? 'Wallet to wallet' : ''));
   const [showUnplanned, setShowUnplanned] = useState(false);
-  const [description, setDescription] = useState('');
-  const [amountString, setAmountString] = useState('');
+  const [description, setDescription] = useState(() => planPrefill.note ?? '');
+  const [amountString, setAmountString] = useState(() => planPrefill.from ? amountFromSearch() : '');
   // Only meaningful for a transfer — a wire fee, mobile-money charge, etc.
   // deducted from the source wallet on top of the transferred amount (see
   // aggregation.ts's createTransferWithAggregation). Optional, defaults to
@@ -195,8 +221,8 @@ export function useLogic() {
   // Fees the user typed (or a template, duplicate or item carried). Until
   // then a transfer's fee comes from the from wallet's fee schedule
   // (owner, 23 Nov 2026), recomputed as the amount or wallets change.
-  const [chargesInput, setChargesInput] = useState('');
-  const [chargesTouched, setChargesTouched] = useState(false);
+  const [chargesInput, setChargesInput] = useState(() => planPrefill.fee ?? '');
+  const [chargesTouched, setChargesTouched] = useState(() => planPrefill.fee !== null);
   function setChargesString(value: string) {
     setChargesTouched(true);
     setChargesInput(value);
@@ -206,14 +232,14 @@ export function useLogic() {
     setChargesInput('');
   }
   const [dateValue, setDateValue] = useState(() =>
-    retroTarget ? `${retroTarget.year}-${pad2(retroTarget.month + 1)}-01` : todayIso()
+    planPrefill.date ?? (retroTarget ? `${retroTarget.year}-${pad2(retroTarget.month + 1)}-01` : todayIso())
   );
   // The time (owner, 23 Nov 2026): minutes after midnight, or null for
   // "Now", the moment Save is pressed (viewmodels/transactionTime.ts).
   const [timeValue, setTimeValue] = useState<number | null>(null);
   const timeZone = useTimeZone();
-  const [fromAccountId, setFromAccountId] = useState('');
-  const [toAccountId, setToAccountId] = useState('');
+  const [fromAccountId, setFromAccountId] = useState(() => planPrefill.from ?? '');
+  const [toAccountId, setToAccountId] = useState(() => planPrefill.to ?? '');
 
   const [accountPickerFor, setAccountPickerFor] = useState<'from' | 'to' | null>(null);
   // The default wallet (Settings > Accounts and wallets), chosen once it loads.
@@ -442,54 +468,55 @@ export function useLogic() {
   const bucketNameById = useMemo(() => new Map(activeBuckets.map((bucket) => [bucket.id, bucket.name])), [activeBuckets]);
   const bucketKindById = useMemo(() => new Map(activeBuckets.map((bucket) => [bucket.id, bucket.kind ?? 'Variable'])), [activeBuckets]);
   const bucketTypeById = useMemo(() => new Map(activeBuckets.map((bucket) => [bucket.id, bucket.type ?? 'Expense'])), [activeBuckets]);
-  // One option per item OCCURRENCE, not per item (PRD-BUDGETS-V2.md
-  // section 4.3): a Fixed item has one every month, so it can never be
-  // "completed" away — the old per-item `completed` flag hid rent forever
-  // after the first payment. Occurrences from the month before and after
-  // the transaction's date are offered too, for a late or early payment,
-  // labelled with their month. An item stays offered after its payments
-  // reach what was planned (another payment just goes over); only a
-  // basket closed for that month, or archived, takes its items away.
+  // One option per ITEM, never a copy per month (brief 2 Dec 2026): the
+  // user picks the item and the date decides which month it counts
+  // towards. Listed when planned in the month of the date (active then,
+  // itemLife.ts; a one-time basket only in its own month), through
+  // itemOccurrence. The chosen item stays chosen when the date moves to a
+  // month it isn't planned in (`planned: false`), with a note, never a
+  // block: it then counts as unplanned. An item stays offered after its
+  // payments reach what was planned (another payment just goes over);
+  // only a basket closed for that month, or archived, takes it away.
   const linkableBucketItems = useMemo(() => {
     // A Transfer bucket's items (categoryId = a TRANSFER_CATEGORIES kind)
     // are only offered for a transfer; every other bucket's only for its
     // own category type, via fetchedCategories.
     const isTransferType = type === 'transfer';
     const fetchedCategoryIds = new Set<string>(isTransferType ? TRANSFER_CATEGORIES : fetchedCategories.map((cat) => cat.id));
-    const months = [dateMonthKey, addMonths(dateMonthKey, -1), addMonths(dateMonthKey, 1)];
     return Object.values(itemsByBucket)
       .flat()
       .filter((item) => (bucketTypeById.get(item.goalId) === 'Transfer') === isTransferType)
       .filter((item) => item.categoryId && fetchedCategoryIds.has(item.categoryId))
-      // Only archived baskets' items are gone (activeBuckets); a fully
-      // paid item can still take another payment unless its basket is
-      // closed for that month.
+      // Only archived baskets' items are gone (activeBuckets).
       .filter((item) => bucketById.has(item.goalId))
-      .flatMap((item) =>
-        months.flatMap((occurrenceMonth) => {
-          if (bucketById.get(item.goalId)?.closedMonths?.[occurrenceMonth]) return [];
-          const occurrence = itemOccurrence(item, occurrenceMonth, bucketById.get(item.goalId));
-          if (!occurrence) return [];
-          const bucketName = bucketNameById.get(item.goalId) ?? 'Basket';
-          return [{
-            id: `${item.id}@${occurrenceMonth}`,
-            itemId: item.id,
-            goalId: item.goalId,
-            occurrenceMonth,
-            bucketName: occurrenceMonth === dateMonthKey ? bucketName : `${bucketName} · ${monthLabel(occurrenceMonth)}`,
-            name: item.name,
-            // Display currency: an item may be in its own (24 USD).
-            amount: toDisplay(ctx, occurrence.planned, itemCurrencyOf(item, bucketById.get(item.goalId), ctx.base)),
-            categoryId: item.categoryId!,
-            accountId: item.accountId,
-            toAccountId: item.toAccountId ?? null,
-            charges: item.charges ?? null,
-            isFixed: bucketKindById.get(item.goalId) === 'Fixed',
-            isTransfer: isTransferType,
-          }];
-        })
-      );
+      .map((item) => {
+        const bucket = bucketById.get(item.goalId);
+        const occurrence = bucket?.closedMonths?.[dateMonthKey] ? null : itemOccurrence(item, dateMonthKey, bucket);
+        return {
+          id: item.id,
+          itemId: item.id,
+          goalId: item.goalId,
+          /** Planned in the month of the date. */
+          planned: Boolean(occurrence),
+          bucketName: bucketNameById.get(item.goalId) ?? 'Basket',
+          name: item.name,
+          // Display currency: an item may be in its own (24 USD).
+          amount: occurrence ? toDisplay(ctx, occurrence.planned, itemCurrencyOf(item, bucket, ctx.base)) : 0,
+          categoryId: item.categoryId!,
+          accountId: item.accountId,
+          toAccountId: item.toAccountId ?? null,
+          charges: item.charges ?? null,
+          isFixed: bucketKindById.get(item.goalId) === 'Fixed',
+          isTransfer: isTransferType,
+        };
+      })
+      .sort((a, b) => a.bucketName.localeCompare(b.bucketName) || a.name.localeCompare(b.name));
   }, [type, itemsByBucket, fetchedCategories, bucketById, bucketNameById, bucketKindById, bucketTypeById, dateMonthKey, ctx]);
+  // What the picker lists: the planned items, and the chosen one whatever its month.
+  const pickableBucketItems = useMemo(
+    () => linkableBucketItems.filter((item) => item.planned || item.id === linkedBucketItemId),
+    [linkableBucketItems, linkedBucketItemId]
+  );
   const linkedBucketItem = linkableBucketItems.find((item) => item.id === linkedBucketItemId) ?? null;
   // A linked Expense/Income/Savings item is settled as a direct write against
   // its own accountId (see handleConfirm below) even when savingsMode still
@@ -521,9 +548,9 @@ export function useLogic() {
   // Basket, then item.
   const basketOptions = useMemo(() => {
     const seen = new Map<string, string>();
-    for (const item of linkableBucketItems) if (!seen.has(item.goalId)) seen.set(item.goalId, bucketNameById.get(item.goalId) ?? 'Basket');
+    for (const item of pickableBucketItems) if (!seen.has(item.goalId)) seen.set(item.goalId, bucketNameById.get(item.goalId) ?? 'Basket');
     return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
-  }, [linkableBucketItems, bucketNameById]);
+  }, [pickableBucketItems, bucketNameById]);
   // ---- Templates (owner, 23 Nov 2026) ----
   // The picker opens in the form itself: choosing one fills the form and
   // sets the date to today; the user changes anything, then records.
@@ -533,7 +560,7 @@ export function useLogic() {
   // A template's basket item, linked once this type's items are listed
   // (adjusted during render, as the default wallet above).
   if (pendingTemplateItem) {
-    const match = linkableBucketItems.find((entry) => entry.itemId === pendingTemplateItem && entry.occurrenceMonth === dateMonthKey);
+    const match = linkableBucketItems.find((entry) => entry.itemId === pendingTemplateItem && entry.planned);
     if (match) {
       setPendingTemplateItem(null);
       selectLinkedBucketItem(match.id);
@@ -596,13 +623,13 @@ export function useLogic() {
     if (!current || current.goalId !== id) {
       setLinkedBucketItemIdState('');
       // The only item in the basket is the obvious pick (amount still empty).
-      const inBasket = linkableBucketItems.filter((entry) => entry.goalId === id && entry.occurrenceMonth === dateMonthKey);
+      const inBasket = linkableBucketItems.filter((entry) => entry.goalId === id && entry.planned);
       if (inBasket.length === 1) selectLinkedBucketItem(inBasket[0].id);
     }
   }
-  const itemOptions = linkableBucketItems
-    .filter((entry) => entry.goalId === basketChoice)
-    .map((entry) => ({ value: entry.id, label: entry.occurrenceMonth === dateMonthKey ? entry.name : `${entry.name} · ${monthLabel(entry.occurrenceMonth)}` }));
+  const itemOptions = pickableBucketItems.filter((entry) => entry.goalId === basketChoice).map((entry) => ({ value: entry.id, label: entry.name }));
+  // The chosen item isn't planned in the month of the date: say so, never block.
+  const linkedItemNote = linkedBucketItem && !linkedBucketItem.planned ? notPlannedNote(linkedBucketItem.name, dateMonthKey) : null;
 
   // "New basket" (basketChoice 'new'): the basket isn't in the list, so it
   // is made right here with one item for this entry (this date, this
@@ -647,7 +674,7 @@ export function useLogic() {
         dueDate: new Date(`${dateValue}T00:00:00`),
         recurrence: { frequency: 'Once', interval: 1 },
       });
-      setPendingLink(`${itemId}@${dateMonthKey}`);
+      setPendingLink(itemId);
       setNewBasketName('');
       setNewBasketCategory('');
     } catch (error) {
@@ -666,8 +693,8 @@ export function useLogic() {
 
   // What's left on the chosen item this month (the shared month budget).
   const monthData = useMonthBudget(type === 'transfer' ? null : dateMonthKey);
-  const linkedEntry = linkedBucketItem ? monthData.budget.itemsByKey.get(linkedBucketItem.id) ?? null : null;
-  const hint = linkedEntry ? recordHint(linkedEntry, linkedBucketItem!.bucketName.split(' · ')[0]) : null;
+  const linkedEntry = linkedBucketItem ? monthData.budget.itemsByKey.get(itemMonthKey(linkedBucketItem.itemId, dateMonthKey)) ?? null : null;
+  const hint = linkedEntry ? recordHint(linkedEntry, linkedBucketItem!.bucketName) : null;
   const amountTyped = Number(amountString) || 0;
   // Only a Payment offers "Pay the full 12,000 due".
   const payFull = hint?.payFull ?? null;
@@ -699,7 +726,7 @@ export function useLogic() {
       setDateValue(`${year}-${pad2(month)}-${pad2(day)}`);
       return;
     }
-    const key = `${prefillBucketItem.itemId}@${prefillBucketItem.month}`;
+    const key = prefillBucketItem.itemId;
     if (!linkableBucketItems.some((item) => item.id === key)) return;
     selectLinkedBucketItem(key);
     if (prefillAmount) setAmountString(prefillAmount);
@@ -916,7 +943,7 @@ export function useLogic() {
               categoryId: category || linkedBucketItem?.categoryId || null,
               description,
               bucketItem: linkedBucketItem
-                ? { bucketId: linkedBucketItem.goalId, itemId: linkedBucketItem.itemId, month: linkedBucketItem.occurrenceMonth ?? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}` }
+                ? { bucketId: linkedBucketItem.goalId, itemId: linkedBucketItem.itemId }
                 : null,
             },
           },
@@ -936,7 +963,6 @@ export function useLogic() {
           // this month (what was paid before counts), never on a part.
           Number(amountString) >= (linkedEntry ? Math.max(0, linkedEntry.available - linkedEntry.actual) : linkedBucketItem.amount) - 0.5,
           {
-            occurrenceMonth: linkedBucketItem.occurrenceMonth,
             accountId: fromAccountId,
             categoryId: category || linkedBucketItem.categoryId,
             date,
@@ -968,6 +994,8 @@ export function useLogic() {
           charges: Number(chargesString) || 0,
           kind: category,
           createdBy: uid,
+          // "Record transfer" from a planned transfer: which income line it serves.
+          fundingLineId: planPrefill.fundingLine,
         });
       } else if (isSavingsMoved) {
         await createTransferWithAggregation({
@@ -1004,6 +1032,12 @@ export function useLogic() {
       }
       // Recording from a template moves it to the top of the picker.
       if (appliedTemplateId) await markTemplateUsed(uid, appliedTemplateId).catch(() => undefined);
+      // "It came in" from a planned debt: the debt becomes active with what arrived.
+      if (planPrefill.debt && type === 'income') {
+        await markPlannedDebtReceived(uid, planPrefill.debt, { amount: Number(amountString), date, accountId: fromAccountId, incomeLineId: linkedBucketItem?.itemId ?? null });
+        finish(`/debts/${planPrefill.debt}`);
+        return;
+      }
       finish('/home');
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Could not save this transaction.');
@@ -1062,6 +1096,7 @@ export function useLogic() {
     basketChoice,
     chooseBasket,
     itemOptions,
+    linkedItemNote,
     canCreateBasket,
     newBasketCategories: categoriesForType,
     newBasketName,

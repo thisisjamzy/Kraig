@@ -120,6 +120,8 @@ export interface RowAction<T> {
   icon?: LucideIcon;
   run: (row: T) => Promise<unknown> | void;
   show?: (row: T) => boolean;
+  /** Destructive (delete, archive): last in the row's context menu, in red. */
+  danger?: boolean;
 }
 
 export interface NewTemplate {

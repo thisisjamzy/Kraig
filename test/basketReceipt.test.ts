@@ -85,7 +85,7 @@ const opts = (o: Partial<ReceiptOptions> = {}): ReceiptOptions => ({ ...DEFAULT_
 describe('budget snapshot data', () => {
   test('header, details and summary', () => {
     const r = buildBasketReceipt('run', MONTH, opts(), source());
-    assert.equal(r.header.title, 'BUDGET SNAPSHOT');
+    assert.equal(r.header.title, 'BUDGET SNAPSHOT · OCTOBER 2026');
     assert.equal(r.header.name, 'Running Douala');
     assert.equal(r.header.typeLine, 'Expense basket · Fixed · Recurring');
     assert.equal(r.header.description, 'Bills for the Douala flat');
@@ -234,3 +234,39 @@ describe('budget snapshot PDF', () => {
     );
   });
 });
+
+describe('brief 2 Dec 2026: print with adjustments, over plan, active items', () => {
+  test('an item over plan is flagged, so it prints in dark red with "over"', () => {
+    const r = buildBasketReceipt('run', MONTH, opts(), source({}, [tx('t1', 'water', 25_000)]));
+    const water = r.groups[0].items.find((i) => i.name === 'Water')!;
+    assert.equal(water.over, true);
+    assert.equal(r.groups[0].items.find((i) => i.name === 'Rent')!.over, false);
+  });
+
+  test("a fixed basket prints with the month's one-time basket, a total per basket and a grand total", () => {
+    const items = { ...ITEMS, empty: [item('party', { goalId: 'empty', name: 'Party', amount: 30_000, recurrence: null, dueDate: ts('2026-10-12') })] };
+    const s = { ...source(), budget: budget(items, [tx('t1', 'rent', 40_000), tx('t3', 'party', 10_000, 'empty')]), extras: [{ id: 'empty', name: 'Birthday', type: 'Expense' as const }] };
+    const without = buildBasketReceipt('run', MONTH, opts(), s);
+    assert.equal(without.extras.length, 0, 'unticked by default');
+    const r = buildBasketReceipt('run', MONTH, opts({ extraBaskets: ['empty'] }), s);
+    assert.equal(r.extras.length, 1);
+    assert.equal(r.extras[0].title, 'Adjustments for October');
+    assert.deepEqual(r.extras[0].total, { planned: '30,000', actual: '10,000' });
+    const labels = r.totals.map((t) => t.label);
+    assert.deepEqual(labels, ['Running Douala', 'Birthday', 'GRAND TOTAL PLANNED', 'GRAND TOTAL SPENT', 'BALANCE LEFT']);
+    assert.equal(r.totals[2].value, '340,000 XAF');
+    assert.equal(r.totals[3].value, '50,000 XAF');
+  });
+
+  test('a retired item is not printed in months after it, and a plan change shows from its month', () => {
+    const items = {
+      ...ITEMS,
+      run: ITEMS.run.map((i) => (i.id === 'gas' ? { ...i, retiredAfter: '2026-09' } : i.id === 'net' ? { ...i, changesFrom: { '2026-10': { amount: 65_000 } } } : i)),
+    };
+    const r = buildBasketReceipt('run', MONTH, opts(), { ...source(), budget: budget(items, []) });
+    const names = r.groups[0].items.map((i) => i.name);
+    assert.ok(!names.includes('Gas'));
+    assert.equal(r.groups[0].items.find((i) => i.name === 'Internet')!.planned, 65_000);
+  });
+});
+

@@ -89,7 +89,7 @@
 
 .choice[aria-checked='true'] {
   background: var(--tf-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .choice[aria-checked='true'] .choiceHint {

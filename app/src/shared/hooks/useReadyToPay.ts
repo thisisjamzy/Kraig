@@ -33,14 +33,26 @@ export function useReadyToPay() {
   const { user } = useFirebaseUser();
   const uid = user?.uid;
   const month = monthKeyOf(new Date());
-  const { budget, totals, accounts, ctx, loading: budgetLoading } = useMonthBudget(month);
+  const { budget, totals, accounts, ctx, transactionsById, loading: budgetLoading } = useMonthBudget(month);
   const { data, loading } = useFirestoreCollection<FirestorePaymentQueueEntry>(
     useMemo(() => (uid ? query(paymentQueueRef(uid), where('month', '==', month)) : null), [uid, month])
   );
   const [today] = useState(() => new Date());
 
   const actions = useMemo(() => new Map<string, OccurrenceAction>(data.map((a) => [a.id, a])), [data]);
-  const all = useMemo(() => deriveOccurrences(budget, today, actions), [budget, today, actions]);
+  // When each income line's money arrived, for "Covered by Salary, received 25 Nov".
+  const receivedOn = useMemo(() => {
+    const at = new Map<string, Date>();
+    for (const entry of budget.items) {
+      if (entry.type !== 'Income') continue;
+      for (const id of entry.transactionIds) {
+        const d = transactionsById.get(id)?.date?.toDate();
+        if (d && (!at.get(entry.itemId) || d > at.get(entry.itemId)!)) at.set(entry.itemId, d);
+      }
+    }
+    return (itemId: string) => at.get(itemId) ?? null;
+  }, [budget.items, transactionsById]);
+  const all = useMemo(() => deriveOccurrences(budget, today, actions, undefined, receivedOn), [budget, today, actions, receivedOn]);
   const entries = useMemo(() => all.filter((o) => o.state === 'ready'), [all]);
   const waiting = useMemo(() => all.filter((o) => o.state === 'waiting'), [all]);
   // What the money received this month still covers.

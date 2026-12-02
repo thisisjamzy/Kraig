@@ -21,6 +21,7 @@ import { accountRef, migrationRef, paymentQueueEntryRef, paymentQueueRef } from 
 import {
   deleteTransactionWithAggregation,
   deleteTransferWithAggregation,
+  paymentDateFor,
   recalcBucketTotals,
   syncLinkedItemPayment,
   writeTransactionContribution,
@@ -99,7 +100,8 @@ async function confirmOne(uid: string, request: ConfirmRequest, ctx: CurrencyCon
   if (!accountId) throw new Error(`Choose the account to pay "${entry.name}" from.`);
   if (!(amount > 0)) throw new Error(`Enter an amount for "${entry.name}".`);
   const recordId = crypto.randomUUID();
-  const date = new Date();
+  // In the line's month, so it counts there (the month comes from the date).
+  const date = paymentDateFor(entry.month, new Date());
   const bucketItem = { bucketId: entry.bucketId, itemId: entry.itemId, month: entry.month };
   const queueRef = paymentQueueEntryRef(uid, entry.id);
 

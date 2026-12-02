@@ -295,11 +295,12 @@ test('4. a trickle income of 100,000 takes five receipts of 5,000: 25,000 receiv
 
 test('6. set aside contributions carry across months toward the target', () => {
   const fund = item('fund', { goalId: 'savings', name: 'Emergency fund', amount: 10_000, categoryId: 'save', targetAmount: 120_000, targetDate: ts('2026-12-31') });
-  const link = (month: string) => ({ bucketId: 'savings', itemId: 'fund', month });
+  // The month each counts in is the month of its date (brief 2 Dec 2026).
+  const link = { bucketId: 'savings', itemId: 'fund' };
   const linked = [
-    tx('s7', 7_000, { type: 'Savings', categoryId: 'save', bucketItem: link('2026-08') }),
-    tx('s9', 20_000, { type: 'Savings', categoryId: 'save', bucketItem: link('2026-09') }),
-    tx('s10', 10_000, { type: 'Savings', categoryId: 'save', bucketItem: link('2026-10') }),
+    tx('s7', 7_000, { type: 'Savings', categoryId: 'save', month: '2026-08', bucketItem: link }),
+    tx('s9', 20_000, { type: 'Savings', categoryId: 'save', month: '2026-09', bucketItem: link }),
+    tx('s10', 10_000, { type: 'Savings', categoryId: 'save', month: '2026-10', bucketItem: link }),
   ];
   const history = setAsideHistory({ month: '2026-10', transactions: linked, accountCurrency: new Map([['acc', 'XAF']]), baseCurrency: 'XAF', toDisplay: (a) => a, accountType: new Map([['acc', 'Checking']]) });
   assert.deepEqual(history.get('fund'), { saved: 27_000, used: 0 });
@@ -311,7 +312,7 @@ test('6. set aside contributions carry across months toward the target', () => {
   // Spending from it later is recorded against the same item.
   const spent = budgetOf({
     itemsByBucket: { savings: [fund] },
-    transactions: [linked[2], tx('e1', 30_000, { categoryId: 'save', bucketItem: link('2026-10') })],
+    transactions: [linked[2], tx('e1', 30_000, { categoryId: 'save', bucketItem: link })],
     setAsideHistory: history,
   });
   const used = setAsideProgress(spent.itemsByKey.get('fund@2026-10')!);

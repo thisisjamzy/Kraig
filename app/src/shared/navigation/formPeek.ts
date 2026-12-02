@@ -40,7 +40,7 @@ const q = (params: Params, keys: string[]) => {
 
 /** Each form's own page (what a phone always opens, and "Open as full page"). */
 const PAGES: Record<FormKind, (p: Params) => string> = {
-  'basket-item': (p) => (p.item ? `/edit-basket-item/${enc(p.basket!)}/${enc(p.item)}` : `/add-basket-item/${enc(p.basket!)}`),
+  'basket-item': (p) => (p.item ? `/edit-basket-item/${enc(p.basket!)}/${enc(p.item)}` : `/add-basket-item/${enc(p.basket!)}`) + q(p, ['month']),
   basket: (p) => `/baskets/new${q(p, ['type'])}`,
   'edit-basket': (p) => `/baskets/${enc(p.id!)}/edit`,
   transaction: (p) => `/add-transaction${q(p, ['type', 'month', 'year', 'categoryId', 'templateId', 'bucketItem', 'duplicate', 'duplicateTransfer'])}`,

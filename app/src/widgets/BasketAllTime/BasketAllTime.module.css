@@ -121,3 +121,34 @@
     grid-column: 2;
   }
 }
+
+/* A retired item: the row, then Restore beside it. */
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.item > .row {
+  flex: 1;
+  min-width: 0;
+}
+
+.status[data-status='Retired'] {
+  background: var(--color-bg-sunken);
+  color: var(--color-text-secondary);
+}
+
+.restore {
+  flex: none;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
