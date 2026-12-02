@@ -486,11 +486,21 @@ export function useLogic() {
     return Object.values(itemsByBucket)
       .flat()
       .filter((item) => (bucketTypeById.get(item.goalId) === 'Transfer') === isTransferType)
-      .filter((item) => item.categoryId && fetchedCategoryIds.has(item.categoryId))
       // Only archived baskets' items are gone (activeBuckets).
       .filter((item) => bucketById.has(item.goalId))
+      // An item of this type's category, or one with no category of its
+      // own in a basket of this type (its basket's category, else none):
+      // "Pay" beside it still fills the form.
+      .filter((item) =>
+        item.categoryId
+          ? fetchedCategoryIds.has(item.categoryId)
+          : !isTransferType && TRANSACTION_TYPE_FOR_CATEGORY[(bucketTypeById.get(item.goalId) ?? 'Expense') as 'Expense' | 'Income' | 'Savings'] === type
+      )
       .map((item) => {
         const bucket = bucketById.get(item.goalId);
+        const basketCategory = bucket?.categoryId && fetchedCategoryIds.has(bucket.categoryId) ? bucket.categoryId : '';
+        // The wallet it is paid from: its own, its automation's, else the basket's default.
+        const basketWallet = bucket?.defaultPaidFrom?.startsWith('account:') ? bucket.defaultPaidFrom.slice(8) : null;
         const occurrence = bucket?.closedMonths?.[dateMonthKey] ? null : itemOccurrence(item, dateMonthKey, bucket);
         return {
           id: item.id,
@@ -502,8 +512,8 @@ export function useLogic() {
           name: item.name,
           // Display currency: an item may be in its own (24 USD).
           amount: occurrence ? toDisplay(ctx, occurrence.planned, itemCurrencyOf(item, bucket, ctx.base)) : 0,
-          categoryId: item.categoryId!,
-          accountId: item.accountId,
+          categoryId: item.categoryId || basketCategory,
+          accountId: item.accountId || item.automation?.accountId || basketWallet,
           toAccountId: item.toAccountId ?? null,
           charges: item.charges ?? null,
           isFixed: bucketKindById.get(item.goalId) === 'Fixed',
@@ -710,7 +720,9 @@ export function useLogic() {
     ? 'Transfer'
     : prefillItem?.categoryId
       ? fetchedCategoriesAll.find((cat) => cat.id === prefillItem.categoryId)?.transactionType
-      : undefined;
+      : prefillItem
+        ? ((bucketTypeById.get(prefillBucketItem!.bucketId) ?? 'Expense') as 'Expense' | 'Income' | 'Savings')
+        : undefined;
   useEffect(() => {
     if (!prefillBucketItem || bucketItemApplied || !prefillItemType) return;
     const wantedType = prefillItemType === 'Transfer' ? 'transfer' : TRANSACTION_TYPE_FOR_CATEGORY[prefillItemType];
@@ -964,7 +976,7 @@ export function useLogic() {
           Number(amountString) >= (linkedEntry ? Math.max(0, linkedEntry.available - linkedEntry.actual) : linkedBucketItem.amount) - 0.5,
           {
             accountId: fromAccountId,
-            categoryId: category || linkedBucketItem.categoryId,
+            categoryId: category || linkedBucketItem.categoryId || null,
             date,
             ...timeFields,
             description,
@@ -1047,7 +1059,7 @@ export function useLogic() {
 
   const canContinue =
     (step === 'type' && Boolean(type)) ||
-    (step === 'category' && category.length > 0 && description.trim().length > 0) ||
+    (step === 'category' && (category.length > 0 || Boolean(linkedBucketItem)) && description.trim().length > 0) ||
     (step === 'details' &&
       Number(amountString) > 0 &&
       hasSpendingAccount &&
@@ -1062,7 +1074,8 @@ export function useLogic() {
   const canSave =
     !submitting &&
     basketDone &&
-    category.length > 0 &&
+    // A basket item with no category records without one.
+    (category.length > 0 || Boolean(linkedBucketItem)) &&
     description.trim().length > 0 &&
     Number(amountString) > 0 &&
     hasSpendingAccount &&
