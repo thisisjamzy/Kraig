@@ -55,3 +55,11 @@ export function todayPlanPrompt(today: string, latest: FirestoreExportSnapshot |
   const nextWeek = defaultWeek(today);
   return latest?.week === nextWeek && latest.stage === 'imported' ? null : 'plan';
 }
+
+/** Why an export did not go ahead (shared/refs/claims settleClaims). */
+export function blockedText(reason: 'offline' | 'refused', pending: number): string {
+  const records = `${pending} ${pending === 1 ? 'record' : 'records'}`;
+  return reason === 'offline'
+    ? `${records} made on this device ${pending === 1 ? 'has' : 'have'} not reached Dreda yet, so ${pending === 1 ? 'its ID is' : 'their IDs are'} not confirmed. Nothing was exported. Connect to the internet and try again.`
+    : `Dreda could not confirm the IDs of ${records} made on this device. Nothing was exported. Try again; if it keeps happening, sign out and back in.`;
+}

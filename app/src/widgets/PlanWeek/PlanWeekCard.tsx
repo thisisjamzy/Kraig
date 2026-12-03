@@ -116,11 +116,20 @@ function ExportStep({ logic }: { logic: PlanWeekLogic }) {
         </button>
       </details>
 
-      <div className={s.actions}>
-        <button type="button" className={s.button} data-primary disabled={busy} onClick={actions.exportWeek}>
-          {busy ? 'Preparing the file…' : 'Download the Time file'}
-        </button>
-      </div>
+      {logic.blocked ? (
+        <div className={s.blocked} role="alert">
+          <p>{logic.blocked}</p>
+          <button type="button" className={s.button} disabled={busy} onClick={actions.exportWeek}>
+            {busy ? 'Checking…' : 'Try again'}
+          </button>
+        </div>
+      ) : (
+        <div className={s.actions}>
+          <button type="button" className={s.button} data-primary disabled={busy} onClick={actions.exportWeek}>
+            {busy ? 'Preparing the file…' : 'Download the Time file'}
+          </button>
+        </div>
+      )}
     </>
   );
 }

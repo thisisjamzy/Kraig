@@ -15,7 +15,7 @@ import { workbookBytes } from '../app/src/shared/exchange/exportWorkbook';
 import { formatWeekHours, freeGaps, hoursFromSettings, parseWeekHours } from '../app/src/shared/exchange/workingHours';
 import { localInstant } from '../app/src/shared/exchange/dateTime';
 import { deadlineEnd, dueBy } from '../app/src/viewmodels/deadline';
-import { todayPlanPrompt } from '../app/src/viewmodels/planWeek';
+import { blockedText, todayPlanPrompt } from '../app/src/viewmodels/planWeek';
 import type { FirestoreExportSnapshot } from '../app/src/shared/firestore/types';
 
 const TZ = 'Africa/Douala';
@@ -264,5 +264,12 @@ describe("Today's Plan your week prompt", () => {
     assert.equal(todayPlanPrompt('2026-12-08', exp('promptCopied')), 'import');
     assert.equal(todayPlanPrompt('2026-12-05', exp('imported')), null);
     assert.equal(todayPlanPrompt('2026-12-05', exp('dismissed')), 'plan');
+  });
+});
+
+describe('an export stopped by unconfirmed IDs', () => {
+  test('says why, that nothing was exported, and what to do', () => {
+    assert.match(blockedText('offline', 1), /^1 record made on this device has not reached Dreda yet.*Nothing was exported\. Connect to the internet and try again\.$/);
+    assert.match(blockedText('refused', 3), /could not confirm the IDs of 3 records.*Nothing was exported/);
   });
 });

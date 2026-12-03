@@ -89,3 +89,60 @@ export function checkClaim(
   if (entry.exists) return entry.path === under ? { action: 'drop' } : { action: 'reassign' };
   return { action: 'claim' };
 }
+
+// ---------------------------------------------------------------------------
+// Settling every open claim (before an export, and at start)
+
+export interface SettleIO {
+  /** From the server, never the cache; throws when it cannot be reached. */
+  readRecord(path: string): Promise<{ exists: boolean; ref?: string | null }>;
+  readEntry(ref: string): Promise<{ exists: boolean; path?: string | null }>;
+  /** Writes the claim's entry; throws when refused. */
+  claim(claim: RefClaim): Promise<void>;
+  /** Gives the record a new ref and entry together; throws when refused. */
+  reassign(claim: RefClaim): Promise<void>;
+  drop(claim: RefClaim): void;
+}
+
+export type SettleResult = { ok: true } | { ok: false; reason: 'offline' | 'refused'; pending: number };
+
+const codeOf = (err: unknown) => (typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '');
+const isOffline = (err: unknown) => ['unavailable', 'deadline-exceeded', 'failed-precondition'].includes(codeOf(err));
+const isTaken = (err: unknown) => codeOf(err) === 'permission-denied';
+const under = (path: string) => path.split('/').slice(2).join('/');
+
+/**
+ * Confirms every open claim with the server: done ones are forgotten, a
+ * missing entry is written, a ref that belongs to another record is
+ * replaced. A claim still on its way from this session can land in the
+ * meantime: when writing its entry is refused, the entry is read again and
+ * a ref that turns out to be this record's own is kept, not replaced.
+ * `ok` only when no claim is left unconfirmed.
+ */
+export async function settleClaims(claims: RefClaim[], io: SettleIO): Promise<SettleResult> {
+  let offline = false;
+  let pending = 0;
+  for (const claim of claims) {
+    try {
+      const [record, entry] = await Promise.all([io.readRecord(claim.path), io.readEntry(claim.ref)]);
+      const check = checkClaim(claim, record, entry);
+      if (check.action === 'claim') {
+        try {
+          await io.claim(claim);
+        } catch (err) {
+          if (!isTaken(err)) throw err;
+          const again = await io.readEntry(claim.ref);
+          if (!(again.exists && again.path === under(claim.path))) await io.reassign(claim);
+        }
+      } else if (check.action === 'reassign') {
+        await io.reassign(claim);
+      }
+      io.drop(claim);
+    } catch (err) {
+      pending++;
+      if (isOffline(err)) offline = true;
+    }
+  }
+  if (!pending) return { ok: true };
+  return { ok: false, reason: offline ? 'offline' : 'refused', pending };
+}

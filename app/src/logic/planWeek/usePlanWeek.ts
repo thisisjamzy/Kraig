@@ -20,7 +20,7 @@ import { useAllTasks } from '@/src/shared/hooks/useAllTasks';
 import { useCalendarEvents } from '@/src/shared/hooks/useCalendarEvents';
 import { useTimeZone } from '@/src/shared/hooks/useAccountability';
 import { useSettings } from '@/src/shared/firestore/queries';
-import { ensureRefs } from '@/src/shared/refs/registry';
+import { ensureRefs, settleRefClaims } from '@/src/shared/refs/registry';
 import type { RefKind } from '@/src/shared/refs/format';
 import { isRecurring } from '@/src/shared/tasks/recurringTasks';
 import type {
@@ -37,7 +37,7 @@ import { formatWeekHours, hoursFromSettings, type WeekHours } from '@/src/shared
 import { buildTimeExport, defaultWeek, INCLUDE_ALL, SHORTEST_BLOCK, type TimeInclude } from '@/src/shared/exchange/timeExport';
 import { TIME_SCHEMA, timePrompt } from '@/src/shared/exchange/schema/time';
 import { showToast } from '@/src/widgets/Toast/Toast';
-import { inProgress, latestTimeExport, stepOf, weekLabel, type WeekOption } from '@/src/viewmodels/planWeek';
+import { blockedText, inProgress, latestTimeExport, stepOf, weekLabel, type WeekOption } from '@/src/viewmodels/planWeek';
 
 export { todayPlanPrompt } from '@/src/viewmodels/planWeek';
 
@@ -79,6 +79,8 @@ export function usePlanWeek() {
   const [areaIds, setAreaIds] = useState<string[] | null>(null);
   const [hoursEdit, setHours] = useState<WeekHours | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Why the last export stopped before building the file (unconfirmed IDs). */
+  const [blocked, setBlocked] = useState<string | null>(null);
 
   const chosenWeek = week ?? defaultWeek(today);
   const currency = settings?.defaultCurrency ?? 'XAF';
@@ -117,7 +119,15 @@ export function usePlanWeek() {
       return;
     }
     setBusy(true);
+    setBlocked(null);
     try {
+      // 0. IDs made on this device must be confirmed by the server first,
+      // or the file could carry an ID that turns out to be taken.
+      const settled = await settleRefClaims(uid);
+      if (!settled.ok) {
+        setBlocked(blockedText(settled.reason, settled.pending));
+        return;
+      }
       // 1. Every record without an ID gets one.
       const missing: { kind: RefKind; docRef: DocumentReference }[] = [];
       for (const a of areas.data) if (!a.ref && !a.archived) missing.push({ kind: 'area', docRef: areaRef(uid, a.id) });
@@ -216,6 +226,7 @@ export function usePlanWeek() {
     weeks,
     form: { week: chosenWeek, include, areaIds, hours, areas: liveAreas },
     busy,
+    blocked,
     prompt,
     actions: {
       setWeek,

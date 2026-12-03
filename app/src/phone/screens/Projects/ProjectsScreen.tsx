@@ -25,6 +25,7 @@ import { TaskLine } from '@/src/phone/widgets/TaskCheckRow/TaskLine';
 import { TimeHeader } from '@/src/phone/widgets/TimeHeader/TimeHeader';
 import { ToPlanSheet } from '@/src/phone/widgets/ToPlanSheet/ToPlanSheet';
 import styles from '@/src/phone/screens/Projects/ProjectsScreen.module.css';
+import { PlanWeekNudge } from '@/src/widgets/PlanWeek/PlanWeekNudge';
 
 // Medium screens and up: the web Today. Its own chunk, so phones never
 // download it.
@@ -47,6 +48,7 @@ function TodayPhone() {
     <div className={styles.page} ref={swipeRef}>
       <TimeHeader title="Today" sub={sub} />
       <ScreenState loading={logic.loading} />
+      <PlanWeekNudge />
       <NowCard logic={logic} />
       <Overdue logic={logic} />
       <DayPlan logic={logic} />

@@ -19,9 +19,11 @@
 import {
   doc,
   getDoc,
+  getDocFromServer,
   runTransaction,
   serverTimestamp,
   setDoc,
+  waitForPendingWrites,
   writeBatch,
   type Firestore,
   type DocumentData,
@@ -32,7 +34,7 @@ import {
 } from 'firebase/firestore';
 import { getFirebaseFirestore } from '@/src/shared/config/firebaseClient';
 import { newRef, type RefKind } from './format';
-import { addClaim, checkClaim, dropClaim, readClaims, type RefClaim } from './claims';
+import { addClaim, dropClaim, readClaims, settleClaims, type RefClaim, type SettleResult } from './claims';
 
 export interface RefEntry {
   kind: RefKind;
@@ -146,31 +148,50 @@ function isMissing(err: unknown): boolean {
 }
 
 /**
- * Checks this user's ref claims that never heard back from the server (the
- * app closed while offline) and settles each: done ones are forgotten, a
- * missing entry is written, a ref that turned out to belong to another
- * record is replaced. Run once when the app starts, online.
+ * Confirms this user's open ref claims with the server (claims.ts
+ * settleClaims): at start, when the device comes back online, and before
+ * an export, which only goes ahead when every claim is confirmed.
  */
-export async function resumeRefClaims(uid: string): Promise<void> {
+const FLUSH_TIMEOUT_MS = 15_000;
+
+export async function settleRefClaims(uid: string): Promise<SettleResult> {
+  const claims = readClaims().filter((c) => c.uid === uid);
+  if (!claims.length) return { ok: true };
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return { ok: false, reason: 'offline', pending: claims.length };
   const db = getFirebaseFirestore();
-  for (const claim of readClaims().filter((c) => c.uid === uid)) {
-    try {
-      const [record, entry] = await Promise.all([getDoc(doc(db, claim.path)), getDoc(refEntryRef(uid, claim.ref))]);
-      const check = checkClaim(
-        claim,
-        { exists: record.exists(), ref: record.exists() ? (record.data().ref as string | null | undefined) : null },
-        { exists: entry.exists(), path: entry.exists() ? (entry.data().path as string | null | undefined) : null }
-      );
-      if (check.action === 'drop') dropClaim(claim.path, claim.ref);
-      else if (check.action === 'claim') await settleClaim(claim);
-      else {
-        await assignNewRef(uid, claim.kind, doc(db, claim.path));
-        dropClaim(claim.path, claim.ref);
-      }
-    } catch {
-      // Offline or refused: the claim stays for the next start.
-    }
-  }
+  // Records still on their way up would read as missing: wait for this
+  // device's writes to reach the server first.
+  const flushed = await Promise.race([
+    waitForPendingWrites(db).then(() => true),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), FLUSH_TIMEOUT_MS)),
+  ]);
+  if (!flushed) return { ok: false, reason: 'offline', pending: claims.length };
+  return settleClaims(claims, {
+    async readRecord(path) {
+      const snap = await getDocFromServer(doc(db, path));
+      return { exists: snap.exists(), ref: snap.exists() ? (snap.data().ref as string | null | undefined) : null };
+    },
+    async readEntry(ref) {
+      const snap = await getDocFromServer(refEntryRef(uid, ref));
+      return { exists: snap.exists(), path: snap.exists() ? (snap.data().path as string | null | undefined) : null };
+    },
+    async claim(claim) {
+      const batch = writeBatch(db);
+      const target = doc(db, claim.path);
+      if (claim.takeOver) moveRef(batch, uid, claim.ref, target);
+      else batch.set(refEntryRef(uid, claim.ref), entryFor(claim.kind, target));
+      await batch.commit();
+    },
+    async reassign(claim) {
+      await assignNewRef(uid, claim.kind, doc(db, claim.path));
+    },
+    drop: (claim) => dropClaim(claim.path, claim.ref),
+  });
+}
+
+/** At start and on reconnect; whatever is left stays for next time. */
+export async function resumeRefClaims(uid: string): Promise<void> {
+  await settleRefClaims(uid).catch(() => undefined);
 }
 
 /**
