@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { getDoc, serverTimestamp } from 'firebase/firestore';
 import { useAccounts, useCategories, useCurrencyContext, useExchangeRates } from '@/src/shared/firestore/queries';
 import { accountRef, categoryRef, bucketRef } from '@/src/shared/firestore/refs';
 import { createBucketLineItem } from '@/src/shared/firestore/aggregation';
@@ -11,6 +11,7 @@ import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { walletSolid, ACCOUNT_TYPES } from '@/src/viewmodels/wallets';
 import { currencyName } from '@/src/viewmodels/currencies';
 import { CATEGORY_PRESETS } from '@/src/viewmodels/categories';
+import { setDocWithRef } from '@/src/shared/refs/registry';
 
 export type OnboardingStep = 'wallets' | 'categories' | 'budget';
 const STEP_ORDER: OnboardingStep[] = ['wallets', 'categories', 'budget'];
@@ -73,7 +74,7 @@ export function useLogic() {
     setWalletError(null);
     try {
       const startingBalance = Number(walletStartingBalance.replace(/[^0-9.]/g, '')) || 0;
-      await setDoc(accountRef(uid, crypto.randomUUID()), {
+      await setDocWithRef(uid, 'wallet', accountRef(uid, crypto.randomUUID()), {
         name: walletName.trim(),
         type: walletType,
         currency: walletCurrency || ctx.base || currencyOptions[0]?.code || '',
@@ -110,7 +111,7 @@ export function useLogic() {
     setCreatingCategory(true);
     setCategoryError(null);
     try {
-      await setDoc(categoryRef(uid, crypto.randomUUID()), {
+      await setDocWithRef(uid, 'category', categoryRef(uid, crypto.randomUUID()), {
         name: finalName,
         transactionType: finalType,
         group: null,
@@ -151,7 +152,7 @@ export function useLogic() {
       const bucketId = 'onboarding_monthly_expenses';
       const bucketSnap = await getDoc(bucketRef(uid, bucketId));
       if (!bucketSnap.exists()) {
-        await setDoc(bucketRef(uid, bucketId), {
+        await setDocWithRef(uid, 'basket', bucketRef(uid, bucketId), {
           name: 'Monthly expenses',
           description: 'Recurring costs set up during onboarding.',
           totalAmount: 0,

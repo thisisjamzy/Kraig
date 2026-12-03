@@ -32,6 +32,7 @@ import { getFirebaseFirestore } from '@/src/shared/config/firebaseClient';
 import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
 import { areaRef, areasRef, projectsRef, sectionRef, sectionsRef, taskRef, tasksRef } from '@/src/shared/firestore/refs';
 import { defaultSectionId } from '@/src/shared/firestore/sections';
+import { planRefs, refEntryRef } from '@/src/shared/refs/registry';
 import { newTaskDoc } from '@/src/shared/firestore/taskWrites';
 import { applyNotificationWrites } from '@/src/shared/firestore/notificationWrites';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
@@ -324,6 +325,7 @@ export function useTaskImport({ areaId = null, projectId = null }: { areaId?: st
       existingProjects: Object.fromEntries(projectDocs.map((p) => [p.id, { areaId: p.areaId ?? null, bucketId: p.bucketId ?? null }])),
       newId: nextId,
       defaultFolderId: defaultSectionId,
+      refs: planRefs,
       docs: {
         area: ({ id, name, colorIndex }) => {
           const color = PROJECT_COLORS[colorIndex % PROJECT_COLORS.length];
@@ -408,9 +410,13 @@ export function useTaskImport({ areaId = null, projectId = null }: { areaId?: st
       },
       async removePlace(place) {
         const targets = place.kind === 'area' ? [sectionRef(p.uid, place.defaultFolderId ?? defaultSectionId(place.id)), areaRef(p.uid, place.id)] : [ref(`users/${p.uid}/${place.kind === 'folder' ? 'buckets' : 'projects'}/${place.id}`)];
+        // The refs of removed places are never reused: their entries are marked.
+        const refAt = new Map(place.ops.flatMap((op) => (op.type === 'set' && typeof op.data.ref === 'string' ? [[op.path, op.data.ref as string]] : [])));
         for (const target of targets) {
           try {
             await deleteDoc(target);
+            const done = refAt.get(target.path);
+            if (done) await updateDoc(refEntryRef(p.uid, done), { deletedAt: serverTimestamp() }).catch(() => undefined);
           } catch {
             // Areas and folders are archived in place where deleting isn't allowed.
             await updateDoc(target, place.kind === 'project' ? { status: 'Archived', updatedAt: serverTimestamp() } : { archived: true, updatedAt: serverTimestamp() }).catch(() => undefined);

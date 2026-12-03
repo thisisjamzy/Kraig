@@ -29,6 +29,7 @@ import {
 import { recalcBucketTotals } from './aggregation';
 import { FLOW_MIGRATION_ID, FLOW_MIGRATION_VERSION, planFlowMigration, type MigrationPlan } from '../budget/flowMigration';
 import type { FirestoreBucket, FirestoreBucketLineItem } from './types';
+import { movedEntry, refEntryRef } from '@/src/shared/refs/registry';
 
 const BATCH_LIMIT = 400;
 
@@ -151,6 +152,8 @@ async function applyPlan(
     patchOf.delete(`${move.to}/${move.itemId}`);
     await writes.set(bucketLineItemRef(uid, move.to, move.itemId), { ...data, ...patch, goalId: move.to, updatedAt: serverTimestamp() });
     await writes.delete(bucketLineItemRef(uid, move.from, move.itemId));
+    // Same item, same ref: its registry entry follows it.
+    if (typeof data.ref === 'string') await writes.update(refEntryRef(uid, data.ref), movedEntry(bucketLineItemRef(uid, move.to, move.itemId)));
     touched.add(move.from).add(move.to);
   }
   for (const [key, patch] of patchOf) {
@@ -204,6 +207,8 @@ export async function moveBucketItem(uid: string, itemId: string, from: string, 
   const writes = new Batcher();
   await writes.set(bucketLineItemRef(uid, to, itemId), { ...snap.data(), goalId: to, updatedAt: serverTimestamp() });
   await writes.delete(bucketLineItemRef(uid, from, itemId));
+  const movedRef = snap.data().ref;
+  if (movedRef) await writes.update(refEntryRef(uid, movedRef), movedEntry(bucketLineItemRef(uid, to, itemId)));
   const [txSnap, trSnap, fromSnap, toSnap] = await Promise.all([
     getDocs(query(transactionsRef(uid), where('bucketItem.itemId', '==', itemId))),
     getDocs(query(transfersRef(uid), where('bucketItem.itemId', '==', itemId))),

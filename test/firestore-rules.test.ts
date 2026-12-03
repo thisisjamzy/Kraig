@@ -19,7 +19,7 @@ import {
   assertFails,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 
 let testEnv: RulesTestEnvironment;
 
@@ -304,6 +304,41 @@ describe('projects', () => {
     });
     const db = testEnv.authenticatedContext(OTHER_UID).firestore();
     await assertFails(deleteDoc(doc(db, 'users', ACTIVE_UID, 'projects', 'p2')));
+  });
+});
+
+describe('refs (record ID registry, brief 3 Dec 2026)', () => {
+  beforeEach(async () => {
+    await seedActiveUser(ACTIVE_UID);
+  });
+
+  const entry = () => ({ kind: 'project', collection: 'projects', docId: 'p1', path: 'projects/p1', createdAt: serverTimestamp(), deletedAt: null });
+
+  it('lets an active user register a new ref', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    await assertSucceeds(setDoc(doc(db, 'users', ACTIVE_UID, 'refs', 'PJ-7K2QX0'), entry()));
+  });
+
+  it('refuses a second set() on a taken ref, so a ref is never reused', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    const ref = doc(db, 'users', ACTIVE_UID, 'refs', 'PJ-7K2QX0');
+    await assertSucceeds(setDoc(ref, entry()));
+    await assertFails(setDoc(ref, { ...entry(), docId: 'p2', path: 'projects/p2' }));
+  });
+
+  it('allows marking deleted and moving, never changing kind or deleting the entry', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    const ref = doc(db, 'users', ACTIVE_UID, 'refs', 'PJ-7K2QX0');
+    await assertSucceeds(setDoc(ref, entry()));
+    await assertSucceeds(updateDoc(ref, { deletedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { docId: 'p9', path: 'projects/p9' }));
+    await assertFails(updateDoc(ref, { kind: 'task' }));
+    await assertFails(deleteDoc(ref));
+  });
+
+  it('denies another user', async () => {
+    const db = testEnv.authenticatedContext(OTHER_UID).firestore();
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'refs', 'PJ-7K2QX0'), entry()));
   });
 });
 

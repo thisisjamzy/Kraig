@@ -5,6 +5,9 @@
 import type { Timestamp } from 'firebase/firestore';
 
 export interface FirestoreAccount {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   type: string;
@@ -92,6 +95,9 @@ export interface FeeSchedule {
 }
 
 export interface FirestoreCategory {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   transactionType: 'Expense' | 'Income' | 'Savings';
@@ -102,6 +108,9 @@ export interface FirestoreCategory {
 }
 
 export interface FirestoreTransaction {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string; // the client-generated id, see PRD-FIREBASE.md section 7
   date: Timestamp;
   type: string;
@@ -192,6 +201,9 @@ export function countsInFigures(transaction: { excluded?: boolean }): boolean {
 }
 
 export interface FirestoreTransfer {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   date: Timestamp;
   description: string;
@@ -528,6 +540,9 @@ export interface FirestoreTaskTypesSettings {
  * progress bar.
  */
 export interface FirestoreBucket {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   description: string;
@@ -605,6 +620,9 @@ export interface FirestoreBucket {
  * transaction/transfer itself never needs to know about the bucket.
  */
 export interface FirestoreBucketLineItem {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   goalId: string;
   name: string;
@@ -936,6 +954,9 @@ export type DebtStatus = 'active' | 'forgiven' | 'cancelled' | 'planned' | 'not_
 export type PlannedDebtConfidence = 'confirmed' | 'likely' | 'uncertain';
 
 export interface FirestoreDebt {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   description: string;
@@ -1094,6 +1115,9 @@ export interface FirestoreReconciliation {
 // ---------------------------------------------------------------------
 
 export interface FirestoreArea {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   emoji: string | null; // optional, user-picked — viewmodels/projects.ts's EMOJI_OPTIONS
@@ -1112,6 +1136,9 @@ export interface FirestoreArea {
 // shape as FirestoreArea, deliberately, so the create/edit screens can
 // reuse the same form pattern.
 export interface FirestoreSection {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   emoji: string | null;
@@ -1162,6 +1189,9 @@ export interface FirestoreInsightsSettings {
 }
 
 export interface FirestoreProject {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   emoji: string | null;
@@ -1239,6 +1269,9 @@ export interface TaskSubtask {
 }
 
 export interface FirestoreTask {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   title: string;
   emoji: string | null;

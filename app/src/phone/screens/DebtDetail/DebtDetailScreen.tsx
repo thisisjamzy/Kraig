@@ -16,6 +16,7 @@ import { debtScheduleRows } from '@/src/logic/debtDetail/schedule';
 import { useAccounts } from '@/src/shared/firestore/queries';
 import styles from '@/src/phone/screens/DebtDetail/DebtDetailScreen.module.css';
 import { styleGuide } from '@/src/styles/tokens/styleGuide';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 const INTERVAL_LABEL: Record<string, string> = {
   weekly: 'Weekly',
@@ -239,6 +240,7 @@ export function DebtDetailScreen({ debtId }: { debtId: string }) {
           {settle.label}
         </button>
       )}
+      <RecordId value={debt?.ref} />
       <SettleDebtSheet s={settle} remaining={remaining} currency={currency} />
       {confirmArchive && (
         <ConfirmDialog

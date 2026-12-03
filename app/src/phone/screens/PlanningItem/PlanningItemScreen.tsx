@@ -22,6 +22,7 @@ import { Bar, HistoryRowView, SpecCell, SpecRow, coverHref, reallocateHref } fro
 import { ScreenHeader } from '@/src/widgets/ScreenHeader/ScreenHeader';
 import p from '@/src/phone/screens/Planning/Planning.module.css';
 import styles from '@/src/phone/screens/PlanningItem/PlanningItemScreen.module.css';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 export function PlanningItemScreen({ bucketId, itemId }: { bucketId: string; itemId: string }) {
   const it = useLogic(bucketId, itemId);
@@ -305,6 +306,7 @@ function ItemBody({ it, entry }: { it: ReturnType<typeof useLogic>; entry: ItemM
         )}
       </div>
 
+      <RecordId value={it.raw?.ref} />
       {m.confirmUndoId && (
         <ConfirmDialog
           title="Undo this move?"

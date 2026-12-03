@@ -17,13 +17,14 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { setDoc, serverTimestamp } from 'firebase/firestore';
+import { serverTimestamp } from 'firebase/firestore';
 import { useFirestoreDoc } from '@/src/shared/firestore/hooks';
 import { areaRef, sectionRef } from '@/src/shared/firestore/refs';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { PROJECT_COLORS } from '@/src/viewmodels/projects';
 import type { FirestoreArea } from '@/src/shared/firestore/types';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
+import { setDocWithRef } from '@/src/shared/refs/registry';
 
 export function useLogic(areaId: string) {
   const router = useRouter();
@@ -47,7 +48,7 @@ export function useLogic(areaId: string) {
     setSaveError(null);
     try {
       const id = crypto.randomUUID();
-      await setDoc(sectionRef(uid, id), {
+      await setDocWithRef(uid, 'folder', sectionRef(uid, id), {
         name: name.trim(),
         emoji,
         color,

@@ -17,6 +17,8 @@ import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { ScreenHeader } from '@/src/widgets/ScreenHeader/ScreenHeader';
 import styles from '@/src/phone/screens/WalletDetail/WalletDetailScreen.module.css';
 import { useFormLink } from '@/src/shared/navigation/useFormLink';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
+import { walletRefOf } from '@/src/shared/refs/resolve';
 
 export function WalletDetailScreen({ walletId }: { walletId: string }) {
   const formLink = useFormLink();
@@ -240,6 +242,7 @@ export function WalletDetailScreen({ walletId }: { walletId: string }) {
           )}
         </section>
       )}
+      <RecordId value={walletRefOf(wallet)} />
     </div>
   );
 }

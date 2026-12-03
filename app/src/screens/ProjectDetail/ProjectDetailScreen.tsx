@@ -34,6 +34,7 @@ import { HEALTH_HUE } from '@/src/widgets/ProjectDb/projectDatabase';
 import { AboutCard, HeaderActions, longDate, SectionHead, TopBarActionsButton, ViewTabs } from '@/src/screens/Organise/parts';
 import org from '@/src/screens/Organise/Organise.module.css';
 import styles from './ProjectDetailScreen.module.css';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 type View = 'tasks' | 'board' | 'notes';
 
@@ -196,6 +197,7 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
           )}
         </div>
       </div>
+      <RecordId value={v.doc?.ref} />
       {archiving && (
         <ConfirmDialog
           tone="neutral"

@@ -12,6 +12,7 @@ import { ToastHost } from '@/src/widgets/Toast/Toast';
 import { ActualTimePrompt } from '@/src/widgets/ActualTimePrompt/ActualTimePrompt';
 import { CalendarSyncRunner } from '@/src/shared/calendarSync/CalendarSyncRunner';
 import { BudgetRunner } from '@/src/shared/budget/BudgetRunner';
+import { RefClaimsRunner } from '@/src/shared/refs/RefClaimsRunner';
 import { useLayout } from '@/src/shared/hooks/useLayout';
 import dynamic from 'next/dynamic';
 import { PanelHost } from '@/src/widgets/AppShell/PanelHost';
@@ -48,6 +49,7 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
       <ActualTimePrompt />
       <CalendarSyncRunner />
       <BudgetRunner />
+      <RefClaimsRunner />
       <NotificationsRunner />
       <PlanSnapshotWorker />
       <PreferencesApplier />

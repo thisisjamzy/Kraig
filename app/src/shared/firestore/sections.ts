@@ -8,8 +8,9 @@
 // wherever projects are grouped by section, so every project is always
 // manageable from some section without a data migration.
 
-import { getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { getDoc, serverTimestamp } from 'firebase/firestore';
 import { sectionRef } from './refs';
+import { setDocWithRef } from '@/src/shared/refs/registry';
 
 export function defaultSectionId(areaId: string): string {
   return `default-${areaId}`;
@@ -26,7 +27,7 @@ export async function ensureDefaultSection(uid: string, areaId: string, areaColo
   const ref = sectionRef(uid, id);
   const snap = await getDoc(ref);
   if (!snap.exists()) {
-    await setDoc(ref, {
+    await setDocWithRef(uid, 'folder', ref, {
       name: 'General',
       emoji: null,
       color: areaColor,

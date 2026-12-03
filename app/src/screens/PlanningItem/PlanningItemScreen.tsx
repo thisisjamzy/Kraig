@@ -24,6 +24,7 @@ import styles from './PlanningItemScreen.module.css';
 import { useHasTopBar } from '@/src/widgets/AppShell/TopBarSlot';
 import { ItemPage } from './ItemPage';
 import { useFormLink } from '@/src/shared/navigation/useFormLink';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 export function PlanningItemScreen({ bucketId, itemId }: { bucketId: string; itemId: string }) {
   const it = useLogic(bucketId, itemId);
@@ -302,6 +303,7 @@ function ItemBody({ it, entry }: { it: ReturnType<typeof useLogic>; entry: ItemM
         )}
       </div>
 
+      <RecordId value={it.raw?.ref} />
       {m.confirmUndoId && (
         <ConfirmDialog
           title="Undo this move?"

@@ -23,14 +23,11 @@
 
 import { clockIn, dayOfDateField, DEFAULT_TIME_ZONE, instantIn, transactionInstant, withTransactionTime, type TimeSource } from '@/src/viewmodels/transactionTime';
 import {
-  runTransaction,
   getDoc,
   getDocs,
   query,
   where,
-  setDoc,
   updateDoc,
-  deleteDoc,
   increment,
   serverTimestamp,
   writeBatch,
@@ -79,6 +76,7 @@ import type {
   ItemAutomation,
 } from './types';
 import { guardWrite } from './writeGuard';
+import { markRefDeleted, setDocWithRef, stampRef, runRefTransaction } from '@/src/shared/refs/registry';
 
 /**
  * A basket link as stored: the basket and the item, never a month (brief 2
@@ -246,6 +244,7 @@ export function writeTransactionContribution(
   const expense = convertedDelta < 0 ? -convertedDelta : 0;
 
   tx.set(transactionRef(uid, input.id), {
+    ref: stampRef(tx, uid, 'transaction', transactionRef(uid, input.id)),
     date: dateTimestamp,
     type: input.type,
     description: input.description,
@@ -358,7 +357,7 @@ export async function createTransactionWithAggregationWrite(input: CreateTransac
   const uid = input.createdBy;
   const db = getFirebaseFirestore();
 
-  await runTransaction(db, async (tx) => {
+  await runRefTransaction(db, async (tx) => {
     const accountSnap = await tx.get(accountRef(uid, input.accountId));
     writeTransactionContribution(tx, uid, input, accountSnap.data(), ctx);
   });
@@ -413,7 +412,7 @@ export async function updateTransactionWithAggregation(
   let oldCategoryId: string | null = null;
   let oldLink: BucketItemLink | null = null;
 
-  await runTransaction(db, async (tx) => {
+  await runRefTransaction(db, async (tx) => {
     const beforeSnap = await tx.get(transactionRef(uid, input.id));
     const before = beforeSnap.data();
     if (!before) throw new Error('This transaction no longer exists.');
@@ -629,7 +628,7 @@ export async function deleteTransactionWithAggregation(uid: string, transactionI
   let month = '';
   let link: BucketItemLink | null = null;
 
-  await runTransaction(db, async (tx) => {
+  await runRefTransaction(db, async (tx) => {
     const beforeSnap = await tx.get(transactionRef(uid, transactionId));
     const before = beforeSnap.data();
     if (!before) throw new Error('This transaction no longer exists.');
@@ -647,6 +646,7 @@ export async function deleteTransactionWithAggregation(uid: string, transactionI
     }
 
     tx.delete(transactionRef(uid, transactionId));
+    markRefDeleted(tx, uid, beforeSnap.data()?.ref);
     if (before.isFrozenSavings) {
       // Never touched currentBalance to begin with (see
       // writeTransactionContribution) — reverse the lockedAmount it added
@@ -748,7 +748,7 @@ async function recordTransactionExplainingUnjustifiedBalanceWrite(
   const db = getFirebaseFirestore();
   const dateTimestamp = Timestamp.fromDate(input.date);
 
-  await runTransaction(db, async (tx) => {
+  await runRefTransaction(db, async (tx) => {
     const accountSnap = await tx.get(accountRef(uid, input.accountId));
     const accountData = accountSnap.data();
 
@@ -763,6 +763,7 @@ async function recordTransactionExplainingUnjustifiedBalanceWrite(
     // a credit to the real wallet, so its own locked-amount floor (which
     // only ever blocks an outflow) never applies here.
     tx.set(transferRef(uid, input.transferId), {
+      ref: stampRef(tx, uid, 'transaction', transferRef(uid, input.transferId)),
       date: dateTimestamp,
       description: `Reconciliation: ${input.description}`,
       fromAccountId: UNJUSTIFIED_WALLET_ID,
@@ -801,7 +802,7 @@ async function recordIncomeExplainingUnjustifiedBalanceWrite(
   const db = getFirebaseFirestore();
   const dateTimestamp = Timestamp.fromDate(input.date);
 
-  await runTransaction(db, async (tx) => {
+  await runRefTransaction(db, async (tx) => {
     const accountSnap = await tx.get(accountRef(uid, input.accountId));
     const accountData = accountSnap.data();
 
@@ -816,6 +817,7 @@ async function recordIncomeExplainingUnjustifiedBalanceWrite(
     // accountData's pre-write currentBalance would (wrongly) evaluate the
     // outflow as if the income had never landed first.
     tx.set(transferRef(uid, input.transferId), {
+      ref: stampRef(tx, uid, 'transaction', transferRef(uid, input.transferId)),
       date: dateTimestamp,
       description: `Reconciliation: ${input.description}`,
       fromAccountId: input.accountId,
@@ -903,6 +905,7 @@ export function writeTransferContribution(
   assertNotBelowLocked(fromData, -(input.amount + charges));
 
   tx.set(transferRef(uid, input.id), {
+      ref: stampRef(tx, uid, 'transaction', transferRef(uid, input.id)),
     date: dateTimestamp,
     description: input.description,
     fromAccountId: input.fromAccountId,
@@ -943,7 +946,7 @@ export async function createTransferWithAggregationWrite(input: CreateTransferIn
   if (input.toAccountId === UNJUSTIFIED_WALLET_ID) {
     throw new Error('Money can only be moved out of unaccounted money, not into it.');
   }
-  await runTransaction(db, async (tx) => {
+  await runRefTransaction(db, async (tx) => {
     const [fromSnap, toSnap] = await Promise.all([
       tx.get(accountRef(uid, input.fromAccountId)),
       tx.get(accountRef(uid, input.toAccountId)),
@@ -994,7 +997,7 @@ export async function updateTransferWithAggregation(uid: string, input: UpdateTr
   let oldMonth = '';
   let oldLink: BucketItemLink | null = null;
 
-  await runTransaction(db, async (tx) => {
+  await runRefTransaction(db, async (tx) => {
     const beforeSnap = await tx.get(transferRef(uid, input.id));
     const before = beforeSnap.data();
     if (!before) throw new Error('This transfer no longer exists.');
@@ -1107,7 +1110,7 @@ export async function deleteTransferWithAggregation(uid: string, transferId: str
   const db = getFirebaseFirestore();
   let link: BucketItemLink | null = null;
 
-  await runTransaction(db, async (tx) => {
+  await runRefTransaction(db, async (tx) => {
     const beforeSnap = await tx.get(transferRef(uid, transferId));
     const before = beforeSnap.data();
     if (!before) throw new Error('This transfer no longer exists.');
@@ -1131,6 +1134,7 @@ export async function deleteTransferWithAggregation(uid: string, transferId: str
     assertNotBelowLocked(toData, -before.amount);
 
     tx.delete(transferRef(uid, transferId));
+    markRefDeleted(tx, uid, before.ref);
     tx.update(accountRef(uid, before.fromAccountId), { currentBalance: increment(before.amount + charges) });
     tx.update(accountRef(uid, before.toAccountId), { currentBalance: increment(-before.amount) });
 
@@ -1185,7 +1189,7 @@ export interface CreateBucketInput extends BasketDefaults {
 /** Unguarded: only for bulk imports, where two identical rows are real. Everything else uses `createBucket`. */
 export async function createBucketWrite(uid: string, input: CreateBucketInput): Promise<string> {
   const id = crypto.randomUUID();
-  await setDoc(bucketRef(uid, id), {
+  await setDocWithRef(uid, 'basket', bucketRef(uid, id), {
     name: input.name,
     description: input.description,
     totalAmount: 0,
@@ -1279,8 +1283,10 @@ export async function deleteBucket(uid: string, goalId: string): Promise<void> {
   const batch = writeBatch(getFirebaseFirestore());
   for (const docSnap of itemsSnap.docs) {
     batch.delete(docSnap.ref);
+    markRefDeleted(batch, uid, docSnap.data().ref);
   }
   batch.delete(bucketRef(uid, goalId));
+  markRefDeleted(batch, uid, (await getDoc(bucketRef(uid, goalId))).data()?.ref);
   await batch.commit();
 }
 
@@ -1405,7 +1411,7 @@ export async function createBucketLineItemWrite(
   input: CreateBucketLineItemInput
 ): Promise<string> {
   const id = crypto.randomUUID();
-  await setDoc(bucketLineItemRef(uid, goalId, id), {
+  await setDocWithRef(uid, 'basketItem', bucketLineItemRef(uid, goalId, id), {
     goalId,
     name: input.name,
     description: input.description,
@@ -1536,9 +1542,19 @@ export async function toggleBucketLineItemSubItem(
 }
 
 /** Refused while anything is still linked to the item (assertNothingLinked). */
+/** Deletes a basket item and marks its ref deleted, in one batch. */
+async function deleteItemWithRef(uid: string, goalId: string, lineItemId: string): Promise<void> {
+  const item = bucketLineItemRef(uid, goalId, lineItemId);
+  const ref = (await getDoc(item)).data()?.ref;
+  const batch = writeBatch(getFirebaseFirestore());
+  batch.delete(item);
+  markRefDeleted(batch, uid, ref);
+  await batch.commit();
+}
+
 export async function deleteBucketLineItem(uid: string, goalId: string, lineItemId: string): Promise<void> {
   await assertNothingLinked(uid, { itemId: lineItemId });
-  await deleteDoc(bucketLineItemRef(uid, goalId, lineItemId));
+  await deleteItemWithRef(uid, goalId, lineItemId);
   await recalcBucketTotals(uid, goalId);
 }
 
@@ -1592,7 +1608,7 @@ export async function deleteBucketLineItemPermanently(uid: string, goalId: strin
     writes.slice(i, i + 450).forEach((w) => w(batch));
     await batch.commit();
   }
-  await deleteDoc(bucketLineItemRef(uid, goalId, lineItemId));
+  await deleteItemWithRef(uid, goalId, lineItemId);
   await recalcBucketTotals(uid, goalId);
 }
 
@@ -1687,7 +1703,7 @@ async function recordBucketLineItemPaymentWrite(
     const dateTimestamp = Timestamp.fromDate(input.date);
     const kind = input.categoryId ?? 'Wallet to wallet';
 
-    await runTransaction(db, async (tx) => {
+    await runRefTransaction(db, async (tx) => {
       const [fromSnap, toSnap, lineItemSnap, bucketSnap] = await Promise.all([
         tx.get(accountRef(uid, input.accountId)),
         tx.get(accountRef(uid, toAccountId)),
@@ -1704,6 +1720,7 @@ async function recordBucketLineItemPaymentWrite(
       assertNotBelowLocked(fromSnap.data(), -(paymentAmount + charges));
 
       tx.set(transferRef(uid, clientId), {
+      ref: stampRef(tx, uid, 'transaction', transferRef(uid, clientId)),
         date: dateTimestamp,
         description: input.description,
         fromAccountId: input.accountId,
@@ -1749,7 +1766,7 @@ async function recordBucketLineItemPaymentWrite(
 
   const direction = categoryType === 'Expense' ? 'Outflow' : 'Inflow';
 
-  await runTransaction(db, async (tx) => {
+  await runRefTransaction(db, async (tx) => {
     const [accountSnap, lineItemSnap, bucketSnap] = await Promise.all([
       tx.get(accountRef(uid, input.accountId)),
       tx.get(bucketLineItemRef(uid, goalId, lineItemId)),
@@ -1767,6 +1784,7 @@ async function recordBucketLineItemPaymentWrite(
       // wallet into this one first, so the payment out of it is covered.
       const at = Timestamp.fromDate(input.date);
       tx.set(transferRef(uid, pairedTransferId!), {
+      ref: stampRef(tx, uid, 'transaction', transferRef(uid, pairedTransferId!)),
         date: at,
         description: `Reconciliation: ${input.description}`,
         fromAccountId: UNJUSTIFIED_WALLET_ID,
@@ -1811,6 +1829,7 @@ async function recordBucketLineItemPaymentWrite(
       // Unjustified wallet, so the wallet nets to no change.
       const at = Timestamp.fromDate(input.date);
       tx.set(transferRef(uid, pairedTransferId!), {
+      ref: stampRef(tx, uid, 'transaction', transferRef(uid, pairedTransferId!)),
         date: at,
         description: `Reconciliation: ${input.description}`,
         fromAccountId: input.accountId,
@@ -1923,7 +1942,7 @@ async function createDebtWrite(uid: string, input: CreateDebtInput, ctx: Currenc
   // debt would never exist with its principal missing from the wallet, or
   // vice versa).
   const db = getFirebaseFirestore();
-  await runTransaction(db, async (tx) => {
+  await runRefTransaction(db, async (tx) => {
     const accountSnap = isCash ? await tx.get(accountRef(uid, input.accountId!)) : null;
     if (isCash && borrowingTransactionId) {
       writeTransactionContribution(
@@ -1949,7 +1968,7 @@ async function createDebtWrite(uid: string, input: CreateDebtInput, ctx: Currenc
         ctx
       );
     }
-    tx.set(debtRef(uid, id), debtFields);
+    tx.set(debtRef(uid, id), { ...debtFields, ref: stampRef(tx, uid, 'debt', debtRef(uid, id)) });
     writeDebtActivity(tx, uid, id, {
       kind: 'created',
       title: 'Debt created',
@@ -2021,7 +2040,7 @@ async function recordRepaymentWrite(
   // read each one inside it.
   const existingIds = (await getDocs(repaymentsRef(uid, debt.id))).docs.map((d) => d.id);
 
-  await runTransaction(db, async (tx) => {
+  await runRefTransaction(db, async (tx) => {
     const debtSnap = await tx.get(debtRef(uid, debt.id));
     const current = debtSnap.data();
     if (!current) throw new Error('This debt no longer exists.');

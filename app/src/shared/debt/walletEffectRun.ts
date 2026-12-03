@@ -410,9 +410,17 @@ export async function runDeleteDebt(
     const accounts = await readDocs(t, unique(txs.map((d) => d.accountId as string)), ledgerPaths.account);
     const state = walletStateOf(debtId, debtDoc, repayments, txs, accounts);
     const plan = planDeleteDebt(state, ctx, now, options.format);
+    // The ID registry (shared/refs): the debt's ref and the refs of the
+    // transactions this deletes are marked deleted in the same commit, as
+    // every other delete is. Entries are read first (reads before writes);
+    // a record from before refs has none and is left alone.
+    const gone = new Set(plan.txChanges.filter((c) => !c.after).map((c) => c.id));
+    const refs = unique([debtDoc.ref as string | null | undefined, ...txs.filter((d) => gone.has(d.id)).map((d) => d.ref as string | null | undefined)]);
+    const entries = await readDocs(t, refs, (ref) => `refs/${ref}`);
     await writePlan(t, plan, debtId, uid, now, new Map(accounts.map((a) => [a.id, a])));
     for (const id of activityIds) t.delete(ledgerPaths.activity(debtId, id));
     t.delete(ledgerPaths.debt(debtId));
+    for (const e of entries) if (!e.deletedAt) t.merge(`refs/${e.id}`, { deletedAt: now });
     return plan;
   });
 }

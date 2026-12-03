@@ -56,6 +56,8 @@ export function useLogic(scope: Scope) {
     folder,
     areaDoc,
     folderDoc,
+    /** The area's or folder's short ID, shown last on the page. */
+    recordRef: (scope.kind === 'area' ? areaDoc?.ref : folderDoc?.ref) ?? null,
     projects,
     tasks,
     setDone: o.setDone,

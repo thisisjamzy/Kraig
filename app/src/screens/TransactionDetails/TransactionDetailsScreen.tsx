@@ -20,6 +20,7 @@ import { TopBarTitle, useHasTopBar } from '@/src/widgets/AppShell/TopBarSlot';
 import { useBreadcrumb, usePageMenu } from '@/src/widgets/AppShell/breadcrumb';
 import { Block, Callout } from '@/src/widgets/Database/NotionPage';
 import bm from '@/src/screens/BudgetMonth/BudgetMonth.module.css';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 export function TransactionDetailsScreen({ id, transfer = false, assign = false }: { id: string; transfer?: boolean; assign?: boolean }) {
   const t = useLogic(id, { transfer, assign });
@@ -142,6 +143,7 @@ export function TransactionDetailsScreen({ id, transfer = false, assign = false 
               {t.error && <p className={styles.error}>{t.error}</p>}
             </>
           )}
+          <RecordId value={t.recordRef} />
         </>
       )}
     </div>
@@ -272,6 +274,7 @@ export function TransactionPage({ t, inPeek = false }: { t: TxLogic; inPeek?: bo
       <Block title="Note">
         {v.note ? <p className={styles.note}>{v.note}</p> : <p className={p.empty}>No note.</p>}
       </Block>
+      <RecordId value={t.recordRef} />
     </div>
   );
 }

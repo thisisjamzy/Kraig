@@ -31,6 +31,7 @@ import { useHasTopBar } from '@/src/widgets/AppShell/TopBarSlot';
 import { BucketPage } from './BucketPage';
 import { useFormLink } from '@/src/shared/navigation/useFormLink';
 import { styleGuide } from '@/src/styles/tokens/styleGuide';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 // Distinct brand-blue shades, one per item (segment and legend dot).
 const SHADES = [...styleGuide.chart, styleGuide.neutrals[600], styleGuide.neutrals[300], styleGuide.neutrals[800]];
@@ -342,6 +343,7 @@ export function PlanningBucketView({ bucketId, b }: { bucketId: string; b: Retur
           </div>
         </>
       )}
+      <RecordId value={b.bucket?.ref} />
       {closing && (
         <CloseBucketSheet
           month={monthTitle(b.month)}

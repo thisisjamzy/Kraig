@@ -2,7 +2,7 @@
 
 import { maskAmount } from '@/src/shared/hooks/usePrivacy';
 import { useMemo, useState } from 'react';
-import { limit, orderBy, query, setDoc, where } from 'firebase/firestore';
+import { limit, orderBy, query, where } from 'firebase/firestore';
 import { useAccounts, useCurrencyContext, useExchangeRates } from '@/src/shared/firestore/queries';
 import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
 import { toDisplay } from '@/src/shared/firestore/currency';
@@ -36,6 +36,7 @@ export interface WalletRow {
   status: 'Active' | 'Archived';
 }
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
+import { setDocWithRef } from '@/src/shared/refs/registry';
 
 export function formatAmount(value: number) {
   return maskAmount(new Intl.NumberFormat('en-US').format(value));
@@ -165,7 +166,7 @@ export function useLogic() {
     setCreateError(null);
     try {
       const startingBalance = Number(newStartingBalance.replace(/[^0-9.]/g, '')) || 0;
-      await setDoc(accountRef(user.uid, crypto.randomUUID()), {
+      await setDocWithRef(user.uid, 'wallet', accountRef(user.uid, crypto.randomUUID()), {
         name: newName.trim(),
         shortName: newShortName.trim().slice(0, 5) || newName.trim().slice(0, 5),
         type: newType,

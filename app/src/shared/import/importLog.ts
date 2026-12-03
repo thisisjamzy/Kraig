@@ -53,6 +53,8 @@ export interface PlanItem {
   creates: string[];
   /** The task's document. */
   data: Record<string, unknown>;
+  /** The registry entry for the task's ref, written with it (refs on). */
+  refOps?: WriteOp[];
   status: ItemStatus;
   error: string | null;
   /** The places actually written with it (set when it is imported). */
@@ -68,7 +70,7 @@ export interface PlanCounts {
   writes: number;
   chunks: number;
   /** The parts of `writes`, for the report. */
-  parts: { tasks: number; places: number; log: number };
+  parts: { tasks: number; places: number; log: number; refs?: number };
 }
 
 export interface ImportPlan {
@@ -97,6 +99,7 @@ function storedItem(i: PlanItem) {
     needs: i.needs,
     creates: i.creates,
     data: i.data,
+    ...(i.refOps ? { refOps: i.refOps } : {}),
     status: i.status,
     error: i.error,
     created: i.created,

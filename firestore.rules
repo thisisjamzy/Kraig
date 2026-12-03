@@ -304,6 +304,23 @@ service cloud.firestore {
         // for good is allowed too (src/shared/firestore/projectWrites.ts).
         allow delete: if activeUser() && request.auth.uid == uid;
       }
+      // Record refs (src/shared/refs/registry.ts; brief 3 Dec 2026). A ref
+      // is never reused: an entry is never deleted, its createdAt and kind
+      // never change, so a second set() on a taken ref (a collision) fails
+      // and the client tries a new one. Updates only mark it deleted or
+      // point it at the record's new place.
+      match /refs/{ref} {
+        allow read: if activeUser() && request.auth.uid == uid;
+        allow create: if activeUser() && request.auth.uid == uid
+          && request.resource.data.keys().hasAll(['kind', 'collection', 'docId', 'path', 'createdAt'])
+          && request.resource.data.createdAt is timestamp;
+        allow update: if activeUser() && request.auth.uid == uid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.kind == resource.data.kind
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt', 'collection', 'docId', 'path']);
+        allow delete: if false;
+      }
+
       match /tasks/{taskId} {
         allow read: if activeUser() && request.auth.uid == uid;
         allow create: if activeUser() && request.auth.uid == uid

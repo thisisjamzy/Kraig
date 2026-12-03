@@ -21,6 +21,7 @@
 // date in the next 12 months against the time-blocking rules; conflicting
 // dates can be skipped (saved as deleted dates) or the time changed.
 
+import { occurrenceRef } from '@/src/shared/refs/format';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { query, setDoc, arrayUnion, where } from 'firebase/firestore';
@@ -716,8 +717,12 @@ export function useLogic(taskId: string | null, { onDone }: TaskEditOptions = {}
     else navigateBack('/projects');
   }
 
+  // Its short ID: a series' ref, with the date for one copy of it.
+  const recordRef = existingTask?.ref ? (parsedId ? occurrenceRef(existingTask.ref, parsedId.key) : existingTask.ref) : null;
+
   return {
     isEditing,
+    recordRef,
     projects,
     view,
     openDetails,

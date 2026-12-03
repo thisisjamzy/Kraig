@@ -21,6 +21,7 @@ import { HeaderMenu, TimeHeader } from '@/src/phone/widgets/TimeHeader/TimeHeade
 import { TaskLine } from '@/src/phone/widgets/TaskCheckRow/TaskLine';
 import { ViewChips } from '@/src/phone/widgets/OrganiseCards/OrganiseCards';
 import styles from '@/src/phone/screens/AllProjects/AllProjectsScreen.module.css';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 type View = 'tasks' | 'board' | 'notes';
 const BOARD = ['To do', 'In progress', 'Waiting', 'In review', 'Done'];
@@ -143,6 +144,7 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
           }}
         />
       )}
+      <RecordId value={v.doc?.ref} />
     </div>
   );
 }

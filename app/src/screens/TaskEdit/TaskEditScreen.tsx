@@ -41,6 +41,7 @@ import { ConflictSheet, CustomRepeatSheet, RepeatSheet, ScopeSheet } from './Rep
 import { GoogleMark } from '@/src/widgets/GoogleEventCard/GoogleMark';
 import repeatStyles from './RepeatSheets.module.css';
 import { FormFrame } from '@/src/widgets/FormFrame/FormFrame';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 const TYPE_ICON: Record<string, LucideIcon> = { ToDo: SquareCheck, Meeting: Users, Event: CalendarDays };
 const TYPE_TEXT: Record<string, string> = { ToDo: 'To-do', Meeting: 'Meeting', Event: 'Event' };
@@ -184,6 +185,7 @@ export function TaskEditScreen({ taskId, onClose }: { taskId: string | null; onC
     seriesNote,
     sharedDateCount,
     seriesSummary,
+    recordRef,
     scopeSheet,
     chooseScope,
     closeScopeSheet,
@@ -635,6 +637,7 @@ export function TaskEditScreen({ taskId, onClose }: { taskId: string | null; onC
               <span className={styles.switch} aria-hidden />
             </label>
           )}
+          {isEditing && <RecordId value={recordRef} />}
         </>
       )}
     </FormFrame>

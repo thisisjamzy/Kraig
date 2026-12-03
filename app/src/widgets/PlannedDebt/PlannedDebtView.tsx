@@ -27,6 +27,7 @@ import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { showToast } from '@/src/widgets/Toast/Toast';
 import styles from './PlannedDebt.module.css';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const longDay = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -259,6 +260,7 @@ export function PlannedDebtView({ debtId }: { debtId: string }) {
           }}
         />
       )}
+      <RecordId value={debt.ref} />
     </div>
   );
 }

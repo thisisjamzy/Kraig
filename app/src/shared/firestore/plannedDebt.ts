@@ -7,12 +7,13 @@
 // "It came in" goes through Add transaction, then markPlannedDebtReceived
 // turns the plan into the real debt.
 
-import { addDoc, getDoc, getDocs, query, serverTimestamp, Timestamp, updateDoc, where } from 'firebase/firestore';
+import { doc, getDoc, getDocs, query, serverTimestamp, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { bucketLineItemRef, bucketRef, debtRef, debtsRef, transactionRef, transactionsRef } from './refs';
 import { createBucketLineItemWrite, createBucketWrite } from './aggregation';
 import { retireItem, skipItemMonth } from './bucketBudget';
 import { saveScheduledRepayment } from './debtSchedule';
 import type { PlannedDebtConfidence } from './types';
+import { setDocWithRef } from '@/src/shared/refs/registry';
 
 const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 function addMonth(month: string, delta: number) {
@@ -48,7 +49,8 @@ export interface PlannedDebtInput {
 export async function createPlannedDebt(uid: string, input: PlannedDebtInput): Promise<{ debtId: string; lineId: string; bucketId: string | null }> {
   const month = monthOf(input.expectedDate);
   const lineName = input.name.trim() || (input.lender.trim() ? `Loan from ${input.lender.trim()}` : 'Planned loan');
-  const debtDoc = await addDoc(debtsRef(uid), {
+  const debtDoc = doc(debtsRef(uid));
+  await setDocWithRef(uid, 'debt', debtDoc, {
     name: lineName,
     description: '',
     debtType: 'cash',

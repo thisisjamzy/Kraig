@@ -393,3 +393,31 @@ test('deleting a debt without repayments removes it and reverses its borrowing; 
 
   await assert.rejects(runDeleteDebt(new MemoryStore(cashWorld()), { debtId: 'd1', ctx, now, uid: 'u1', activityIds: [] }), /Archive it instead/);
 });
+
+test('deleting a debt marks its ID and its borrowing transaction ID deleted in the same commit', async () => {
+  const w = cashWorld();
+  delete w['transactions/r1'];
+  delete w['transactions/r2'];
+  delete w['debts/d1/repayments/p1'];
+  delete w['debts/d1/repayments/p2'];
+  w['debts/d1'] = { ...w['debts/d1'], ref: 'DB-AAAAA1' };
+  w['transactions/b1'] = { ...w['transactions/b1'], ref: 'TX-BBBBB2' };
+  w['refs/DB-AAAAA1'] = { kind: 'debt', collection: 'debts', docId: 'd1', deletedAt: null };
+  w['refs/TX-BBBBB2'] = { kind: 'transaction', collection: 'transactions', docId: 'b1', deletedAt: null };
+  const store = new MemoryStore(w);
+  await runDeleteDebt(store, { debtId: 'd1', ctx, now, uid: 'u1', activityIds: [] });
+  assert.deepEqual(store.get('refs/DB-AAAAA1')!.deletedAt, now);
+  assert.deepEqual(store.get('refs/TX-BBBBB2')!.deletedAt, now);
+
+  // A debt from before refs, or one whose entry is missing, still deletes.
+  const old = cashWorld();
+  delete old['transactions/r1'];
+  delete old['transactions/r2'];
+  delete old['debts/d1/repayments/p1'];
+  delete old['debts/d1/repayments/p2'];
+  old['debts/d1'] = { ...old['debts/d1'], ref: 'DB-CCCCC3' };
+  const plain = new MemoryStore(old);
+  await runDeleteDebt(plain, { debtId: 'd1', ctx, now, uid: 'u1', activityIds: [] });
+  assert.equal(plain.get('debts/d1'), undefined);
+  assert.equal(plain.get('refs/DB-CCCCC3'), undefined);
+});

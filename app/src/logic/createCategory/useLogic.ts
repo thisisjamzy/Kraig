@@ -10,11 +10,11 @@
 // they send you afterward and neither is more than a handful of lines.
 
 import { useState } from 'react';
-import { setDoc } from 'firebase/firestore';
 import { categoryRef } from '@/src/shared/firestore/refs';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { useFormFinish } from '@/src/shared/navigation/formPeekContext';
 import { peekAwareParams } from '@/src/shared/navigation/formPeek';
+import { setDocWithRef } from '@/src/shared/refs/registry';
 
 export type CategoryType = 'Expense' | 'Income' | 'Savings';
 export const CATEGORY_TYPES: CategoryType[] = ['Expense', 'Income', 'Savings'];
@@ -45,7 +45,7 @@ export function useLogic() {
     setSaving(true);
     setError(null);
     try {
-      await setDoc(categoryRef(uid, crypto.randomUUID()), {
+      await setDocWithRef(uid, 'category', categoryRef(uid, crypto.randomUUID()), {
         name: name.trim(),
         transactionType: type,
         group: null,

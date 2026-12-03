@@ -11,7 +11,8 @@
 // originalDueDate bookkeeping right, rather than every call site
 // re-deriving it.
 
-import { arrayUnion, deleteField, FieldPath, getDoc, setDoc, updateDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { setDocWithRef } from '@/src/shared/refs/registry';
+import { arrayUnion, deleteField, FieldPath, getDoc, updateDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { taskRef } from './refs';
 import type { TaskException, TaskType, Priority, TaskStatus, Quadrant, TimeMode, TaskSubtask } from './types';
 import { parseOccurrenceId } from '@/src/shared/tasks/recurringTasks';
@@ -89,6 +90,9 @@ export async function replaceOccurrence(uid: string, seriesId: string, key: stri
 }
 
 export interface CreateTaskInput {
+  /** A ref chosen ahead (the part of a split series that carries on keeps
+   *  the series' ref); absent = a new one. */
+  ref?: string | null;
   title: string;
   emoji: string | null;
   type: TaskType;
@@ -172,7 +176,8 @@ export function newTaskDoc(input: CreateTaskInput) {
 
 async function createTaskWrite(uid: string, input: CreateTaskInput): Promise<string> {
   const id = crypto.randomUUID();
-  await setDoc(taskRef(uid, id), newTaskDoc(input));
+  // A repeating task is a series: its ref takes the RC prefix.
+  await setDocWithRef(uid, input.rrule ? 'recurring' : 'task', taskRef(uid, id), newTaskDoc(input), input.ref);
   return id;
 }
 

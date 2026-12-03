@@ -7,13 +7,14 @@
 // areaId/bucketId mirrored from the project, cleared.
 
 import {
+  getDoc,
   getDocs,
   query,
   serverTimestamp,
-  setDoc,
   Timestamp,
   where,
   writeBatch,
+  type DocumentData,
   type DocumentReference,
 } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/src/shared/config/firebaseClient";
@@ -27,9 +28,12 @@ import {
   tasksRef,
 } from "./refs";
 import { guardWrite } from "./writeGuard";
+import { markRefDeleted, setDocWithRef } from '@/src/shared/refs/registry';
 
 // Firestore caps a batch at 500 writes.
 const BATCH_LIMIT = 450;
+// A delete that also marks the record's ref deleted is two writes.
+const REF_BATCH = 225;
 
 export async function countProjectTasks(
   uid: string,
@@ -54,11 +58,15 @@ export async function deleteProject(
   // Tasks first, in chunks; the project itself goes in the last batch, so
   // a failure part-way never leaves tasks pointing at a deleted project.
   const docs = tasks.docs;
-  for (let i = 0; i < docs.length; i += BATCH_LIMIT) {
+  // Half a batch of tasks: each deleted task also marks its ref.
+  const step = options.deleteTasks ? REF_BATCH : BATCH_LIMIT;
+  for (let i = 0; i < docs.length; i += step) {
     const batch = writeBatch(db);
-    for (const task of docs.slice(i, i + BATCH_LIMIT)) {
-      if (options.deleteTasks) batch.delete(task.ref);
-      else
+    for (const task of docs.slice(i, i + step)) {
+      if (options.deleteTasks) {
+        batch.delete(task.ref);
+        markRefDeleted(batch, uid, task.data().ref);
+      } else
         batch.update(task.ref, {
           projectId: null,
           areaId: null,
@@ -69,6 +77,7 @@ export async function deleteProject(
   }
   const last = writeBatch(db);
   last.delete(projectRef(uid, projectId));
+  markRefDeleted(last, uid, (await getDoc(projectRef(uid, projectId))).data()?.ref);
   await last.commit();
 }
 
@@ -83,7 +92,7 @@ async function quickCreateProjectWrite(
 ): Promise<string> {
   const id = crypto.randomUUID();
   const today = new Date();
-  await setDoc(projectRef(uid, id), {
+  await setDocWithRef(uid, 'project', projectRef(uid, id), {
     name: name.trim(),
     emoji: null,
     areaId: null,
@@ -110,7 +119,7 @@ async function quickCreateAreaWrite(
   color: string,
 ): Promise<string> {
   const id = crypto.randomUUID();
-  await setDoc(areaRef(uid, id), {
+  await setDocWithRef(uid, 'area', areaRef(uid, id), {
     name: name.trim(),
     emoji: null,
     color,
@@ -130,7 +139,7 @@ async function quickCreateSectionWrite(
   color: string,
 ): Promise<string> {
   const id = crypto.randomUUID();
-  await setDoc(sectionRef(uid, id), {
+  await setDocWithRef(uid, 'folder', sectionRef(uid, id), {
     name: name.trim(),
     emoji: null,
     color,
@@ -169,11 +178,19 @@ export interface DeleteContents {
   deleteContents: boolean;
 }
 
-async function deleteAll(refs: DocumentReference[]) {
+/** A record to delete, with its ref when known (marked deleted with it). */
+type Doomed = { docRef: DocumentReference; recordRef?: string | null };
+
+const doomed = (d: { ref: DocumentReference; data?: () => DocumentData | undefined }): Doomed => ({ docRef: d.ref, recordRef: d.data?.()?.ref });
+
+async function deleteAll(items: Doomed[]) {
   const db = getFirebaseFirestore();
-  for (let i = 0; i < refs.length; i += BATCH_LIMIT) {
+  for (let i = 0; i < items.length; i += REF_BATCH) {
     const batch = writeBatch(db);
-    for (const ref of refs.slice(i, i + BATCH_LIMIT)) batch.delete(ref);
+    for (const { docRef, recordRef } of items.slice(i, i + REF_BATCH)) {
+      batch.delete(docRef);
+      markRefDeleted(batch, docRef.parent.parent!.id, recordRef);
+    }
     await batch.commit();
   }
 }
@@ -182,14 +199,14 @@ async function deleteAll(refs: DocumentReference[]) {
 async function withProjectTasks(
   uid: string,
   projectIds: string[],
-  found: { ref: DocumentReference; id: string }[],
-): Promise<DocumentReference[]> {
-  const byId = new Map(found.map((d) => [d.id, d.ref]));
+  found: { ref: DocumentReference; id: string; data?: () => DocumentData | undefined }[],
+): Promise<Doomed[]> {
+  const byId = new Map(found.map((d) => [d.id, doomed(d)]));
   for (const projectId of projectIds) {
     const snap = await getDocs(
       query(tasksRef(uid), where("projectId", "==", projectId)),
     );
-    for (const d of snap.docs) byId.set(d.id, d.ref);
+    for (const d of snap.docs) byId.set(d.id, doomed(d));
   }
   return [...byId.values()];
 }
@@ -227,8 +244,8 @@ async function deleteSectionWrite(
         tasks.docs,
       ),
     );
-    await deleteAll(projects.docs.map((d) => d.ref));
-    await deleteAll([sectionRef(uid, sectionId)]);
+    await deleteAll(projects.docs.map(doomed));
+    await deleteAll([{ docRef: sectionRef(uid, sectionId), recordRef: (await getDoc(sectionRef(uid, sectionId))).data()?.ref }]);
     return;
   }
   await updateAll(projects.docs, {
@@ -238,6 +255,7 @@ async function deleteSectionWrite(
   await updateAll(tasks.docs, { bucketId: home });
   const last = writeBatch(getFirebaseFirestore());
   last.delete(sectionRef(uid, sectionId));
+  markRefDeleted(last, uid, (await getDoc(sectionRef(uid, sectionId))).data()?.ref);
   await last.commit();
 }
 
@@ -259,7 +277,7 @@ async function deleteAreaWrite(
         tasks.docs,
       ),
     );
-    await deleteAll(projects.docs.map((d) => d.ref));
+    await deleteAll(projects.docs.map(doomed));
   } else {
     await updateAll(projects.docs, {
       areaId: null,
@@ -269,14 +287,10 @@ async function deleteAreaWrite(
     await updateAll(tasks.docs, { areaId: null, bucketId: null });
   }
   const db = getFirebaseFirestore();
-  for (let i = 0; i < sections.docs.length; i += BATCH_LIMIT) {
-    const batch = writeBatch(db);
-    for (const s of sections.docs.slice(i, i + BATCH_LIMIT))
-      batch.delete(s.ref);
-    await batch.commit();
-  }
+  await deleteAll(sections.docs.map(doomed));
   const last = writeBatch(db);
   last.delete(areaRef(uid, areaId));
+  markRefDeleted(last, uid, (await getDoc(areaRef(uid, areaId))).data()?.ref);
   await last.commit();
 }
 
