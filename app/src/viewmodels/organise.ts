@@ -13,6 +13,7 @@ import { effectiveTimeMode } from './scheduling';
 import { labelHue, type LabelHue } from './projects';
 import type { ProjectHealth, ProjectRow } from './projectRow';
 import { defaultFolderId } from './work';
+import { dueBy } from '@/src/viewmodels/deadline';
 
 export type ProjectStage = 'Planned' | 'In progress' | 'At risk' | 'Done';
 export const STAGE_ORDER: ProjectStage[] = ['Planned', 'In progress', 'At risk', 'Done'];
@@ -111,8 +112,9 @@ function isOpen(t: TaskItem) {
   return !t.archived && !isDone(t) && t.status !== 'Cancelled';
 }
 
+/** Its deadline when it has one, else its schedule's end (viewmodels/deadline.ts). */
 function due(t: TaskItem): Date | null {
-  return t.dueDate?.toDate() ?? t.startTime?.toDate() ?? null;
+  return dueBy(t, t.dueDate?.toDate() ?? t.startTime?.toDate() ?? null);
 }
 
 /** Minutes a timed, blocked task books inside [from, to). */

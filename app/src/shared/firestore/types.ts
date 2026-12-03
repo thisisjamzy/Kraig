@@ -1365,6 +1365,10 @@ export interface FirestoreTask {
   originalStartTime?: Timestamp | null;
   // Set when the task is cancelled, cleared if it's reopened.
   cancelledAt?: Timestamp | null;
+  // The deadline, "YYYY-MM-DD" (local): when it must be done by, apart from
+  // its time block (startTime/dueDate). Overdue and due-soon checks read it
+  // first (src/viewmodels/deadline.ts). Absent = the block's end, as before.
+  deadline?: string | null;
   // Minutes it really took — the optional prompt after ticking it done.
   // Absent = assume the estimate (dueDate − startTime).
   actualMinutes?: number | null;
@@ -1556,4 +1560,46 @@ export interface FirestoreMigration {
   completedAt: Timestamp | null;
   reviewedAt: Timestamp | null;
   report: { kind: string; subject: string; detail: string }[];
+}
+
+// A priority for one week (brief 3 Dec 2026, data workflow, 2.2), up to
+// three per week: users/{uid}/weekPriorities/{id}. Tasks and projects link
+// to it by ref in linkedRefs (a task's Week priority cell in the Time file).
+export type WeekPriorityStatus = 'Open' | 'Done' | 'Dropped';
+export interface FirestoreWeekPriority {
+  id: string;
+  ref?: string | null;
+  week: string; // ISO week, "2026-W50"
+  rank: number; // 1 to 3
+  title: string;
+  doneWhen?: string;
+  linkedRefs?: string[];
+  status: WeekPriorityStatus;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+// One Time or Money export (brief 3 Dec 2026, data workflow, 3.3 and 6.1):
+// users/{uid}/exports/{exportId}. Keeps the editable values of every row as
+// exported, so the import can tell what the file changed from what changed
+// in Dreda since. Also where Plan your week remembers its step.
+export interface ExportSnapshotRow {
+  id: string;
+  values: Record<string, string | number | null>;
+}
+export interface FirestoreExportSnapshot {
+  id: string;
+  mode: 'time' | 'money';
+  schema: string;
+  week?: string | null;
+  range?: string | null;
+  timeZone: string;
+  weekHours?: string | null;
+  // Sheet key (areas, folders, projects, recurring, tasks, priorities) → rows.
+  sheets: Record<string, ExportSnapshotRow[]>;
+  counts?: Record<string, number>;
+  // Plan your week: exported, promptCopied, imported, dismissed.
+  stage?: 'exported' | 'promptCopied' | 'imported' | 'dismissed';
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
 }

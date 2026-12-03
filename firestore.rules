@@ -321,6 +321,28 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Week priorities (brief 3 Dec 2026, data workflow, 2.2): up to three
+      // per week, written from the app and from a Time file.
+      match /weekPriorities/{priorityId} {
+        allow read, delete: if activeUser() && request.auth.uid == uid;
+        allow create, update: if activeUser() && request.auth.uid == uid
+          && request.resource.data.week is string
+          && request.resource.data.rank is int
+          && request.resource.data.rank >= 1 && request.resource.data.rank <= 3;
+      }
+
+      // Export snapshots (brief 3 Dec 2026, data workflow, 3.3): the rows as
+      // exported, read back by the import. Only Plan your week's stage
+      // changes after the export.
+      match /exports/{exportId} {
+        allow read, delete: if activeUser() && request.auth.uid == uid;
+        allow create: if activeUser() && request.auth.uid == uid
+          && request.resource.data.mode in ['time', 'money']
+          && request.resource.data.sheets is map;
+        allow update: if activeUser() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stage', 'updatedAt']);
+      }
+
       match /tasks/{taskId} {
         allow read: if activeUser() && request.auth.uid == uid;
         allow create: if activeUser() && request.auth.uid == uid

@@ -28,6 +28,7 @@ import { TimeGrid } from '@/src/widgets/TimeCalendar/TimeGrid';
 import { DayChip, LatePill, TaskTrayCard } from '@/src/widgets/TaskChips/TaskTrayCard';
 import { HueTag } from '@/src/widgets/TaskChips/TypePill';
 import { BookingRequest } from '@/src/widgets/SchedulingLinks/BookingRequest';
+import { PlanWeekNudge } from '@/src/widgets/PlanWeek/PlanWeekNudge';
 import styles from './TodayScreen.module.css';
 
 const SHOWN = 2;
@@ -106,6 +107,7 @@ export function TodayScreen() {
 
   const side = (
     <>
+      {isToday && <PlanWeekNudge />}
       {isToday && <NowCard logic={logic} />}
       <PlanLists logic={logic} />
     </>

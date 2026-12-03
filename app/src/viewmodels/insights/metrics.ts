@@ -29,6 +29,11 @@ export function dueAt(task: InsightTask): Date | null {
   return task.end ?? task.start;
 }
 
+/** When it becomes overdue: its deadline, else its schedule's end. */
+export function overdueAt(task: InsightTask): Date | null {
+  return task.deadline ?? dueAt(task);
+}
+
 function within(d: Date | null, range: DateRange): d is Date {
   return d !== null && d >= range.from && d <= range.to;
 }
@@ -71,7 +76,7 @@ export function onTimeRate(tasks: InsightTask[], range: DateRange, now: Date): R
 /** Pending tasks whose end has passed. */
 export function overdueTasks(tasks: InsightTask[], now: Date): InsightTask[] {
   return tasks.filter((t) => {
-    const due = dueAt(t);
+    const due = overdueAt(t);
     return t.status === 'pending' && due !== null && due < now;
   });
 }

@@ -342,6 +342,36 @@ describe('refs (record ID registry, brief 3 Dec 2026)', () => {
   });
 });
 
+describe('weekPriorities and exports (Time file, brief 3 Dec 2026)', () => {
+  beforeEach(async () => {
+    await seedActiveUser(ACTIVE_UID);
+  });
+
+  it('keeps a week priority ranked 1 to 3', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    const ref = doc(db, 'users', ACTIVE_UID, 'weekPriorities', 'w1');
+    await assertSucceeds(setDoc(ref, { week: '2026-W50', rank: 1, title: 'Ship the site', status: 'Open' }));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'weekPriorities', 'w2'), { week: '2026-W50', rank: 4, title: 'Too many', status: 'Open' }));
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  it('lets an export snapshot change only its Plan your week stage', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    const ref = doc(db, 'users', ACTIVE_UID, 'exports', 'e1');
+    await assertSucceeds(setDoc(ref, { mode: 'time', schema: 'dreda-time/1', week: '2026-W50', timeZone: 'Africa/Douala', sheets: { tasks: [] }, stage: 'exported', createdAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { stage: 'promptCopied', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { sheets: { tasks: [{ id: 'TK-AAAAA1', values: {} }] } }));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'e2'), { mode: 'both', sheets: {} }));
+  });
+
+  it('denies another user', async () => {
+    const db = testEnv.authenticatedContext(OTHER_UID).firestore();
+    await assertFails(getDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'e1')));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'weekPriorities', 'w1'), { week: '2026-W50', rank: 1, title: 'x', status: 'Open' }));
+  });
+});
+
 describe('overspendJustifications (Cover or justify)', () => {
   beforeEach(async () => {
     await seedActiveUser(ACTIVE_UID);

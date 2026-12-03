@@ -8,6 +8,7 @@ import type { TaskItem } from '@/src/shared/tasks/recurringTasks';
 import { DEFAULT_PRIORITY, resolveTaskStatus } from './projects';
 import { QUADRANT_BY_ID, taskQuadrant } from './eisenhower';
 import { effectiveTimeMode } from './scheduling';
+import { dueBy } from '@/src/viewmodels/deadline';
 
 /** The three statuses the Tasks database groups by. Stuck and In Review
  * (set by the older quick menu) read as Pending. */
@@ -78,7 +79,7 @@ export function toTaskRow(t: TaskItem, ctx: TaskRowContext): TaskRow {
   const project = t.projectId ? ctx.projects.get(t.projectId) : undefined;
   const areaId = t.areaId ?? project?.areaId ?? null;
   const type: TaskRowType = t.type === 'Meeting' || t.type === 'Event' ? t.type : 'ToDo';
-  const finish = end ?? start;
+  const finish = dueBy(t, end ?? start);
   return {
     id: t.id,
     title: t.title,

@@ -40,6 +40,8 @@ import type {
   FirestoreSection,
   FirestoreProject,
   FirestoreTask,
+  FirestoreWeekPriority,
+  FirestoreExportSnapshot,
   FirestoreReconciliation,
   FirestoreAllocation,
   FirestoreOverspendJustification,
@@ -197,6 +199,20 @@ export function tasksRef(uid: string): CollectionReference<FirestoreTask> {
 }
 export function taskRef(uid: string, id: string): DocumentReference<Omit<FirestoreTask, 'id'>> {
   return subDoc(uid, 'tasks', id) as DocumentReference<Omit<FirestoreTask, 'id'>>;
+}
+
+// Week priorities and export snapshots (brief 3 Dec 2026, data workflow).
+export function weekPrioritiesRef(uid: string): CollectionReference<FirestoreWeekPriority> {
+  return sub(uid, 'weekPriorities') as CollectionReference<FirestoreWeekPriority>;
+}
+export function weekPriorityRef(uid: string, id: string): DocumentReference<Omit<FirestoreWeekPriority, 'id'>> {
+  return subDoc(uid, 'weekPriorities', id) as DocumentReference<Omit<FirestoreWeekPriority, 'id'>>;
+}
+export function exportsRef(uid: string): CollectionReference<FirestoreExportSnapshot> {
+  return sub(uid, 'exports') as CollectionReference<FirestoreExportSnapshot>;
+}
+export function exportRef(uid: string, id: string): DocumentReference<Omit<FirestoreExportSnapshot, 'id'>> {
+  return subDoc(uid, 'exports', id) as DocumentReference<Omit<FirestoreExportSnapshot, 'id'>>;
 }
 
 export function settingsRef(uid: string): DocumentReference<FirestoreSettings> {

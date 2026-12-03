@@ -213,6 +213,42 @@ export async function assignNewRef(uid: string, kind: RefKind, docRef: DocumentR
   throw lastError;
 }
 
+/** Records per batch in ensureRefs: each takes two writes (the record and its entry). */
+const ENSURE_BATCH = 200;
+
+/**
+ * Gives every listed record that has no ref one, in batches (before an
+ * export, so every row in the file has an ID). Returns docRef.path → ref
+ * for the ones written. A batch refused for a taken ref is retried with new
+ * refs, up to three times.
+ */
+export async function ensureRefs(uid: string, items: { kind: RefKind; docRef: DocumentReference }[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < items.length; i += ENSURE_BATCH) {
+    const chunk = items.slice(i, i + ENSURE_BATCH);
+    let lastError: unknown;
+    let done = false;
+    for (let attempt = 0; attempt < 3 && !done; attempt++) {
+      const batch = writeBatch(getFirebaseFirestore());
+      const refs = chunk.map(({ kind, docRef }) => {
+        const ref = stampRef(batch, uid, kind, docRef);
+        batch.update(docRef, { ref });
+        return ref;
+      });
+      try {
+        await batch.commit();
+        chunk.forEach(({ docRef }, k) => out.set(docRef.path, refs[k]));
+        done = true;
+      } catch (err) {
+        lastError = err;
+        if (!isCollision(err)) throw err;
+      }
+    }
+    if (!done) throw lastError;
+  }
+  return out;
+}
+
 /** Marks a deleted record's ref as deleted, in the delete's own commit. */
 export function markRefDeleted(writer: RefWriter, uid: string, ref: string | null | undefined): void {
   if (!ref) return;

@@ -8,6 +8,7 @@ import { DEFAULT_PRIORITY, resolveTaskStatus } from './projects';
 import { taskQuadrant } from './eisenhower';
 import { effectiveTimeMode } from './scheduling';
 import { clockText, dayText, lateText, rangeText, statusText } from './todayPlan';
+import { dueBy } from '@/src/viewmodels/deadline';
 
 /** A task as the list shows it (TaskCheckRow) plus what it filters on. */
 export interface TaskListItem {
@@ -73,7 +74,9 @@ export function toListItem(task: TaskItem, ctx: ListItemContext, now: Date): Tas
   const rawStatus = resolveTaskStatus(task);
   const timed = !task.allDay && (startTime || dueDate);
   const done = task.done;
-  const isLate = !done && task.status !== 'Cancelled' && end !== null && startOfDay(end) < today;
+  // Late against the deadline when it has one (viewmodels/deadline.ts).
+  const lateAt = dueBy(task, end);
+  const isLate = !done && task.status !== 'Cancelled' && lateAt !== null && startOfDay(lateAt) < today;
   const context = [
     task.projectId ? projectName.get(task.projectId) : null,
     task.bucketId ? bucketName.get(task.bucketId) : null,
@@ -89,7 +92,7 @@ export function toListItem(task: TaskItem, ctx: ListItemContext, now: Date): Tas
     allDay: Boolean(task.allDay),
     timeMode: effectiveTimeMode(task),
     recurring: Boolean(task.seriesId),
-    overdue: !task.done && task.status !== 'Cancelled' && end !== null && end < now,
+    overdue: !task.done && task.status !== 'Cancelled' && lateAt !== null && lateAt < now,
     context: context.length > 0 ? context.join(' · ') : null,
     status: task.done ? 'done' : task.status === 'Cancelled' ? 'cancelled' : 'pending',
     quadrant: taskQuadrant({ quadrant: task.quadrant, priority, dueDate, startTime }, now),
@@ -106,7 +109,7 @@ export function toListItem(task: TaskItem, ctx: ListItemContext, now: Date): Tas
     rawStatus,
     statusText: statusText({ rawStatus, status: done ? 'Done' : task.status === 'Cancelled' ? 'Cancelled' : 'Pending', start: startTime, end: dueDate, allDay: Boolean(task.allDay) }, now),
     blockText: timed ? (startTime ? rangeText(startTime, dueDate) : clockText(dueDate!)) : null,
-    dueText: end ? (isLate ? lateText(end, now) : dayText(end, now)) : null,
+    dueText: end ? (isLate ? lateText(lateAt!, now) : dayText(end, now)) : null,
     late: isLate,
     doneAt: done && task.completedAt ? clockText(task.completedAt.toDate()) : null,
     minutes: timed && startTime && dueDate && dueDate > startTime ? Math.round((dueDate.getTime() - startTime.getTime()) / 60000) : 0,

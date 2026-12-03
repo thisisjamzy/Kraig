@@ -7,6 +7,7 @@ import {
   currentStreak,
   dayLoad,
   dueAt,
+  overdueAt,
   overdueTasks,
   quadrantMix,
   rescheduleRate,
@@ -78,7 +79,7 @@ export function overdueAlert(tasks: InsightTask[], settings: InsightsSettings, n
   if (!overdue.length) return null;
   const doFirst = overdue.filter((t) => t.quadrant === 'do');
   const red = overdue.length > settings.thresholds.overdueRedCount || doFirst.length > 0;
-  const oldest = overdue.reduce((a, b) => ((dueAt(a) as Date) < (dueAt(b) as Date) ? a : b));
+  const oldest = overdue.reduce((a, b) => ((overdueAt(a) as Date) < (overdueAt(b) as Date) ? a : b));
   return {
     id: 'overdue',
     severity: red ? 'red' : 'amber',
@@ -86,7 +87,7 @@ export function overdueAlert(tasks: InsightTask[], settings: InsightsSettings, n
     headline: `${overdue.length} overdue ${overdue.length === 1 ? 'task' : 'tasks'}`,
     detail: doFirst.length
       ? `${doFirst.length} ${doFirst.length === 1 ? 'is' : 'are'} in Do first · oldest “${oldest.title}”`
-      : `Oldest: “${oldest.title}”, due ${shortDate(dueAt(oldest) as Date)}`,
+      : `Oldest: “${oldest.title}”, due ${shortDate(overdueAt(oldest) as Date)}`,
     href: '/projects/focus?view=overdue',
   };
 }
