@@ -34,6 +34,7 @@ import type {
 } from '@/src/shared/firestore/types';
 import { addDaysTo, isoWeekOf, localInstant, localParts, longDateText, weekDates, weekMonday } from '@/src/shared/exchange/dateTime';
 import { formatWeekHours, hoursFromSettings, type WeekHours } from '@/src/shared/exchange/workingHours';
+import { saveExportSnapshot } from '@/src/shared/exchange/snapshotWrite';
 import { deliverWorkbook, startCopy, type ExportFormat } from '@/src/shared/exchange/exportWorkbook';
 import { exportToast } from '@/src/shared/exchange/workbookText';
 import { buildTimeExport, defaultWeek, INCLUDE_ALL, SHORTEST_BLOCK, type TimeInclude } from '@/src/shared/exchange/timeExport';
@@ -163,19 +164,18 @@ export function usePlanWeek() {
       });
 
       // 3. The snapshot first: the import compares the file against it.
-      await setDoc(exportRef(uid, exportDoc.id), {
+      await saveExportSnapshot(uid, exportDoc.id, {
         mode: 'time',
         schema: TIME_SCHEMA,
         week: chosenWeek,
         range: null,
         timeZone,
         weekHours: formatWeekHours(hours),
-        sheets: built.snapshot,
         counts: built.counts,
         stage: 'exported',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      } as never);
+      }, built.snapshot);
 
       // 4. The file (exceljs loads now, not before).
       const tasksCount = built.counts.Tasks ?? 0;

@@ -341,6 +341,17 @@ service cloud.firestore {
           && request.resource.data.sheets is map;
         allow update: if activeUser() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stage', 'updatedAt']);
+
+        // A long export's snapshot pages (snapshotStore.ts): written once, never changed.
+        match /parts/{partId} {
+          allow read, delete: if activeUser() && request.auth.uid == uid;
+          allow create: if activeUser() && request.auth.uid == uid
+            && request.resource.data.keys().hasOnly(['sheet', 'index', 'rows'])
+            && request.resource.data.sheet is string
+            && request.resource.data.index is int
+            && request.resource.data.rows is list;
+          allow update: if false;
+        }
       }
 
       match /tasks/{taskId} {

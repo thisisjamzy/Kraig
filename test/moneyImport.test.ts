@@ -21,6 +21,8 @@ import { buildMoneySteps, runMoneySteps, undoMoneySteps, type MoneyIO, type Mone
 import { columnQuestions } from '../app/src/shared/exchange/columnMapping';
 import { checkChar } from '../app/src/shared/refs/format';
 import JSZip from 'jszip';
+import { firestoreSize, packSnapshot, PART_LIMIT, unpackSnapshot } from '../app/src/shared/exchange/snapshotStore';
+import { ALPHABET } from '../app/src/shared/refs/format';
 import { crc32, csvField, workbookAsText, workbookCsvFiles, zipBytes, zipFileName } from '../app/src/shared/exchange/workbookText';
 
 const TZ = 'Africa/Douala';
@@ -468,5 +470,71 @@ describe('CSV zip and Copy for AI', () => {
     assert.match(text, /\| ID \|/);
     assert.ok(text.includes('Market'));
     assert.ok(/Export ID/.test(text), 'the export ID travels with the text');
+  });
+});
+
+describe('Export snapshot size', () => {
+  /** 3,000 transactions over the 24 months to November 2026, plus the usual records. */
+  function longLive(): MoneyLive {
+    const live = liveData();
+    const body = (n: number) => Array.from({ length: 5 }, (_, i) => ALPHABET[Math.floor(n / ALPHABET.length ** i) % ALPHABET.length]).join('');
+    const extra = Array.from({ length: 3000 }, (_, n) => {
+      const month = n % 24; // December 2024 to November 2026
+      const y = 2024 + Math.floor((11 + month) / 12);
+      const m = ((11 + month) % 12) + 1;
+      const day = String((n % 28) + 1).padStart(2, '0');
+      const date = `${y}-${String(m).padStart(2, '0')}-${day}`;
+      return {
+        id: `long${n}`, ref: ref('TX', body(n + 100)), date: at(date, '00:00'), occurredAt: at(date, '12:30'), type: 'Expense', amount: 1000 + (n % 50) * 250,
+        accountId: n % 2 ? 'cash' : 'momo', categoryId: 'food', description: `Lunch at the canteen near the office, ticket ${n}`, direction: 'Outflow',
+        bucketItem: { bucketId: 'groc', itemId: 'veg' }, updatedAt: EXPORTED,
+      };
+    }) as unknown as FirestoreTransaction[];
+    return { ...live, transactions: [...live.transactions, ...extra] };
+  }
+  const exportLong = (live: MoneyLive) =>
+    buildMoneyExport({ from: '2024-12', to: '2026-11', timeZone: TZ, currency: 'XAF', exportId: 'long', now: NOW, appliesFrom: '2026-12', ...live, figures: new Map() });
+
+  test('a 24-month export of 3,000 transactions is kept in pages under 1 MiB, and conflicts still work', async () => {
+    const live = longLive();
+    const exp = exportLong(live);
+    assert.equal(exp.snapshot.transactions.length, 3003, '3,000 + the two transactions and the transfer');
+    const whole = firestoreSize(exp.snapshot);
+    // About 880 KB unpaged: one document would sit just under 1 MiB, and a
+    // few hundred more rows (or longer descriptions) would pass it.
+    assert.ok(whole > PART_LIMIT, `big enough to be paged (${whole} bytes)`);
+
+    const packed = packSnapshot(exp.snapshot);
+    assert.deepEqual(packed.sheets, {}, 'the export document keeps no rows');
+    assert.ok(packed.parts.length >= 3);
+    for (const p of packed.parts) assert.ok(firestoreSize(p) <= PART_LIMIT && firestoreSize(p) < 1_048_576, `page ${p.sheet} ${p.index}: ${firestoreSize(p)}`);
+    const docFields = { mode: 'money', schema: 'dreda-money/1', week: null, range: 'December 2024 to November 2026', from: '2024-12', to: '2026-11', appliesFrom: '2026-12', timeZone: TZ, counts: exp.counts, sheets: packed.sheets, parts: packed.parts.length };
+    assert.ok(firestoreSize(docFields) < 10_000);
+    const back = unpackSnapshot(packed.sheets, [...packed.parts].reverse());
+    assert.deepEqual(back, exp.snapshot, 'pages read in any order give the same snapshot');
+
+    // Conflicts through the paged snapshot: one transaction changed in both
+    // Dreda and the file, one changed only in Dreda (kept), one only in the file.
+    const wb = XLSX.read(new Uint8Array(await workbookBytes(exp.workbook)), { type: 'array', cellDates: false, raw: true });
+    const sheets: Record<string, unknown[][]> = {};
+    for (const name of wb.SheetNames) sheets[name] = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: '' });
+    const [a, b, c] = [live.transactions[10], live.transactions[1500], live.transactions[2900]];
+    setCell(sheets, 'Transactions', a.ref!, 'Amount', 9999);
+    setCell(sheets, 'Transactions', c.ref!, 'Amount', 7777);
+    const changed = { ...live, transactions: live.transactions.map((t) => (t.id === a.id ? { ...t, amount: 8888 } : t.id === b.id ? { ...t, amount: 6666 } : t)) };
+    const rv = review(sheets, changed, { sheets: back, from: '2024-12', to: '2026-11', appliesFrom: '2026-12' });
+    const of = (t: FirestoreTransaction) => rv.rows.find((r) => r.sheet === 'transactions' && r.ref === t.ref)!;
+    assert.deepEqual(of(a).conflicts.map((x) => x.key), ['amount'], 'changed in both: a conflict');
+    assert.equal(of(b).changes.length, 0, 'changed only in Dreda: Dreda kept, no change');
+    assert.equal(of(b).conflicts.length, 0);
+    assert.equal(of(c).changes.length, 1, 'changed only in the file: a change');
+    assert.equal(of(c).conflicts.length, 0);
+  });
+
+  test('a short export stays in one document', () => {
+    const exp = exportOf(liveData());
+    const packed = packSnapshot(exp.snapshot);
+    assert.equal(packed.parts.length, 0);
+    assert.equal(packed.sheets, exp.snapshot);
   });
 });

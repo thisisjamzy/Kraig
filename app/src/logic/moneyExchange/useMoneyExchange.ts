@@ -36,6 +36,7 @@ import { parseRef, type RefKind } from '@/src/shared/refs/format';
 import { editedTransactionTime, withTransactionTime } from '@/src/viewmodels/transactionTime';
 import type { FirestoreAccount, FirestoreBucket, FirestoreCategory, FirestoreDebt, FirestoreExportSnapshot, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
 import { localInstant, localParts } from '@/src/shared/exchange/dateTime';
+import { saveExportSnapshot, useExportSheets } from '@/src/shared/exchange/snapshotWrite';
 import { deliverWorkbook, startCopy, type ExportFormat } from '@/src/shared/exchange/exportWorkbook';
 import { exportToast } from '@/src/shared/exchange/workbookText';
 import { buildMoneyExport, nextMonth, UNACCOUNTED_ID } from '@/src/shared/exchange/moneyExport';
@@ -136,10 +137,10 @@ export function useMoneyExport() {
         });
 
         // 3. The snapshot first: the import compares the file against it.
-        await setDoc(exportRef(uid, exportDoc.id), {
+        await saveExportSnapshot(uid, exportDoc.id, {
           mode: 'money', schema: MONEY_SCHEMA, week: null, range: built.workbook.about.find(([k]) => k === 'Range')?.[1] ?? null, from, to, appliesFrom: applies,
-          timeZone, sheets: built.snapshot, counts: built.counts, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-        } as never);
+          timeZone, counts: built.counts, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+        }, built.snapshot);
 
         // 4. The file.
         const n = built.counts.Transactions ?? 0;
@@ -227,15 +228,20 @@ export function useMoneyImport() {
     () => ({ accounts: d.accounts, categories: d.categories, buckets: d.buckets, items: d.items, transactions: d.transactions, transfers: d.transfers, debts: d.debts, retired }),
     [d.accounts, d.categories, d.buckets, d.items, d.transactions, d.transfers, d.debts, retired]
   );
-  const loading = d.loading || exports.loading;
 
   // The export this file came from: its Export ID, else the latest Money export.
-  const snapshot = useMemo(() => {
+  const hit = useMemo(() => {
     const id = file?.about['Export ID'];
     const money = exports.data.filter((e) => e.mode === 'money');
-    const hit = (id && money.find((e) => e.id === id)) || (!id ? money[0] : undefined);
-    return hit ? { sheets: hit.sheets as unknown as Record<string, { id: string; values: Record<string, unknown> }[]>, from: hit.from ?? null, to: hit.to ?? null, appliesFrom: hit.appliesFrom ?? null } : null;
+    return (id && money.find((e) => e.id === id)) || (!id ? money[0] : undefined) || null;
   }, [file, exports.data]);
+  // A long export keeps its rows in pages (snapshotStore.ts).
+  const hitSheets = useExportSheets(uid, hit);
+  const snapshot = useMemo(
+    () => (hit && hitSheets.sheets ? { sheets: hitSheets.sheets as Record<string, { id: string; values: Record<string, unknown> }[]>, from: hit.from ?? null, to: hit.to ?? null, appliesFrom: hit.appliesFrom ?? null } : null),
+    [hit, hitSheets.sheets]
+  );
+  const loading = d.loading || exports.loading || hitSheets.loading;
 
   const review: MoneyReview | null = useMemo(() => {
     if (!file || loading) return null;

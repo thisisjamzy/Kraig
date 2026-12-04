@@ -23,6 +23,7 @@
 //
 // Pure.
 
+import { snapshotIndex } from './snapshotStore';
 import type { FirestoreAccount, FirestoreBucket, FirestoreBucketLineItem, FirestoreCategory, FirestoreDebt, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
 import { parseRef, refProblemText } from '@/src/shared/refs/format';
 import { isNear, normalizeName } from '@/src/shared/import/taskList';
@@ -167,7 +168,8 @@ export function planMoneyImport(input: MoneyImportInput, choices: MoneyChoices =
     const key = SHEET_OF[s.def.name];
     if (key) liveRows.set(key, new Map(s.rows.filter((r) => r.id).map((r) => [String(r.id), r])));
   }
-  const snapshotRow = (sheet: MoneySheetKey, ref: string) => input.snapshot?.sheets?.[sheet]?.find((x) => x.id === ref)?.values ?? null;
+  const snapIndex = snapshotIndex(input.snapshot?.sheets as Parameters<typeof snapshotIndex>[0]);
+  const snapshotRow = (sheet: MoneySheetKey, ref: string) => snapIndex(sheet, ref) as Record<string, unknown> | null;
 
   // Records by ref, archived ones included (they need a look, not a create).
   const byRef = <T extends { ref?: string | null }>(xs: T[]) => new Map(xs.filter((x) => x.ref).map((x) => [x.ref as string, x]));

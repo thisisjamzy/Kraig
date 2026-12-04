@@ -52,6 +52,7 @@ import type {
   FirestoreMigration,
 } from './types';
 import type { FirestoreAuditReport } from './auditReport';
+import type { SnapshotPart } from '@/src/shared/exchange/snapshotStore';
 
 function sub(uid: string, name: string) {
   return collection(getFirebaseFirestore(), 'users', uid, name);
@@ -213,6 +214,13 @@ export function exportsRef(uid: string): CollectionReference<FirestoreExportSnap
 }
 export function exportRef(uid: string, id: string): DocumentReference<Omit<FirestoreExportSnapshot, 'id'>> {
   return subDoc(uid, 'exports', id) as DocumentReference<Omit<FirestoreExportSnapshot, 'id'>>;
+}
+/** A long export's snapshot pages (snapshotStore.ts). */
+export function exportPartsRef(uid: string, exportId: string): CollectionReference<SnapshotPart> {
+  return collection(getFirebaseFirestore(), 'users', uid, 'exports', exportId, 'parts') as CollectionReference<SnapshotPart>;
+}
+export function exportPartRef(uid: string, exportId: string, n: number): DocumentReference<SnapshotPart> {
+  return doc(getFirebaseFirestore(), 'users', uid, 'exports', exportId, 'parts', `p${String(n).padStart(3, '0')}`) as DocumentReference<SnapshotPart>;
 }
 
 export function settingsRef(uid: string): DocumentReference<FirestoreSettings> {

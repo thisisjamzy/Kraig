@@ -2,7 +2,7 @@
 
 Paste everything below the line into Claude Code, with the repo open at `Kraig/app`. Keep a copy in `Kraig/docs/briefs/` with the other briefs.
 
-What this covers: one way to get data out of Dreda and back in. Every record gets a short, stable ID. An export is either a **Time** workbook or a **Money** workbook, never both. Each week the user exports their time, brain dumps into an LLM with that file, and uploads the spreadsheet the LLM returns. Dreda already lets a task be time blocked; the current scheduling sheets do not carry that. In the redesign the **Tasks sheet carries each task's time block** (date, start, end), so the LLM can set the whole week's dates and times in one pass, and every block is checked against the calendar and the working day before anything is written. Rows with an ID update that record, rows without one create a new record, and nothing is duplicated. The same files carry analysis-ready sheets so finances and time can be studied outside the app.
+What this covers: one way to get data out of Dreda and back in. Every record gets a short, stable ID. An export is either a **Time** workbook or a **Money** workbook, never both. Each week the user exports their time, brain dumps into an LLM with that file, and uploads the spreadsheet the LLM returns. Dreda already lets a task be time blocked; the current scheduling sheets do not carry that. In the redesign the **Tasks sheet carries each task's time block** (date, start, end), so the LLM can set the whole week's dates and times in one pass, and every block is checked against the calendar and the working day before anything is written. Rows with an ID update that record, rows without one create a new record, and nothing is duplicated. There are no analysis or summary sheets: the exported records themselves are the data.
 
 The owner's rules (3 December):
 
@@ -174,14 +174,7 @@ Editable sheets:
 
 **Wallets** are read only (ID, Wallet, Type, Currency, Balance). Balances are never changed by import; that is what Reconcile is for.
 
-Read-only analysis sheets, from the same view models as Money Insights and Budget:
-
-- **Month summary**: Month, Basket, Item, Planned, Spent, Difference, Status (on plan, over, under, retired).
-- **Spending**: Month, Category, Amount, Count.
-- **Unplanned**: Month, kind (`no_budget`, `over_plan`, `added_after`), Amount, Count, reasons and avoidability where recorded.
-- **Accountability**: Month, Unaccounted for, Explained later.
-
-The Transactions sheet is one row per transaction with every name resolved, so it can be pivoted or handed to an LLM as it is.
+There are no analysis or summary sheets (owner, 4 December). The Transactions sheet is one row per transaction with every name resolved.
 
 ### 2.6 Time or Money, never both
 
@@ -378,7 +371,6 @@ Planning the week
 12. A Recurring row edit changes copies after the exported week only; editing this week's copy on the Tasks sheet changes that copy only.
 13. A basket item amount change with Applies from next month: this month keeps its figure.
 14. Undo after an import that created 10 tasks and moved 10 blocks: the 10 are deleted and the 10 blocks are back where they were; a task edited after the import is left and reported.
-15. The analysis sheets' totals equal the figures shown in Insights and Budget for October and November.
 
 Then by hand: run Plan your week for next week, export, give the file to an LLM with the prompt and a brain dump of ten things, upload what comes back, and check that no project, folder, area or task was duplicated, that every task landed on the right day and time with no clash, that the Calendar and Google Calendar show the same blocks, and that Undo returns the week to how it was.
 

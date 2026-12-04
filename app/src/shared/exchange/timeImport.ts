@@ -20,6 +20,7 @@
 //
 // Pure: the records, the file and the choices come in; the review comes out.
 
+import { snapshotIndex } from './snapshotStore';
 import type {
   FirestoreArea,
   FirestoreCalendarEvent,
@@ -330,7 +331,8 @@ export function planTimeImport(input: TimeImportInput, choices: ReviewChoices = 
   const activeAreas = live.areas.filter((a) => !a.archived);
   const activeFolders = live.folders.filter((f) => !f.archived);
   const activeProjects = live.projects.filter((p) => p.status !== 'Archived');
-  const snapshotRow = (sheet: SheetKey, ref: string) => input.snapshot?.sheets?.[sheet]?.find((r) => r.id === ref)?.values ?? null;
+  const snapIndex = snapshotIndex(input.snapshot?.sheets as Parameters<typeof snapshotIndex>[0]);
+  const snapshotRow = (sheet: SheetKey, ref: string) => snapIndex(sheet, ref) as Record<string, unknown> | null;
 
   // ---- New places named in the file (one record per name and parent) -------
   const places: Record<string, NewPlace> = {};

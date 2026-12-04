@@ -365,6 +365,20 @@ describe('weekPriorities and exports (Time file, brief 3 Dec 2026)', () => {
     await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'e2'), { mode: 'both', sheets: {} }));
   });
 
+  it('keeps a long export snapshot in pages that never change', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    const part = doc(db, 'users', ACTIVE_UID, 'exports', 'm1', 'parts', 'p000');
+    await assertSucceeds(setDoc(part, { sheet: 'transactions', index: 0, rows: [{ id: 'TX-AAAAA1', values: { amount: 4500 } }] }));
+    await assertSucceeds(setDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'm1'), { mode: 'money', schema: 'dreda-money/1', timeZone: 'Africa/Douala', sheets: {}, parts: 1, createdAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(part));
+    await assertFails(updateDoc(part, { rows: [] }));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'm1', 'parts', 'p001'), { sheet: 'transactions', index: 1, rows: [], extra: true }));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'm1', 'parts', 'p002'), { sheet: 'transactions', index: '2', rows: [] }));
+    const other = testEnv.authenticatedContext(OTHER_UID).firestore();
+    await assertFails(getDoc(doc(other, 'users', ACTIVE_UID, 'exports', 'm1', 'parts', 'p000')));
+    await assertFails(setDoc(doc(other, 'users', ACTIVE_UID, 'exports', 'm1', 'parts', 'p009'), { sheet: 'transactions', index: 9, rows: [] }));
+  });
+
   it('denies another user', async () => {
     const db = testEnv.authenticatedContext(OTHER_UID).firestore();
     await assertFails(getDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'e1')));

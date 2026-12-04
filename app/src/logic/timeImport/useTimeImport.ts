@@ -36,6 +36,7 @@ import { runImport, tally } from '@/src/shared/import/importRunner';
 import { statusOp, type ImportPlan, type PlanItem, type WriteOp } from '@/src/shared/import/importLog';
 import { markerValues, resolveMarkers } from '@/src/shared/import/writeMarkers';
 import { useLatestTimeExport } from '@/src/logic/planWeek/usePlanWeek';
+import { useExportSheets } from '@/src/shared/exchange/snapshotWrite';
 
 export type TimeImportStep = 'upload' | 'columns' | 'review' | 'ready' | 'applying' | 'finished';
 
@@ -92,15 +93,17 @@ export function useTimeImport() {
     () => ({ areas: areas.data, folders: folders.data, projects: projects.data, tasks: tasks.data, priorities: priorities.data, events: events.data ?? [], retired }),
     [areas.data, folders.data, projects.data, tasks.data, priorities.data, events.data, retired]
   );
-  const loading = areas.loading || folders.loading || projects.loading || tasks.loading || priorities.loading || insights.loading;
+  // A long export keeps its rows in pages (snapshotStore.ts).
+  const latestSheets = useExportSheets(uid, latest);
+  const loading = areas.loading || folders.loading || projects.loading || tasks.loading || priorities.loading || insights.loading || latestSheets.loading;
 
   const review: TimeReview | null = useMemo(() => {
     if (!file || loading) return null;
     return planTimeImport(
-      { file, live, snapshot: latest && latest.week === (file.about.Week || latest.week) ? latest : null, timeZone, hours: hoursFromSettings(insights.data ?? {}), now, exportedWeek: latest?.week ?? null },
+      { file, live, snapshot: latest && latestSheets.sheets && latest.week === (file.about.Week || latest.week) ? { ...latest, sheets: latestSheets.sheets as typeof latest.sheets } : null, timeZone, hours: hoursFromSettings(insights.data ?? {}), now, exportedWeek: latest?.week ?? null },
       choices
     );
-  }, [file, live, latest, timeZone, insights.data, now, choices, loading]);
+  }, [file, live, latest, latestSheets.sheets, timeZone, insights.data, now, choices, loading]);
 
   // ---- Upload ----
 

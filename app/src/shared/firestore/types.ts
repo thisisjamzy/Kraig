@@ -1600,7 +1600,10 @@ export interface FirestoreExportSnapshot {
   timeZone: string;
   weekHours?: string | null;
   // Sheet key (areas, folders, projects, recurring, tasks, priorities) → rows.
+  /** Every row's exported values; empty when the rows are in `parts` pages. */
   sheets: Record<string, ExportSnapshotRow[]>;
+  /** A long export: how many pages in exports/{id}/parts hold the rows (snapshotStore.ts). */
+  parts?: number;
   counts?: Record<string, number>;
   // Plan your week: exported, promptCopied, imported, dismissed.
   stage?: 'exported' | 'promptCopied' | 'imported' | 'dismissed';
