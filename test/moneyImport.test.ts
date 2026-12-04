@@ -20,6 +20,8 @@ import { planMoneyImport, type MoneyLive, type MoneyChoices } from '../app/src/s
 import { buildMoneySteps, runMoneySteps, undoMoneySteps, type MoneyIO, type MoneyStep } from '../app/src/shared/exchange/moneyApply';
 import { columnQuestions } from '../app/src/shared/exchange/columnMapping';
 import { checkChar } from '../app/src/shared/refs/format';
+import JSZip from 'jszip';
+import { crc32, csvField, workbookAsText, workbookCsvFiles, zipBytes, zipFileName } from '../app/src/shared/exchange/workbookText';
 
 const TZ = 'Africa/Douala';
 const at = (date: string, time: string) => Timestamp.fromDate(localInstant(date, time, TZ));
@@ -416,5 +418,49 @@ describe('Money import: review', () => {
     const byHeader = Object.fromEntries(qs.map((q) => [q.header, q.suggested]));
     assert.equal(byHeader.Value, 'amount');
     assert.equal(byHeader.Account, 'wallet');
+  });
+});
+
+describe('CSV zip and Copy for AI', () => {
+  test('CSV fields: commas, quotes, line breaks and formula starts', () => {
+    assert.equal(csvField('Market'), 'Market');
+    assert.equal(csvField('Rent, November'), '"Rent, November"');
+    assert.equal(csvField('Say "hi"'), '"Say ""hi"""');
+    assert.equal(csvField('a\nb'), '"a\nb"');
+    assert.equal(csvField('=SUM(A1)'), "'=SUM(A1)");
+    assert.equal(csvField('-4500'), '-4500', 'a negative number stays a number');
+  });
+
+  test('crc32 matches the standard check value', () => {
+    assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+  });
+
+  test('the zip opens and holds about.csv and one CSV per sheet', async () => {
+    const exp = exportOf(liveData());
+    const files = workbookCsvFiles(exp.workbook);
+    const names = files.map((f) => f.name);
+    assert.equal(names[0], 'about.csv');
+    assert.ok(names.includes('basket-items.csv'));
+    assert.ok(names.includes('transactions.csv'));
+    assert.equal(zipFileName(exp.workbook), exp.workbook.fileName.replace('.xlsx', '-csv.zip'));
+    const zip = await JSZip.loadAsync(zipBytes(files));
+    assert.deepEqual(Object.keys(zip.files), names);
+    const about = (await zip.file('about.csv')!.async('string')).replace(/^\uFEFF/, '');
+    assert.ok(about.startsWith('Field,Value\r\nMode,Money'));
+    const tx = (await zip.file('transactions.csv')!.async('string')).replace(/^\uFEFF/, '');
+    const head = tx.split('\r\n')[0];
+    assert.ok(head.startsWith('ID'));
+    assert.ok(tx.includes('Market'));
+  });
+
+  test('Copy for AI: instructions, About, Lists and every sheet as a table', () => {
+    const exp = exportOf(liveData());
+    const text = workbookAsText(exp.workbook);
+    assert.ok(text.includes('## Instructions for AI'));
+    assert.ok(text.includes(exp.workbook.instructions.split('\n')[0]));
+    for (const sh of exp.workbook.sheets) assert.ok(text.includes(`## ${sh.def.name}`), sh.def.name);
+    assert.match(text, /\| ID \|/);
+    assert.ok(text.includes('Market'));
+    assert.ok(/Export ID/.test(text), 'the export ID travels with the text');
   });
 });

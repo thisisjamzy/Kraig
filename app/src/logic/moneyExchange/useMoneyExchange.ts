@@ -36,6 +36,8 @@ import { parseRef, type RefKind } from '@/src/shared/refs/format';
 import { editedTransactionTime, withTransactionTime } from '@/src/viewmodels/transactionTime';
 import type { FirestoreAccount, FirestoreBucket, FirestoreCategory, FirestoreDebt, FirestoreExportSnapshot, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
 import { localInstant, localParts } from '@/src/shared/exchange/dateTime';
+import { deliverWorkbook, startCopy, type ExportFormat } from '@/src/shared/exchange/exportWorkbook';
+import { exportToast } from '@/src/shared/exchange/workbookText';
 import { buildMoneyExport, nextMonth, UNACCOUNTED_ID } from '@/src/shared/exchange/moneyExport';
 import { MONEY_SCHEMA } from '@/src/shared/exchange/schema/money';
 import { readMoneyWorkbook, type FileRead } from '@/src/shared/exchange/readWorkbook';
@@ -96,9 +98,11 @@ export function useMoneyExport() {
 
   /** Exports `from` to `to` (yyyy-mm). Plan changes apply from the month after unless given. */
   const exportMonths = useCallback(
-    async (from: string, to: string, appliesFrom?: string): Promise<string | null> => {
+    async (from: string, to: string, appliesFrom?: string, format: ExportFormat = 'xlsx'): Promise<string | null> => {
       const uid = d.uid;
       if (!uid || busy || d.loading) return null;
+      // Copy for AI: the copy starts inside the click.
+      const copy = format === 'copy' ? startCopy() : undefined;
       setBusy(true);
       try {
         // 1. Every record without an ID gets one (as the Time export does).
@@ -138,12 +142,12 @@ export function useMoneyExport() {
         } as never);
 
         // 4. The file.
-        const { workbookBytes, saveFile } = await import('@/src/shared/exchange/exportWorkbook');
-        saveFile(await workbookBytes(built.workbook), built.workbook.fileName);
         const n = built.counts.Transactions ?? 0;
-        showToast(`${built.workbook.fileName} downloaded with ${n} ${n === 1 ? 'transaction' : 'transactions'}.`);
+        const ok = await deliverWorkbook(built.workbook, format, copy);
+        showToast(exportToast(format, ok, built.workbook, `${n} ${n === 1 ? 'transaction' : 'transactions'}`));
         return built.workbook.fileName;
       } catch (err) {
+        copy?.cancel();
         console.error('[Money] export failed', err);
         showToast('The export did not finish. Nothing was changed; try again.');
         return null;

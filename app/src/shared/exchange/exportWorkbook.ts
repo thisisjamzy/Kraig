@@ -156,3 +156,64 @@ export function saveFile(bytes: BlobPart, name: string, type = 'application/vnd.
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** How an export is handed over: the .xlsx (the way back in), the CSV .zip, or Copy for AI. */
+export type ExportFormat = 'xlsx' | 'csv' | 'copy';
+
+/**
+ * Starts a copy inside the click (Safari refuses a copy started after the
+ * export's awaits), filled in once the text is built.
+ */
+export function startCopy(): { fill(text: string): Promise<boolean>; cancel(): void } {
+  let resolve: (b: Blob) => void = () => undefined;
+  let reject: (e: unknown) => void = () => undefined;
+  const pending = new Promise<Blob>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  let started: Promise<void> | null = null;
+  try {
+    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      started = navigator.clipboard.write([new ClipboardItem({ 'text/plain': pending })]);
+      started.catch(() => undefined);
+    }
+  } catch {
+    started = null;
+  }
+  return {
+    async fill(text) {
+      if (started) {
+        resolve(new Blob([text], { type: 'text/plain' }));
+        try {
+          await started;
+          return true;
+        } catch {
+          // fall through to writeText
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    cancel() {
+      reject(new Error('cancelled'));
+    },
+  };
+}
+
+/** Hands the built workbook over in the chosen format. False: the copy was refused. */
+export async function deliverWorkbook(book: BuiltWorkbook, format: ExportFormat, copy?: ReturnType<typeof startCopy>): Promise<boolean> {
+  if (format === 'xlsx') {
+    saveFile(await workbookBytes(book), book.fileName);
+    return true;
+  }
+  const { workbookAsText, workbookCsvFiles, zipBytes, zipFileName } = await import('./workbookText');
+  if (format === 'csv') {
+    saveFile(zipBytes(workbookCsvFiles(book)) as BlobPart, zipFileName(book), 'application/zip');
+    return true;
+  }
+  return (copy ?? startCopy()).fill(workbookAsText(book));
+}

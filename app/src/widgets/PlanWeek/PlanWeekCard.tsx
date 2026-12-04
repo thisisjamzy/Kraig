@@ -126,14 +126,20 @@ function ExportStep({ logic }: { logic: PlanWeekLogic }) {
       {logic.blocked ? (
         <div className={s.blocked} role="alert">
           <p>{logic.blocked}</p>
-          <button type="button" className={s.button} disabled={busy} onClick={actions.exportWeek}>
+          <button type="button" className={s.button} disabled={busy} onClick={() => actions.exportWeek()}>
             {busy ? 'Checking…' : 'Try again'}
           </button>
         </div>
       ) : (
         <div className={s.actions}>
-          <button type="button" className={s.button} data-primary disabled={busy} onClick={actions.exportWeek}>
+          <button type="button" className={s.button} data-primary disabled={busy} onClick={() => actions.exportWeek()}>
             {busy ? 'Preparing the file…' : 'Download the Time file'}
+          </button>
+          <button type="button" className={s.button} disabled={busy} onClick={() => actions.exportWeek('copy')}>
+            Copy for AI
+          </button>
+          <button type="button" className={s.link} disabled={busy} onClick={() => actions.exportWeek('csv')}>
+            CSV files (.zip)
           </button>
         </div>
       )}
@@ -154,7 +160,7 @@ function PromptStep({ logic }: { logic: PlanWeekLogic }) {
         <button type="button" className={s.button} data-primary onClick={logic.actions.copyPrompt}>
           Copy prompt
         </button>
-        <button type="button" className={s.button} disabled={logic.busy} onClick={logic.actions.exportWeek}>
+        <button type="button" className={s.button} disabled={logic.busy} onClick={() => logic.actions.exportWeek()}>
           Download again
         </button>
         <button type="button" className={s.link} onClick={logic.actions.startAgain}>

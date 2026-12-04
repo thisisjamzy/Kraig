@@ -73,6 +73,16 @@ export function DataSection() {
             </button>
           </span>
         </Row>
+        <Row stack label="Other ways" description="Copy the instructions and every sheet for pasting into an AI chat, or download each sheet as a CSV in a .zip. The .xlsx file is still the way back in.">
+          <span className={styles.pair}>
+            <button type="button" className={styles.button} disabled={money.busy || money.loading || Boolean(rangeProblem)} onClick={() => void money.exportMonths(from, to, undefined, 'copy')}>
+              Copy for AI
+            </button>
+            <button type="button" className={styles.button} disabled={money.busy || money.loading || Boolean(rangeProblem)} onClick={() => void money.exportMonths(from, to, undefined, 'csv')}>
+              CSV (.zip)
+            </button>
+          </span>
+        </Row>
         <Row label="Import a Money file" description="A Money file your AI returned, or one you filled in. You review every change before anything is written.">
           <Link className={styles.button} href="/settings/money-import">
             Import

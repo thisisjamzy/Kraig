@@ -34,6 +34,8 @@ import type {
 } from '@/src/shared/firestore/types';
 import { addDaysTo, isoWeekOf, localInstant, localParts, longDateText, weekDates, weekMonday } from '@/src/shared/exchange/dateTime';
 import { formatWeekHours, hoursFromSettings, type WeekHours } from '@/src/shared/exchange/workingHours';
+import { deliverWorkbook, startCopy, type ExportFormat } from '@/src/shared/exchange/exportWorkbook';
+import { exportToast } from '@/src/shared/exchange/workbookText';
 import { buildTimeExport, defaultWeek, INCLUDE_ALL, SHORTEST_BLOCK, type TimeInclude } from '@/src/shared/exchange/timeExport';
 import { TIME_SCHEMA, timePrompt } from '@/src/shared/exchange/schema/time';
 import { showToast } from '@/src/widgets/Toast/Toast';
@@ -112,8 +114,10 @@ export function usePlanWeek() {
     [liveAreas]
   );
 
-  const exportWeek = useCallback(async () => {
+  const exportWeek = useCallback(async (format: ExportFormat = 'xlsx') => {
     if (!uid || busy) return;
+    // Copy for AI: the copy starts inside the click.
+    const copy = format === 'copy' ? startCopy() : undefined;
     if (areaIds !== null && areaIds.length === 0) {
       showToast('Choose at least one area.');
       return;
@@ -174,11 +178,11 @@ export function usePlanWeek() {
       } as never);
 
       // 4. The file (exceljs loads now, not before).
-      const { workbookBytes, saveFile } = await import('@/src/shared/exchange/exportWorkbook');
-      saveFile(await workbookBytes(built.workbook), built.workbook.fileName);
       const tasksCount = built.counts.Tasks ?? 0;
-      showToast(`${built.workbook.fileName} downloaded with ${tasksCount} ${tasksCount === 1 ? 'task' : 'tasks'}.`);
+      const ok = await deliverWorkbook(built.workbook, format, copy);
+      showToast(exportToast(format, ok, built.workbook, `${tasksCount} ${tasksCount === 1 ? 'task' : 'tasks'}`));
     } catch (err) {
+      copy?.cancel();
       console.error('[PlanWeek] export failed', err);
       showToast('The export did not finish. Nothing was changed; try again.');
     } finally {
