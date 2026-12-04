@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import { planTaskList, type ExistingLists, type PlanOptions } from '../app/src/shared/import/taskList';
 import { buildImportPlan, CHUNK, rollbackImport, runImport, settleWriting, type PlanDocs, type RollbackIO } from '../app/src/shared/import/importRunner';
 import { newRef } from '../app/src/shared/refs/format';
-import { planFromLog, type ImportPlan, type StoredLog, type StoredPage, type WriteOp } from '../app/src/shared/import/importLog';
+import { FieldValue, Timestamp } from 'firebase/firestore';
+import { planRefs } from '../app/src/shared/refs/registry';
+import { logCreateOps, planFromLog, type ImportPlan, type StoredLog, type StoredPage, type WriteOp } from '../app/src/shared/import/importLog';
 
 const today = { y: 2026, m: 11, d: 24 };
 const existing: ExistingLists = {
@@ -379,5 +381,31 @@ describe('record refs (brief 3 Dec 2026, data workflow, 1.2)', () => {
     const plan = makePlan(file180());
     assert.equal(plan.counts.parts.refs, undefined);
     assert.equal(plan.items[0].data.ref, undefined);
+  });
+
+  test('the real registry entries keep the log plain: no serverTimestamp() in it (Firestore refuses one inside an array)', () => {
+    const tasks = planTaskList(file180().slice(0, 5), existing, options());
+    let n = 0;
+    const plan = buildImportPlan({
+      uid: 'u',
+      importId: 'imp',
+      fileName: 'tasks.xlsx',
+      tasks: tasks.tasks.filter((t) => t.include),
+      nodes: { areas: tasks.areas, folders: tasks.folders, projects: tasks.projects },
+      existingProjects: { budget: { areaId: 'work', bucketId: 'admin' } },
+      newId: () => `id${++n}`,
+      defaultFolderId: (a) => `default-${a}`,
+      docs,
+      refs: planRefs,
+    });
+    assert.ok(plan.items.some((i) => i.refOps?.length));
+    const sentinels: string[] = [];
+    const walk = (v: unknown, at: string) => {
+      if (v instanceof FieldValue) sentinels.push(at);
+      else if (Array.isArray(v)) v.forEach((x, k) => walk(x, `${at}[${k}]`));
+      else if (v && typeof v === 'object' && !(v instanceof Timestamp)) for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`);
+    };
+    for (const op of logCreateOps(plan, 'now')) if (op.type !== 'delete') walk(op.data, op.path);
+    assert.deepEqual(sentinels, []);
   });
 });

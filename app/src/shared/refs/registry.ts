@@ -34,6 +34,7 @@ import {
 } from 'firebase/firestore';
 import { getFirebaseFirestore } from '@/src/shared/config/firebaseClient';
 import { newRef, type RefKind } from './format';
+import { SERVER_TIME } from '@/src/shared/import/serverTimeMarker';
 import { addClaim, dropClaim, readClaims, settleClaims, type RefClaim, type SettleResult } from './claims';
 
 export interface RefEntry {
@@ -69,10 +70,15 @@ function entryFor(kind: RefKind, docRef: DocumentReference) {
   return refEntryData(kind, docRef.parent.id, docRef.id, pathUnderUser(docRef));
 }
 
-/** Refs for a plan of writes (the task import runner): a new ref per record and its entry. */
+/**
+ * Refs for a plan of writes (the import runner): a new ref per record and
+ * its entry. The entry's createdAt is a plain marker, not serverTimestamp(),
+ * because the plan is kept in the import's log, which Firestore only takes
+ * as plain data; the commit puts the server's time in its place.
+ */
 export const planRefs = {
   next: (kind: RefKind) => newRef(kind),
-  entry: refEntryData,
+  entry: (kind: RefKind, collection: string, docId: string, path: string) => ({ ...refEntryData(kind, collection, docId, path), createdAt: SERVER_TIME }),
 };
 
 /**

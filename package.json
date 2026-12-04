@@ -32,7 +32,7 @@
     "test:debt": "tsx --test test/debtWalletEffect.test.ts test/debtPages.test.ts",
     "test:notify": "tsx --test test/notifications.test.ts",
     "test:engine": "tsx --tsconfig app/tsconfig.json --test test/planEngine.test.ts",
-    "test:import": "tsx --tsconfig app/tsconfig.json --test test/importTaskList.test.ts",
+    "test:import": "tsx --tsconfig app/tsconfig.json --test test/importTaskList.test.ts test/importRunner.test.ts",
     "test:refs": "tsx --tsconfig app/tsconfig.json --test test/refs.test.ts test/refClaims.test.ts",
     "test:exchange": "tsx --tsconfig app/tsconfig.json --test test/exchangeDateTime.test.ts test/timeExport.test.ts",
     "test:audit": "tsx --tsconfig app/tsconfig.json --test test/balanceAudit.test.ts test/walletWindow.test.ts test/revertReconciliation.test.ts",
