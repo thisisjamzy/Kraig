@@ -18,7 +18,8 @@
 //     description (case and spaces ignored); a transfer, same from wallet,
 //     amount, day and description. It starts unticked, so a file sent back
 //     twice never doubles the money; ticking it adds it (two identical fares
-//     on one day).
+//     on one day). Identical new rows within the file are both added, each
+//     with the note "Same as row N in this file." (a note, not a block).
 //
 // Pure.
 
@@ -495,6 +496,7 @@ export function planMoneyImport(input: MoneyImportInput, choices: MoneyChoices =
 
   // ---- Transactions ------------------------------------------------------
   const savings = new Set(live.accounts.filter((a) => a.type === 'Savings Account').map((a) => a.id));
+  const sameNewRows = new Map<string, MoneyRow[]>();
   for (const r of sheetOf('transactions')?.rows ?? []) {
     const def = TRANSACTIONS_SHEET;
     const row = baseRow('transactions', r, text(r.cells.description) || 'Transaction');
@@ -559,9 +561,22 @@ export function planMoneyImport(input: MoneyImportInput, choices: MoneyChoices =
           : live.transactions.find((x) => 'id' in wallet && x.accountId === wallet.id && x.type === type && Math.abs(x.amount - Number(amount)) < 0.005 && localParts(x.date.toDate(), timeZone).date === date && normalizeName(x.description ?? '') === desc);
         if (same) row.duplicate = { what: 'self', ref: same.ref ?? '', name: `${same.description || type} on ${dateText(date)}`, id: same.id };
         else row.creates = row.key;
+        // Identical new rows in this file: both go through (two fares on one
+        // day), each noting the other so a pasted-twice row is easy to spot.
+        const twin = JSON.stringify([row.values, row.links]);
+        const seen = sameNewRows.get(twin);
+        if (seen) seen.push(row);
+        else sameNewRows.set(twin, [row]);
       }
     }
     rows.push(row);
+  }
+  for (const group of sameNewRows.values()) {
+    if (group.length < 2) continue;
+    for (const row of group) {
+      const others = group.filter((x) => x !== row).map((x) => x.rowNumber);
+      row.notes.push(`Same as ${others.length === 1 ? 'row' : 'rows'} ${others.join(', ')} in this file.`);
+    }
   }
 
   // ---- The same ID twice, duplicates chosen, tags and selection ------------

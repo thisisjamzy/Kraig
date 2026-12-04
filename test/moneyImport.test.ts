@@ -258,7 +258,7 @@ describe('Money import: review', () => {
     assert.deepEqual(steps.map((x) => x.op), ['createTransaction']);
   });
 
-  test('two identical new transactions in one file are both added', async () => {
+  test('two identical new transactions in one file are both added, each noting the other', async () => {
     const live = liveData();
     const { sheets, snapshot } = await fileOf(live);
     for (let i = 0; i < 2; i++) newRow(sheets, 'Transactions', { Date: '20/11/2026', Type: 'Expense', Amount: 300, Wallet: 'Cash', Description: 'Bus fare', Category: 'Food' });
@@ -266,6 +266,12 @@ describe('Money import: review', () => {
     const fares = rv.rows.filter((x) => x.label === 'Bus fare');
     assert.deepEqual(fares.map((x) => [x.kind, x.selected]), [['new', true], ['new', true]]);
     assert.equal(buildMoneySteps(rv, live).steps.length, 2);
+    // A note on each, never a block.
+    const [a, b] = fares;
+    assert.ok(a.notes.includes(`Same as row ${b.rowNumber} in this file.`), a.notes.join(' | '));
+    assert.ok(b.notes.includes(`Same as row ${a.rowNumber} in this file.`), b.notes.join(' | '));
+    assert.equal(a.problems.length + b.problems.length, 0);
+    assert.ok(!a.tags.includes('duplicate'));
   });
 
   test('Undo of a deleted transaction puts back the same document and TX ID', async () => {
