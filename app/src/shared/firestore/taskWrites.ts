@@ -18,6 +18,15 @@ import type { TaskException, TaskType, Priority, TaskStatus, Quadrant, TimeMode,
 import { parseOccurrenceId } from '@/src/shared/tasks/recurringTasks';
 import { isPushableNow, touchesGoogleCopy } from '@/src/shared/calendarSync/pending';
 import { guardWrite } from './writeGuard';
+import { fieldsPatch, statusPatch, timesPatch, type PatchValues, type TaskFieldsPatch } from '@/src/shared/tasks/taskPatches';
+
+/** The app's own values for the shared patch builders (src/shared/tasks/taskPatches.ts). */
+const APP_VALUES: PatchValues = {
+  serverTime: serverTimestamp(),
+  append: (...values) => arrayUnion(...values),
+  pushable: (task) => isPushableNow({ startTime: null, dueDate: null, ...task }),
+  now: () => Timestamp.now(),
+};
 
 // Google Calendar sync (src/shared/calendarSync): a write that creates a
 // pushable task, or changes its time, title or mode, also sets
@@ -326,18 +335,7 @@ export async function updateTaskStatus(uid: string, taskId: string, status: Task
     return;
   }
   const beforeSnap = await getDoc(taskRef(uid, taskId));
-  const wasDone = beforeSnap.exists() ? Boolean(beforeSnap.data().done) : false;
-  const done = status === 'Done';
-  const update: Record<string, unknown> = {
-    status,
-    done,
-    cancelledAt: status === 'Cancelled' ? serverTimestamp() : null,
-    statusLog: logEntry(status),
-    updatedAt: serverTimestamp(),
-  };
-  if (done && !wasDone) update.completedAt = serverTimestamp();
-  else if (!done && wasDone) update.completedAt = null;
-  await updateDoc(taskRef(uid, taskId), update);
+  await updateDoc(taskRef(uid, taskId), statusPatch(beforeSnap.data(), status, APP_VALUES));
 }
 
 /** The Focus board's drag between columns: the task's quadrant, and its
@@ -472,57 +470,28 @@ export async function updateTaskTimes(uid: string, taskId: string, start: Date, 
     return;
   }
   const beforeSnap = await getDoc(taskRef(uid, taskId));
-  const before = beforeSnap.data();
-  const beforeDueMs = before?.dueDate ? before.dueDate.toMillis() : null;
-  const update: Record<string, unknown> = {
-    startTime: Timestamp.fromDate(start),
-    dueDate: Timestamp.fromDate(end),
-    allDay,
-    updatedAt: serverTimestamp(),
-  };
-  if (before && isPushableNow({ ...before, allDay })) update['googleSync.state'] = PENDING;
-  if (!before?.originalDueDate) update.originalDueDate = Timestamp.fromDate(end);
-  else if (beforeDueMs !== null && end.getTime() > beforeDueMs) update.rescheduleCount = (before?.rescheduleCount ?? 0) + 1;
-  await updateDoc(taskRef(uid, taskId), update);
+  await updateDoc(taskRef(uid, taskId), timesPatch(beforeSnap.data(), start, end, allDay, APP_VALUES));
 }
 
 /** Inline property edits on a task page or a database cell: the fields
- * that need no bookkeeping. A project change brings its area and bucket
- * along (they mirror the project's, see FirestoreTask). */
-export interface TaskFieldsPatch {
-  title?: string;
-  type?: TaskType;
-  timeMode?: TimeMode;
-  notes?: string;
-  /** Hours the task needs (the time plan); null clears it. */
-  estimateHours?: number | null;
-  project?: { id: string | null; areaId: string | null; bucketId: string | null };
-}
+ * that need no bookkeeping (src/shared/tasks/taskPatches.ts). A project
+ * change brings its area and bucket along (they mirror the project's, see
+ * FirestoreTask). */
+export type { TaskFieldsPatch };
 
 export async function updateTaskFields(uid: string, taskId: string, patch: TaskFieldsPatch): Promise<void> {
-  const fields: Record<string, unknown> = {};
-  if (patch.title !== undefined) fields.title = patch.title;
-  if (patch.type !== undefined) fields.type = patch.type;
-  if (patch.timeMode !== undefined) fields.timeMode = patch.timeMode;
-  if (patch.notes !== undefined) fields.notes = patch.notes;
-  if (patch.estimateHours !== undefined) fields.estimateHours = patch.estimateHours;
-  if (patch.project) {
-    fields.projectId = patch.project.id;
-    fields.areaId = patch.project.id ? patch.project.areaId : null;
-    fields.bucketId = patch.project.id ? patch.project.bucketId : null;
-  }
   const occurrence = parseOccurrenceId(taskId);
   if (occurrence) {
     // A date of a series keeps the series' project; its own type, mode and title can differ.
-    const own = Object.fromEntries(Object.entries(fields).filter(([k]) => k !== 'projectId' && k !== 'areaId' && k !== 'bucketId'));
-    if (Object.keys(own).length) await writeOccurrence(uid, occurrence.seriesId, occurrence.key, own);
+    const { project: _project, ...own } = patch;
+    void _project;
+    const fields = fieldsPatch(undefined, own, APP_VALUES);
+    delete fields.updatedAt;
+    if (Object.keys(fields).length) await writeOccurrence(uid, occurrence.seriesId, occurrence.key, fields);
     return;
   }
   const beforeSnap = await getDoc(taskRef(uid, taskId));
-  const before = beforeSnap.data();
-  const update: Record<string, unknown> = { ...fields, updatedAt: serverTimestamp() };
-  if (before && (fields.title !== undefined || fields.timeMode !== undefined) && isPushableNow({ ...before, ...fields })) update['googleSync.state'] = PENDING;
-  await updateDoc(taskRef(uid, taskId), update);
+  await updateDoc(taskRef(uid, taskId), fieldsPatch(beforeSnap.data(), patch, APP_VALUES));
 }
 
 /** The task page's checklist. A date of a series keeps the series' list. */

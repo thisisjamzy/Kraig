@@ -18,8 +18,8 @@ export const TIME_LISTS: Record<string, string[]> = {
   'Folder action': ['Archive'],
   'Project action': ['Done', 'Archive'],
   'Task action': ['Done', 'Delete'],
-  'Recurring action': ['Pause', 'End'],
-  'Priority action': ['Delete'],
+  'Recurring action': ['End'],
+  'Priority action': ['Drop'],
 };
 
 const id = (prefix: string): ColumnDef => ({ key: 'id', header: 'ID', width: 13, note: `Never change, invent or reuse an ID. Leave it blank on a new row. IDs here start with ${prefix}-.` });
@@ -60,8 +60,8 @@ export const PROJECTS_SHEET: SheetDef = {
     { key: 'name', header: 'Project', width: 26 },
     { key: 'status', header: 'Status', list: 'Project status', width: 11 },
     { key: 'priority', header: 'Priority', list: 'Priority', width: 10 },
-    { key: 'start', header: 'Start', text: true, width: 12 },
-    { key: 'due', header: 'Due', text: true, width: 12 },
+    { key: 'start', header: 'Start', text: true, type: 'date', width: 12 },
+    { key: 'due', header: 'Due', text: true, type: 'date', width: 12 },
     { key: 'colour', header: 'Colour', width: 10 },
     { key: 'notes', header: 'Notes', width: 30 },
     { key: 'openTasks', header: 'Open tasks', readOnly: true, width: 11 },
@@ -84,15 +84,15 @@ export const TASKS_SHEET: SheetDef = {
     { key: 'status', header: 'Status', list: 'Task status', width: 11 },
     { key: 'priority', header: 'Priority', list: 'Priority', width: 10 },
     { key: 'weekPriority', header: 'Week priority', width: 13, note: 'The rank (1, 2, 3) or ID of a row on the Week priorities sheet.' },
-    { key: 'due', header: 'Due', text: true, width: 12, note: 'The deadline, dd/mm/yyyy. Separate from when the work is done.' },
-    { key: 'date', header: 'Date', text: true, width: 12, note: 'The day the task is planned for, dd/mm/yyyy.' },
-    { key: 'start', header: 'Start', text: true, width: 8, note: 'The time block on that day, HH:mm. Write CLEAR to unblock the task.' },
-    { key: 'end', header: 'End', text: true, width: 8, note: 'HH:mm, after Start, the same day. Blank: Start plus Estimate.' },
+    { key: 'due', header: 'Due', text: true, type: 'date', width: 12, note: 'The deadline, dd/mm/yyyy. Separate from when the work is done.' },
+    { key: 'date', header: 'Date', text: true, type: 'date', width: 12, note: 'The day the task is planned for, dd/mm/yyyy.' },
+    { key: 'start', header: 'Start', text: true, type: 'time', width: 8, note: 'The time block on that day, HH:mm. Write CLEAR to unblock the task.' },
+    { key: 'end', header: 'End', text: true, type: 'time', width: 8, note: 'HH:mm, after Start, the same day. Blank: Start plus Estimate.' },
     { key: 'blockTime', header: 'Block time', list: 'Yes or No', width: 10, note: 'Yes: the block is put in the calendar. Yes whenever Start is filled.' },
-    { key: 'estimate', header: 'Estimate (min)', width: 14 },
+    { key: 'estimate', header: 'Estimate (min)', type: 'number', width: 14 },
     { key: 'seriesId', header: 'Series ID', readOnly: true, width: 13 },
-    { key: 'subtasks', header: 'Subtasks', width: 26, note: 'One per line, or separated by ;' },
-    { key: 'tags', header: 'Tags', width: 16, note: 'Separated by commas.' },
+    { key: 'subtasks', header: 'Subtasks', type: 'subtasks', width: 26, note: 'One per line, or separated by ;' },
+    { key: 'tags', header: 'Tags', type: 'tags', width: 16, note: 'Separated by commas.' },
     { key: 'notes', header: 'Notes', width: 30 },
     { key: 'doneOn', header: 'Done on', readOnly: true, text: true, width: 12 },
     { key: 'timesMoved', header: 'Times moved', readOnly: true, width: 12 },
@@ -113,12 +113,12 @@ export const RECURRING_SHEET: SheetDef = {
     { key: 'project', header: 'Project', width: 22 },
     { key: 'title', header: 'Task', width: 30 },
     { key: 'repeats', header: 'Repeats', width: 22, note: 'For example: Daily, Weekdays, Weekly on Mon and Thu, Every 2 weeks, Monthly.' },
-    { key: 'starts', header: 'Starts', text: true, width: 12 },
-    { key: 'ends', header: 'Ends', text: true, width: 12, note: 'The last date, dd/mm/yyyy. Blank: repeats until ended.' },
-    { key: 'start', header: 'Start', text: true, width: 8 },
-    { key: 'end', header: 'End', text: true, width: 8 },
+    { key: 'starts', header: 'Starts', text: true, type: 'date', width: 12 },
+    { key: 'ends', header: 'Ends', text: true, type: 'date', width: 12, note: 'The last date, dd/mm/yyyy. Blank: repeats until ended.' },
+    { key: 'start', header: 'Start', text: true, type: 'time', width: 8 },
+    { key: 'end', header: 'End', text: true, type: 'time', width: 8 },
     { key: 'blockTime', header: 'Block time', list: 'Yes or No', width: 10 },
-    { key: 'estimate', header: 'Estimate (min)', width: 14 },
+    { key: 'estimate', header: 'Estimate (min)', type: 'number', width: 14 },
     { key: 'priority', header: 'Priority', list: 'Priority', width: 10 },
     { key: 'nextDue', header: 'Next due', readOnly: true, text: true, width: 12 },
     lastChanged,
@@ -132,11 +132,11 @@ export const PRIORITIES_SHEET: SheetDef = {
   prefixes: ['PR'],
   columns: [
     id('PR'),
-    { key: 'week', header: 'Week', text: true, width: 10 },
+    { key: 'week', header: 'Week', text: true, type: 'week', width: 10 },
     { key: 'rank', header: 'Rank', list: 'Rank', width: 7 },
     { key: 'title', header: 'Priority', width: 30 },
     { key: 'doneWhen', header: 'Done when', width: 30 },
-    { key: 'linked', header: 'Linked IDs', width: 30, note: 'Project and task IDs, separated by commas.' },
+    { key: 'linked', header: 'Linked IDs', type: 'refs', width: 30, note: 'Project and task IDs, separated by commas.' },
     { key: 'status', header: 'Status', list: 'Priority status', width: 10 },
     lastChanged,
     action('Priority action'),
@@ -227,7 +227,9 @@ IDs
 - The first column of every sheet is the ID. Never change, invent or reuse an ID.
 - To add something new, add a row with the ID left blank.
 - To change something, change cells on its existing row and keep its ID.
-- Removing a row does nothing. To complete or delete, choose it in the Action column.
+- Removing a row does nothing. To complete, end or remove something, use the Action column:
+  Tasks: Done or Delete. Recurring: End (no copies after this week). Week priorities: Drop.
+  Projects: Done or Archive. Areas and Folders: Archive.
 
 Columns
 - Grey columns and sheets marked (read only) are for reading. Changes to them are ignored.

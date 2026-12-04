@@ -153,3 +153,6 @@ vite.config.ts.timestamp-*
 # packages/shared-recurrence` and commit the result after editing its src/.
 !packages/shared-recurrence/dist
 !packages/shared-recurrence/dist/**
+
+# Phase screenshots: kept on disk, not committed
+docs/screens/

@@ -59,6 +59,36 @@ export interface PlanItem {
   error: string | null;
   /** The places actually written with it (set when it is imported). */
   created: string[];
+  /** A Time file import's write (brief 3 Dec 2026): any record, created or updated. */
+  write?: RecordWrite;
+}
+
+/**
+ * One record a Time file import creates or updates. A create's document is
+ * the item's `data` (and its registry entry its `refOps`), as for a task;
+ * an update carries its fields here, with the plain values before and
+ * after, so Undo can put back what was there and tell whether the record
+ * was changed again since.
+ */
+export interface RecordWrite {
+  kind: 'create' | 'update';
+  recordKind: 'area' | 'folder' | 'project' | 'task' | 'recurring' | 'priority';
+  /** The record's full path, "users/u/tasks/t1". */
+  path: string;
+  /** update: the fields it writes (dotted paths into maps allowed). */
+  fields?: Record<string, unknown>;
+  /** update: each changed field's value before (null: empty). */
+  before?: Record<string, unknown>;
+  /** update: the plain values written, to compare at Undo. */
+  after?: Record<string, unknown>;
+  /** Writes in the same batch (a registry entry moving with a split series). */
+  extra?: WriteOp[];
+  /** Writes Undo makes for this item, besides putting the fields back. */
+  undoExtra?: WriteOp[];
+  /** The ref came from another record (a split series): Undo moves it back, never retires it. */
+  takesOverRef?: boolean;
+  /** A new area's default folder id, removed with it. */
+  defaultFolderId?: string | null;
 }
 
 export interface PlanCounts {
@@ -82,6 +112,8 @@ export interface ImportPlan {
   counts: PlanCounts;
   /** A 23 Nov 2026 log: no pages to mark, nothing to resume. */
   legacy?: boolean;
+  /** 'timeImport' for a Time file (its items carry `write`); the task list import otherwise. */
+  kind?: 'taskImport' | 'timeImport';
 }
 
 export const logPath = (uid: string, importId: string) => `users/${uid}/settings/import-${importId}`;
@@ -100,6 +132,7 @@ function storedItem(i: PlanItem) {
     creates: i.creates,
     data: i.data,
     ...(i.refOps ? { refOps: i.refOps } : {}),
+    ...(i.write ? { write: i.write } : {}),
     status: i.status,
     error: i.error,
     created: i.created,
@@ -113,7 +146,7 @@ export function logCreateOps(plan: ImportPlan, startedAt: unknown): WriteOp[] {
     type: 'set',
     path: logPath(plan.uid, plan.importId),
     data: {
-      kind: 'taskImport',
+      kind: plan.kind ?? 'taskImport',
       importId: plan.importId,
       fileName: plan.fileName,
       startedAt,

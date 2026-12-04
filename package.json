@@ -34,7 +34,7 @@
     "test:engine": "tsx --tsconfig app/tsconfig.json --test test/planEngine.test.ts",
     "test:import": "tsx --tsconfig app/tsconfig.json --test test/importTaskList.test.ts test/importRunner.test.ts",
     "test:refs": "tsx --tsconfig app/tsconfig.json --test test/refs.test.ts test/refClaims.test.ts",
-    "test:exchange": "tsx --tsconfig app/tsconfig.json --test test/exchangeDateTime.test.ts test/timeExport.test.ts",
+    "test:exchange": "tsx --tsconfig app/tsconfig.json --test test/exchangeDateTime.test.ts test/timeExport.test.ts test/timeImport.test.ts",
     "test:audit": "tsx --tsconfig app/tsconfig.json --test test/balanceAudit.test.ts test/walletWindow.test.ts test/revertReconciliation.test.ts",
     "test:occurrences": "tsx --test test/occurrences.test.ts test/debtSchedule.test.ts test/dismissals.test.ts test/basketPage.test.ts test/wallets.test.ts",
     "test:writes": "tsx --test test/writeGuard.test.ts"
@@ -42,6 +42,7 @@
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",
     "firebase-tools": "^15.28.2",
+    "jszip": "^3.10.2",
     "playwright": "^1.65.2",
     "tsx": "^4.7.0"
   }

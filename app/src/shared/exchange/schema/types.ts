@@ -30,7 +30,12 @@ export interface ColumnDef {
   width?: number;
   /** A cell note on the header. */
   note?: string;
+  /** How the import reads the cell (plain text when absent). */
+  type?: CellType;
 }
+
+/** How the import reads a cell and compares it with Dreda's value. */
+export type CellType = 'date' | 'time' | 'number' | 'tags' | 'subtasks' | 'refs' | 'week';
 
 export interface SheetDef {
   name: string;

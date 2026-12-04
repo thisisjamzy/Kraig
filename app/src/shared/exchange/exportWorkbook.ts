@@ -8,15 +8,22 @@
 //   rows can still be added, sorted and filtered.
 // - Columns that hold dates and times are text (number format "@"), so a
 //   spreadsheet never turns 09/12/2026 into a serial or shifts 14:30.
-// - A dropdown from the Lists sheet on every cell of a list column, with
-//   spare rows below the data for new rows.
+// - A dropdown from the Lists sheet on the whole of a list column, and the
+//   editable columns' empty cells open (and text where dates and times go)
+//   by column style. No empty rows are written, so a row added by hand or
+//   by a script comes straight after the data and the row numbers in the
+//   import's review match the sheet.
 //
 // The colours are the file's own (a spreadsheet cannot read CSS tokens).
 
-import type { Worksheet } from 'exceljs';
+import type { DataValidation, Worksheet } from 'exceljs';
 import { headerText, type BuiltWorkbook } from './schema/types';
 
-const SPARE_ROWS = 200;
+/** Excel's last row: a list column's dropdown runs to it. */
+const LAST_ROW = 1048576;
+
+/** exceljs has this (lib/doc/worksheet.js) but its types leave it out. */
+type WithValidations = Worksheet & { dataValidations: { add(range: string, validation: DataValidation): void } };
 const HEADER_FILL = 'FFF3F4F6';
 const READ_ONLY_FILL = 'FFE5E7EB';
 const READ_ONLY_TEXT = 'FF6B7280';
@@ -89,7 +96,12 @@ export async function workbookBytes(book: BuiltWorkbook): Promise<ArrayBuffer> {
   // Data sheets
   for (const { def, rows } of book.sheets) {
     const ws: Worksheet = wb.addWorksheet(def.name, { views: [{ state: 'frozen', ySplit: 1, xSplit: 1 }] });
-    ws.columns = def.columns.map((c) => ({ key: c.key, width: c.width ?? 14 }));
+    // Column styles reach the cells of rows added later: editable columns
+    // are open on the protected sheet, and date and time columns are text.
+    ws.columns = def.columns.map((c) => {
+      const locked = Boolean(def.readOnly || c.readOnly);
+      return { key: c.key, width: c.width ?? 14, style: { protection: { locked }, ...(c.text ? { numFmt: '@' } : {}) } };
+    });
     const header = ws.getRow(1);
     def.columns.forEach((c, i) => {
       const cell = header.getCell(i + 1);
@@ -102,7 +114,7 @@ export async function workbookBytes(book: BuiltWorkbook): Promise<ArrayBuffer> {
     });
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: def.columns.length } };
 
-    const last = rows.length + 1 + (def.readOnly ? 0 : SPARE_ROWS);
+    const last = rows.length + 1;
     for (let r = 2; r <= last; r++) {
       const data = rows[r - 2];
       const row = ws.getRow(r);
@@ -119,12 +131,16 @@ export async function workbookBytes(book: BuiltWorkbook): Promise<ArrayBuffer> {
         }
         // A new row's Area and Folder are input; an existing row's come from its project.
         if (c.inputOnNew && data) cell.font = { color: { argb: READ_ONLY_TEXT } };
-        if (c.list && !locked) {
-          const range = listRange.get(c.list);
-          if (range) cell.dataValidation = { type: 'list', allowBlank: true, formulae: [range], showErrorMessage: true, errorTitle: c.header, error: `Choose a value from the list (Lists sheet, ${c.list}).` };
-        }
       });
     }
+    // One dropdown per list column, from row 2 to the end of the sheet.
+    def.columns.forEach((c, i) => {
+      if (!c.list || def.readOnly || c.readOnly) return;
+      const range = listRange.get(c.list);
+      if (!range) return;
+      const letter = ws.getColumn(i + 1).letter;
+      (ws as WithValidations).dataValidations.add(`${letter}2:${letter}${LAST_ROW}`, { type: 'list', allowBlank: true, formulae: [range], showErrorMessage: true, errorTitle: c.header, error: `Choose a value from the list (Lists sheet, ${c.list}).` });
+    });
     await ws.protect('', PROTECTION);
   }
 

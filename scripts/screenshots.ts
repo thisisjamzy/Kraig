@@ -109,7 +109,7 @@ async function main() {
         await page.fill('input[type="email"]', EMAIL);
         await page.fill('input[type="password"]', PASSWORD);
         await page.click('button[type="submit"]');
-        const left = await page.waitForURL((u) => u.pathname !== '/', { timeout: 60_000 }).then(() => true).catch(() => false);
+        const left = await page.waitForURL((u) => u.pathname !== '/' && !u.pathname.startsWith('/sign-in'), { timeout: 60_000 }).then(() => true).catch(() => false);
         if (left) break;
         if (attempt === 1) problems.push(`sign-in failed ${width} ${scheme}`);
       }

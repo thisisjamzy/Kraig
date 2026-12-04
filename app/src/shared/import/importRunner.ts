@@ -231,11 +231,13 @@ export function chunkOps(plan: ImportPlan, chunk: PlanItem[], alreadyCreated: Se
       placeWrites += place.ops.length;
     }
     createdBy.set(item.id, mine);
-    ops.push({ type: 'set', path: taskPath(plan.uid, item.id), data: item.data });
+    if (item.write?.kind === 'update') ops.push({ type: 'update', path: item.write.path, data: item.write.fields ?? {} });
+    else ops.push({ type: 'set', path: item.write?.path ?? taskPath(plan.uid, item.id), data: item.data });
     if (item.refOps) {
       ops.push(...item.refOps);
       refWrites += item.refOps.length;
     }
+    if (item.write?.extra) ops.push(...item.write.extra);
   }
   const marks = itemOps(
     plan,
@@ -364,8 +366,22 @@ export async function runImport(plan: ImportPlan, io: RunnerIO, hooks: RunHooks,
       stopped = true;
       break;
     }
-    const chunk = todo.slice(i, i + CHUNK);
+    let chunk = todo.slice(i, i + CHUNK);
     const started = Date.now();
+    // A Time file's record whose new parent did not go in waits with it: failed, not written.
+    const blocked = chunk.filter((item) => item.write && item.needs.some((id) => plan.items.find((x) => x.id === id)?.status === 'failed'));
+    if (blocked.length) {
+      for (const item of blocked) {
+        item.status = 'failed';
+        item.error = 'What it belongs to could not be saved.';
+      }
+      await io.commit(itemOps(plan, blocked.map((item) => ({ item, status: 'failed' as ItemStatus, error: item.error })))).catch(() => undefined);
+      chunk = chunk.filter((item) => !blocked.includes(item));
+      if (!chunk.length) {
+        hooks.onChunk?.(stateOf(plan), Date.now() - started);
+        continue;
+      }
+    }
     for (const item of chunk) {
       item.status = 'writing';
       item.error = null;

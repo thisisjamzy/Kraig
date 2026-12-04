@@ -8,13 +8,20 @@ import { DAY_SHORT, type DayHours } from '@/src/shared/exchange/workingHours';
 import { INCLUDE_LABELS, type TimeInclude } from '@/src/shared/exchange/timeExport';
 import { formatWeekHours } from '@/src/shared/exchange/workingHours';
 import type { PlanWeekLogic } from '@/src/logic/planWeek/usePlanWeek';
+import { useTimeImport, type TimeImport } from '@/src/logic/timeImport/useTimeImport';
+import { TimeImportFlow } from '@/src/widgets/ImportFlow/TimeImportFlow';
 import s from './PlanWeekCard.module.css';
 
 const STEPS = ['Export', 'Ask your AI', 'Import'];
 
 export function PlanWeekCard({ logic }: { logic: PlanWeekLogic }) {
+  // The import keeps step 3 open while it runs and after it finishes
+  // (Open the week, Download report, Undo), though the export is then marked
+  // imported.
+  const timeImport = useTimeImport();
   if (logic.loading) return null;
-  const current = logic.step === 'export' ? 0 : logic.step === 'prompt' ? 1 : 2;
+  const importing = timeImport.step !== 'upload';
+  const current = importing ? 2 : logic.step === 'export' ? 0 : logic.step === 'prompt' ? 1 : 2;
   return (
     <section className={s.card} aria-labelledby="plan-week-title">
       <div className={s.head}>
@@ -37,9 +44,9 @@ export function PlanWeekCard({ logic }: { logic: PlanWeekLogic }) {
           ))}
         </ol>
       </div>
-      {logic.step === 'export' && <ExportStep logic={logic} />}
-      {logic.step === 'prompt' && <PromptStep logic={logic} />}
-      {logic.step === 'import' && <ImportStep logic={logic} />}
+      {current === 0 && <ExportStep logic={logic} />}
+      {current === 1 && <PromptStep logic={logic} />}
+      {current === 2 && <ImportStep logic={logic} timeImport={timeImport} />}
     </section>
   );
 }
@@ -158,16 +165,14 @@ function PromptStep({ logic }: { logic: PlanWeekLogic }) {
   );
 }
 
-function ImportStep({ logic }: { logic: PlanWeekLogic }) {
+function ImportStep({ logic, timeImport }: { logic: PlanWeekLogic; timeImport: TimeImport }) {
+  if (timeImport.step !== 'upload') return <TimeImportFlow v={timeImport} onCancel={() => undefined} />;
   return (
     <>
       <p className={s.summary}>
         Waiting for your AI to return the file for <b>{logic.exportedWeekLabel}</b>. You can close Dreda; this step is kept until you come back.
       </p>
-      <div className={s.drop} role="note">
-        <b>Import the returned file</b>
-        <span>Bringing the file back is the next part to be built.</span>
-      </div>
+      <TimeImportFlow v={timeImport} />
       <div className={s.actions}>
         <button type="button" className={s.button} onClick={logic.actions.showPrompt}>
           Show the prompt
