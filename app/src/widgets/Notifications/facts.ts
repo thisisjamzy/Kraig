@@ -7,7 +7,7 @@ import type { LineRow } from '@/src/logic/budgetMonth/lines';
 import type { FlowType } from '@/src/shared/budget/flow';
 import { promptFor, unexplained } from '@/src/viewmodels/planning';
 import { addDays, atTime, dayKey, relativeDayName, startOfDay } from '@/src/viewmodels/insights/dates';
-import { currentStreak, dayLoad, dueAt, overdueTasks, quadrantMix } from '@/src/viewmodels/insights/metrics';
+import { currentStreak, dayLoad, dueAt, overdueAt, overdueTasks, quadrantMix } from '@/src/viewmodels/insights/metrics';
 import type { ProjectStat } from '@/src/viewmodels/insights/metrics';
 import type { InsightsSettings } from '@/src/viewmodels/insights/settings';
 import type { InsightTask } from '@/src/viewmodels/insights/types';
@@ -63,13 +63,13 @@ export function timeFacts(input: {
   const today = startOfDay(now);
   const tomorrow = addDays(today, 1);
   const open = tasks.filter((t) => t.status === 'pending');
-  const overdue = overdueTasks(tasks, now).map((t) => ({ id: t.seriesId ?? t.id, title: t.title, due: dueAt(t) as Date, doFirst: t.quadrant === 'do' }));
+  const overdue = overdueTasks(tasks, now).map((t) => ({ id: t.seriesId ?? t.id, title: t.title, due: overdueAt(t) as Date, doFirst: t.quadrant === 'do' }));
   const dueToday = open
     .filter((t) => {
-      const d = dueAt(t);
+      const d = overdueAt(t);
       return d !== null && d >= now && d < tomorrow;
     })
-    .map((t) => ({ id: t.seriesId ?? t.id, title: t.title, due: dueAt(t) as Date }));
+    .map((t) => ({ id: t.seriesId ?? t.id, title: t.title, due: overdueAt(t) as Date }));
 
   const atRisk = projects.filter((p) => p.risk === 'at risk' || p.risk === 'overdue');
   const milestones = atRisk.flatMap((p) =>

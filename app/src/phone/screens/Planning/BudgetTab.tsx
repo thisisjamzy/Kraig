@@ -8,12 +8,19 @@
 //      breakdown, moves between wallets included;
 //   2. the baskets, grouped under Income, Expenses, Savings and Transfers
 //      (empty groups hidden, each collapsible), no second row of tabs;
-//   3. "+ New basket" as a quiet row at the end.
+//   3. "+ New basket" as a quiet row, then "Money files" (brief 3 Dec 2026,
+//      data workflow, 8): a sheet to export last month and this month for
+//      an AI chat (download or Copy for AI) and to import the file back.
 // Alerts (overdue payments, baskets over plan, items to check) are only in
 // Notifications, never on this page.
 // Wide screens get the Budget page instead (src/screens/BudgetMonth).
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { ChevronRight, FileSpreadsheet } from 'lucide-react';
+import { addMonths, monthOf, useMoneyExport } from '@/src/logic/moneyExchange/useMoneyExchange';
+import { Modal } from '@/src/widgets/Modal/Modal';
+import tabStyles from '@/src/phone/screens/Planning/PlanningTabs.module.css';
 import { basketList, monthSummary } from '@/src/logic/planning/basketList';
 import { unhealthySpend } from '@/src/shared/budget/unaccounted';
 import { useMonthUnaccounted } from '@/src/shared/hooks/useMonthUnaccounted';
@@ -38,6 +45,51 @@ export function BudgetTab({ month, data }: { month: string; data: PlanningData }
         </div>
       ) : null}
       <BasketGroups groups={groups} month={month} newHref="/baskets/new" />
+      <MoneyFilesRow />
     </>
+  );
+}
+
+function MoneyFilesRow() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={m.bleed}>
+      <div className={`${m.list} ${m.section}`}>
+        <button type="button" className={m.quiet} onClick={() => setOpen(true)}>
+          <FileSpreadsheet size={16} strokeWidth={2.25} aria-hidden />
+          Money files
+        </button>
+      </div>
+      {open && <MoneyFilesSheet onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+/** Mounted only when opened: the export reads every Money record. */
+function MoneyFilesSheet({ onClose }: { onClose: () => void }) {
+  const money = useMoneyExport();
+  const today = monthOf(new Date(), money.timeZone);
+  const from = addMonths(today, -1);
+  const off = money.busy || money.loading;
+  // Plan changes apply from next month in all three (a row's Applies from decides).
+  const run = (format: 'xlsx' | 'copy') => void money.exportMonths(from, today, undefined, format).then((name) => name && onClose());
+  return (
+    <Modal title="Money files" onClose={onClose}>
+      <p className={tabStyles.sheetHint}>Last month and this month for your AI chat. Plan changes in the file apply from next month. Bring the file back with Import.</p>
+      <div className={tabStyles.sheetList}>
+        <button type="button" disabled={off} onClick={() => run('xlsx')}>
+          {money.busy ? 'Preparing the file…' : money.loading ? 'Loading…' : 'Download the Money file'}
+          <ChevronRight size={16} strokeWidth={2} aria-hidden />
+        </button>
+        <button type="button" disabled={off} onClick={() => run('copy')}>
+          Copy for AI
+          <ChevronRight size={16} strokeWidth={2} aria-hidden />
+        </button>
+        <Link href="/settings/money-import" className={tabStyles.sheetLink}>
+          Import a Money file
+          <ChevronRight size={16} strokeWidth={2} aria-hidden />
+        </Link>
+      </div>
+    </Modal>
   );
 }

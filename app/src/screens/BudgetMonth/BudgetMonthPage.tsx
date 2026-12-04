@@ -22,6 +22,7 @@ import { useBudgetMonthDoc } from '@/src/shared/hooks/useBudgetMonthState';
 import { isSavingsAccount } from '@/src/viewmodels/wallets';
 import { Database } from '@/src/widgets/Database/Database';
 import { NotionPage } from '@/src/widgets/Database/NotionPage';
+import { addMonths, monthOf, useMoneyExport } from '@/src/logic/moneyExchange/useMoneyExchange';
 import { MonthPicker } from '@/src/widgets/Database/MonthPicker';
 import { SidePeek, usePeek } from '@/src/widgets/Database/SidePeek';
 import { TypeTabs } from '@/src/widgets/Database/TypeTabs';
@@ -56,6 +57,8 @@ const NEW_LABEL: Record<FlowType, string> = { Income: 'New income line', Expense
 export function BudgetMonthPage({ month, data, onMonth }: { month: string; data: PlanningData; onMonth: (month: string) => void }) {
   const formLink = useFormLink();
   const v = useBudgetMonth(month, data);
+  const moneyFile = useMoneyExport();
+  const today = monthOf(new Date(), moneyFile.timeZone);
   const router = useRouter();
   const scope = useScopeChooser();
   const peek = usePeek<LineRow>((r) => `/budget/item/${r.bucketId}/${r.itemId}?month=${r.month}`);
@@ -108,7 +111,15 @@ export function BudgetMonthPage({ month, data, onMonth }: { month: string; data:
       icon={<Wallet strokeWidth={1.75} />}
       crumbs={[{ label: 'Money', href: '/home' }, { label: 'Budget', href: '/budget' }, { label: v.title }]}
       sub={`${v.title}${v.isCurrent ? ` · ${v.daysLeft} ${v.daysLeft === 1 ? 'day' : 'days'} left` : ''}${v.reviewed ? ' · Reviewed' : ''}`}
-      menu={[{ label: 'Add transaction', href: formLink('transaction', { month: String(Number(month.slice(5)) - 1), year: month.slice(0, 4) }) }]}
+      menu={[
+        { label: 'Add transaction', href: formLink('transaction', { month: String(Number(month.slice(5)) - 1), year: month.slice(0, 4) }) },
+        // Money files (brief 3 Dec 2026, 6.2): last month and this month to
+        // date. Plan changes apply from next month unless a row's Applies
+        // from says otherwise (owner, 4 Dec 2026: the same for both).
+        { label: 'Review your month (Money file)', onSelect: () => void moneyFile.exportMonths(addMonths(today, -1), today) },
+        { label: 'Plan next month (Money file)', onSelect: () => void moneyFile.exportMonths(addMonths(today, -1), today, addMonths(today, 1)) },
+        { label: 'Import a Money file', href: '/settings/money-import' },
+      ]}
     >
       <TopBarControls>
         <MonthPicker value={month} onChange={onMonth} markers={(m) => (m === month && !monthDoc?.reviewedAt ? ['unreviewed'] : [])} />

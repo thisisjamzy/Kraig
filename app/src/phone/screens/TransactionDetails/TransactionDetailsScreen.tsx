@@ -8,6 +8,7 @@ import { timeWords } from '@/src/viewmodels/transactionTime';
 import Link from 'next/link';
 import { ArrowDownLeft, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, LayoutGrid, ListChecks, Pencil, Tag, Wallet } from 'lucide-react';
 import { useLogic } from '@/src/logic/transactionDetails/useLogic';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { money } from '@/src/viewmodels/planning';
 import { SpecCell, SpecRow } from '@/src/phone/screens/Planning/PlanningParts';
@@ -153,6 +154,7 @@ export function TransactionDetailsScreen({ id, transfer = false, assign = false 
               {t.error && <p className={styles.error}>{t.error}</p>}
             </>
           )}
+          <RecordId value={t.recordRef} />
         </>
       )}
     </div>

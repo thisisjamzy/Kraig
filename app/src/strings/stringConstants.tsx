@@ -626,8 +626,6 @@ export const stringConstants = {
     dataSectionTitle: 'Data',
     exportData: 'Export data',
     exportDataMeta: 'Download your data as an Excel file, pick what to include',
-    downloadTemplate: 'Download template',
-    downloadTemplateMeta: 'Get a blank Excel file to fill in, one tab per entity',
     importData: 'Import data',
     importDataMeta: 'Upload an Excel or CSV file to add data in bulk',
     auditSectionTitle: 'Audit',

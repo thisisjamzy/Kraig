@@ -9,6 +9,7 @@ import { taskQuadrant } from '@/src/viewmodels/eisenhower';
 import { DEFAULT_PRIORITY } from '@/src/viewmodels/projects';
 import { addDays, previousRange, startOfDay } from '@/src/viewmodels/insights/dates';
 import type { DateRange, InsightProject, InsightTask } from '@/src/viewmodels/insights/types';
+import { deadlineEnd } from '@/src/viewmodels/deadline';
 
 /** How far back recurring dates are generated (streaks, velocity). */
 const HISTORY_DAYS = 90;
@@ -40,6 +41,7 @@ export function toInsightTask(t: TaskItem, now: Date): InsightTask {
     cancelledAt: t.cancelledAt ? t.cancelledAt.toDate() : null,
     rescheduled: (t.seriesId ? false : (t.rescheduleCount ?? 0) > 0) || movedLater,
     actualMinutes: t.actualMinutes ?? null,
+    deadline: deadlineEnd(t),
   };
 }
 

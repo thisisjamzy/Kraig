@@ -5,9 +5,9 @@
 // Create category leaves it. It is an ordinary category from then on, so
 // it shows in every later picker of that type.
 
-import { setDoc } from "firebase/firestore";
 import { categoryRef } from "./refs";
 import { guardWrite } from "./writeGuard";
+import { setDocWithRef } from '@/src/shared/refs/registry';
 
 export type CategoryKind = "Expense" | "Income" | "Savings";
 
@@ -17,7 +17,7 @@ async function createCategoryWrite(
   transactionType: CategoryKind,
 ): Promise<string> {
   const id = crypto.randomUUID();
-  await setDoc(categoryRef(uid, id), {
+  await setDocWithRef(uid, 'category', categoryRef(uid, id), {
     name: name.trim(),
     transactionType,
     group: null,
@@ -26,6 +26,9 @@ async function createCategoryWrite(
   });
   return id;
 }
+
+/** Unguarded: only for bulk imports (the Money file import). */
+export const createCategoryImportWrite = createCategoryWrite;
 
 // Guarded against double submits (writeGuard.ts).
 export const quickCreateCategory = guardWrite(

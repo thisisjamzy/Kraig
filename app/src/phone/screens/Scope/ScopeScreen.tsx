@@ -23,6 +23,7 @@ import { HeaderButton, HeaderMenu, TimeHeader } from '@/src/phone/widgets/TimeHe
 import { TaskLine } from '@/src/phone/widgets/TaskCheckRow/TaskLine';
 import { FolderCard, GroupHead, NextUpList, ProjectCard, ViewChips } from '@/src/phone/widgets/OrganiseCards/OrganiseCards';
 import styles from '@/src/phone/screens/AllProjects/AllProjectsScreen.module.css';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 type View = 'main' | 'tasks';
 
@@ -137,6 +138,7 @@ export function ScopeScreen(props: Scope) {
           })}
         </section>
       )}
+      <RecordId value={v.recordRef} />
     </div>
   );
 }

@@ -16,7 +16,7 @@
 // repayment on the debt through recordRepayment, with the debt's wallet
 // effect rules, and links the expense to the line.
 
-import { deleteField, getDoc, runTransaction, serverTimestamp, Timestamp, type Transaction } from 'firebase/firestore';
+import { deleteField, getDoc, serverTimestamp, Timestamp, type Transaction } from 'firebase/firestore';
 import { getFirebaseFirestore } from '@/src/shared/config/firebaseClient';
 import { bucketLineItemRef, bucketRef, categoryRef, debtRef } from './refs';
 import { recalcBucketTotals, recordRepayment, syncLinkedItemPayment } from './aggregation';
@@ -26,6 +26,7 @@ import { repaymentSchedule, type ScheduledLike } from '../../viewmodels/debtSche
 import type { PlanLike } from '../../viewmodels/debt';
 import type { DebtPaidFrom, DebtPriority, FirestoreDebt, FirestoreScheduledRepayment, ItemAutomation, Priority } from './types';
 import { guardWrite } from './writeGuard';
+import { markRefDeleted, stampRef, runRefTransaction } from '@/src/shared/refs/registry';
 
 export const REPAYMENTS_BASKET_ID = 'debt-repayments';
 export const REPAYMENTS_CATEGORY_ID = 'debt-repayments';
@@ -101,6 +102,7 @@ function writeLines(
 ): FirestoreScheduledRepayment[] {
   if (!read.basket.exists()) {
     tx.set(bucketRef(uid, REPAYMENTS_BASKET_ID), {
+      ref: stampRef(tx, uid, 'basket', bucketRef(uid, REPAYMENTS_BASKET_ID)),
       name: 'Debt repayments',
       description: 'Scheduled repayments of your debts. Dreda keeps this basket up to date from each debt.',
       totalAmount: 0,
@@ -118,7 +120,7 @@ function writeLines(
     } as never);
   }
   if (!read.category.exists()) {
-    tx.set(categoryRef(uid, REPAYMENTS_CATEGORY_ID), { name: 'Debt repayments', transactionType: 'Expense', group: null, archived: false });
+    tx.set(categoryRef(uid, REPAYMENTS_CATEGORY_ID), { ref: stampRef(tx, uid, 'category', categoryRef(uid, REPAYMENTS_CATEGORY_ID)), name: 'Debt repayments', transactionType: 'Expense', group: null, archived: false });
   }
 
   const schedule = repaymentSchedule(debt.currentBalance, planLikeOf(debt), scheduledLikeOf(scheduled));
@@ -133,7 +135,10 @@ function writeLines(
       continue;
     }
     if (!wantsLine) {
-      if (snap?.exists()) tx.delete(bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id));
+      if (snap?.exists()) {
+        tx.delete(bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id));
+        markRefDeleted(tx, uid, snap.data()?.ref);
+      }
       out.push({ ...s, itemId: null });
       continue;
     }
@@ -163,6 +168,7 @@ function writeLines(
     else
       tx.set(bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id), {
         ...fields,
+        ref: stampRef(tx, uid, 'basketItem', bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id)),
         subItems: [],
         rank: Date.now(),
         completed: false,
@@ -175,7 +181,10 @@ function writeLines(
   }
   for (const id of removeItemIds) {
     const snap = read.items.get(id);
-    if (snap?.exists() && !snap.data()?.payments?.length && !snap.data()?.completed) tx.delete(bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id));
+    if (snap?.exists() && !snap.data()?.payments?.length && !snap.data()?.completed) {
+      tx.delete(bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id));
+      markRefDeleted(tx, uid, snap.data()?.ref);
+    }
   }
   return out;
 }
@@ -193,7 +202,7 @@ export interface ScheduledInput {
 /** Plans (or changes) one scheduled repayment and rewrites the debt's budget lines. */
 async function saveScheduledRepaymentWrite(uid: string, debtId: string, input: ScheduledInput, format: (n: number) => string): Promise<string> {
   const id = input.id ?? crypto.randomUUID().slice(0, 12);
-  await runTransaction(getFirebaseFirestore(), async (tx) => {
+  await runRefTransaction(getFirebaseFirestore(), async (tx) => {
     const snap = await tx.get(debtRef(uid, debtId));
     const debt = snap.data() as DebtDoc | undefined;
     if (!debt) throw new Error('This debt no longer exists.');
@@ -229,7 +238,7 @@ async function saveScheduledRepaymentWrite(uid: string, debtId: string, input: S
 
 /** Removes a scheduled repayment and its budget line (a recorded one stays as history). */
 export async function deleteScheduledRepayment(uid: string, debtId: string, scheduledId: string): Promise<void> {
-  await runTransaction(getFirebaseFirestore(), async (tx) => {
+  await runRefTransaction(getFirebaseFirestore(), async (tx) => {
     const snap = await tx.get(debtRef(uid, debtId));
     const debt = snap.data() as DebtDoc | undefined;
     if (!debt) throw new Error('This debt no longer exists.');
@@ -255,7 +264,7 @@ export async function deleteScheduledRepayment(uid: string, debtId: string, sche
 export async function syncScheduledLines(uid: string, debtId: string): Promise<void> {
   const first = (await getDoc(debtRef(uid, debtId))).data() as DebtDoc | undefined;
   if (!first?.paymentPlan.scheduled?.length) return;
-  await runTransaction(getFirebaseFirestore(), async (tx) => {
+  await runRefTransaction(getFirebaseFirestore(), async (tx) => {
     const snap = await tx.get(debtRef(uid, debtId));
     const debt = snap.data() as DebtDoc | undefined;
     const current = debt?.paymentPlan.scheduled ?? [];

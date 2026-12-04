@@ -34,7 +34,7 @@ export const SETTINGS_GROUPS: { label: string; sections: { id: SettingsSection; 
   {
     label: 'Data',
     sections: [
-      { id: 'data', label: 'Import and export', description: 'Spreadsheets in, CSV and JSON out.' },
+      { id: 'data', label: 'Data', description: 'Time and Money files, full backup and restore.' },
       { id: 'tools', label: 'Tools', description: 'Categories, templates, reconciliation, audits and backfill.' },
     ],
   },

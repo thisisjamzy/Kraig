@@ -27,6 +27,8 @@ export interface InsightTask {
   rescheduled: boolean;
   /** Minutes it really took; null = the estimate. */
   actualMinutes: number | null;
+  /** End of its deadline day, when it has one (viewmodels/deadline.ts). */
+  deadline?: Date | null;
 }
 
 export interface InsightMilestone {

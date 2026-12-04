@@ -19,7 +19,7 @@ import {
   assertFails,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 
 let testEnv: RulesTestEnvironment;
 
@@ -304,6 +304,85 @@ describe('projects', () => {
     });
     const db = testEnv.authenticatedContext(OTHER_UID).firestore();
     await assertFails(deleteDoc(doc(db, 'users', ACTIVE_UID, 'projects', 'p2')));
+  });
+});
+
+describe('refs (record ID registry, brief 3 Dec 2026)', () => {
+  beforeEach(async () => {
+    await seedActiveUser(ACTIVE_UID);
+  });
+
+  const entry = () => ({ kind: 'project', collection: 'projects', docId: 'p1', path: 'projects/p1', createdAt: serverTimestamp(), deletedAt: null });
+
+  it('lets an active user register a new ref', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    await assertSucceeds(setDoc(doc(db, 'users', ACTIVE_UID, 'refs', 'PJ-7K2QX0'), entry()));
+  });
+
+  it('refuses a second set() on a taken ref, so a ref is never reused', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    const ref = doc(db, 'users', ACTIVE_UID, 'refs', 'PJ-7K2QX0');
+    await assertSucceeds(setDoc(ref, entry()));
+    await assertFails(setDoc(ref, { ...entry(), docId: 'p2', path: 'projects/p2' }));
+  });
+
+  it('allows marking deleted and moving, never changing kind or deleting the entry', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    const ref = doc(db, 'users', ACTIVE_UID, 'refs', 'PJ-7K2QX0');
+    await assertSucceeds(setDoc(ref, entry()));
+    await assertSucceeds(updateDoc(ref, { deletedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { docId: 'p9', path: 'projects/p9' }));
+    await assertFails(updateDoc(ref, { kind: 'task' }));
+    await assertFails(deleteDoc(ref));
+  });
+
+  it('denies another user', async () => {
+    const db = testEnv.authenticatedContext(OTHER_UID).firestore();
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'refs', 'PJ-7K2QX0'), entry()));
+  });
+});
+
+describe('weekPriorities and exports (Time file, brief 3 Dec 2026)', () => {
+  beforeEach(async () => {
+    await seedActiveUser(ACTIVE_UID);
+  });
+
+  it('keeps a week priority ranked 1 to 3', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    const ref = doc(db, 'users', ACTIVE_UID, 'weekPriorities', 'w1');
+    await assertSucceeds(setDoc(ref, { week: '2026-W50', rank: 1, title: 'Ship the site', status: 'Open' }));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'weekPriorities', 'w2'), { week: '2026-W50', rank: 4, title: 'Too many', status: 'Open' }));
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  it('lets an export snapshot change only its Plan your week stage', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    const ref = doc(db, 'users', ACTIVE_UID, 'exports', 'e1');
+    await assertSucceeds(setDoc(ref, { mode: 'time', schema: 'dreda-time/1', week: '2026-W50', timeZone: 'Africa/Douala', sheets: { tasks: [] }, stage: 'exported', createdAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { stage: 'promptCopied', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { sheets: { tasks: [{ id: 'TK-AAAAA1', values: {} }] } }));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'e2'), { mode: 'both', sheets: {} }));
+  });
+
+  it('keeps a long export snapshot in pages that never change', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    const part = doc(db, 'users', ACTIVE_UID, 'exports', 'm1', 'parts', 'p000');
+    await assertSucceeds(setDoc(part, { sheet: 'transactions', index: 0, rows: [{ id: 'TX-AAAAA1', values: { amount: 4500 } }] }));
+    await assertSucceeds(setDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'm1'), { mode: 'money', schema: 'dreda-money/1', timeZone: 'Africa/Douala', sheets: {}, parts: 1, createdAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(part));
+    await assertFails(updateDoc(part, { rows: [] }));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'm1', 'parts', 'p001'), { sheet: 'transactions', index: 1, rows: [], extra: true }));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'm1', 'parts', 'p002'), { sheet: 'transactions', index: '2', rows: [] }));
+    const other = testEnv.authenticatedContext(OTHER_UID).firestore();
+    await assertFails(getDoc(doc(other, 'users', ACTIVE_UID, 'exports', 'm1', 'parts', 'p000')));
+    await assertFails(setDoc(doc(other, 'users', ACTIVE_UID, 'exports', 'm1', 'parts', 'p009'), { sheet: 'transactions', index: 9, rows: [] }));
+  });
+
+  it('denies another user', async () => {
+    const db = testEnv.authenticatedContext(OTHER_UID).firestore();
+    await assertFails(getDoc(doc(db, 'users', ACTIVE_UID, 'exports', 'e1')));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'weekPriorities', 'w1'), { week: '2026-W50', rank: 1, title: 'x', status: 'Open' }));
   });
 });
 

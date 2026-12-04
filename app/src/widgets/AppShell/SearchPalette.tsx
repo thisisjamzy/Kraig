@@ -6,12 +6,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeftRight, CheckSquare, FileText, Search, ShoppingBasket } from 'lucide-react';
+import { ArrowLeftRight, CheckSquare, FileText, Hash, Search, ShoppingBasket } from 'lucide-react';
 import { limit, orderBy, query, where } from 'firebase/firestore';
 import { PAGE_TREE, MODE_LABEL } from '@/src/shared/config/pageTree';
 import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
 import { bucketsRef, tasksRef, transactionsRef } from '@/src/shared/firestore/refs';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
+import { useRefSearch } from '@/src/shared/refs/useRefSearch';
 import type { FirestoreBucket, FirestoreTask, FirestoreTransaction } from '@/src/shared/firestore/types';
 import styles from './Sidebar.module.css';
 
@@ -38,7 +39,14 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
   );
   const { data: tasks } = useFirestoreCollection<FirestoreTask>(useMemo(() => (uid ? query(tasksRef(uid), where('done', '==', false), limit(300)) : null), [uid]));
 
+  const byRef = useRefSearch(uid, text.trim());
+
   const results = useMemo<Result[]>(() => {
+    // An ID opens its record, first in the list.
+    const idHit: Result[] =
+      byRef.state === 'found'
+        ? [{ id: `ref-${byRef.ref}`, group: 'ID', label: byRef.label, hint: byRef.ref, href: byRef.href, icon: Hash }]
+        : [];
     const q = text.trim().toLowerCase();
     const match = (s: string) => !q || s.toLowerCase().includes(q);
     const pages: Result[] = (['money', 'time'] as const).flatMap((mode) =>
@@ -47,6 +55,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
         .map((p) => ({ id: `page-${mode}-${p.id}`, group: 'Pages', label: p.label, hint: MODE_LABEL[mode], href: p.href, icon: p.icon }))
     );
     if (!q) return pages;
+    if (idHit.length) return [...idHit, ...pages];
     const bucketHits: Result[] = buckets
       .filter((b) => match(b.name))
       .slice(0, 8)
@@ -67,7 +76,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
       .slice(0, 8)
       .map((t) => ({ id: `task-${t.id}`, group: 'Tasks', label: t.title, hint: 'Task', href: `/tasks/${t.id}/edit`, icon: CheckSquare }));
     return [...pages, ...bucketHits, ...txHits, ...taskHits];
-  }, [text, buckets, transactions, tasks]);
+  }, [text, buckets, transactions, tasks, byRef]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -89,7 +98,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
           <input
             ref={inputRef}
             value={text}
-            placeholder="Search pages, baskets, transactions and tasks"
+            placeholder="Search pages, baskets, transactions, tasks or an ID"
             aria-label="Search"
             onChange={(e) => {
               setText(e.target.value);
@@ -130,7 +139,13 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
               </li>
             );
           })}
-          {!results.length && <li className={styles.paletteEmpty}>Nothing matches “{text}”.</li>}
+          {byRef.state === 'looking' && <li className={styles.paletteEmpty}>Looking for {byRef.ref}…</li>}
+          {byRef.state === 'notFound' && (
+            <li className={styles.paletteEmpty}>
+              {byRef.ref}: {byRef.message}
+            </li>
+          )}
+          {!results.length && byRef.state === 'none' && <li className={styles.paletteEmpty}>Nothing matches “{text}”.</li>}
         </ul>
       </div>
     </div>

@@ -795,6 +795,32 @@
   cursor: pointer;
 }
 
+.sheetList button:disabled {
+  color: var(--color-text-secondary);
+}
+
+/* A link styled as a sheet row (Money files: Import). */
+.sheetLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 50px;
+  padding: 0 12px;
+  border-radius: 14px;
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  text-decoration: none;
+}
+
+.sheetLink:hover {
+  background: var(--color-surface);
+}
+
+.sheetLink:focus-visible {
+  outline: 2px solid var(--p-blue, var(--color-brand));
+  outline-offset: 2px;
+}
+
 .sheetList button[aria-pressed='true'],
 .sheetList button:hover {
   background: var(--color-surface);

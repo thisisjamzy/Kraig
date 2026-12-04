@@ -141,6 +141,8 @@ export function useLogic(id: string, opts: { transfer?: boolean; assign?: boolea
   return {
     /** The transaction or transfer id (for Duplicate). */
     id,
+    /** Its short ID ("TX-7K2QXM"), shown last on the page. */
+    recordRef: (transaction ?? transferDoc)?.ref ?? null,
     view,
     currency: ctx.display,
     isTransfer,

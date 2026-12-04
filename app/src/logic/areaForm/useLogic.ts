@@ -6,13 +6,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { serverTimestamp, updateDoc } from 'firebase/firestore';
 import { useFirestoreDoc } from '@/src/shared/firestore/hooks';
 import { areaRef } from '@/src/shared/firestore/refs';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { PROJECT_COLORS } from '@/src/viewmodels/projects';
 import type { FirestoreArea } from '@/src/shared/firestore/types';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
+import { setDocWithRef } from '@/src/shared/refs/registry';
 
 export function useLogic(areaId?: string) {
   const isEditing = Boolean(areaId);
@@ -57,7 +58,7 @@ export function useLogic(areaId?: string) {
         router.replace(`/areas/${areaId}`);
       } else {
         const id = crypto.randomUUID();
-        await setDoc(areaRef(uid, id), { ...fields, archived: false, createdAt: serverTimestamp() });
+        await setDocWithRef(uid, 'area', areaRef(uid, id), { ...fields, archived: false, createdAt: serverTimestamp() });
         router.replace(`/areas/${id}`);
       }
     } catch (error) {

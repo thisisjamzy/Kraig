@@ -7,6 +7,7 @@
 // enough list to recompute live on every read.
 
 import type { FirestoreTask } from './types';
+import { dueBy } from '@/src/viewmodels/deadline';
 
 export interface TaskInsight {
   id: string;
@@ -36,6 +37,11 @@ function toInsight(task: FirestoreTask & { id: string }): TaskInsight | null {
   };
 }
 
+/** Its deadline when it has one, else its schedule's end (viewmodels/deadline.ts). */
+function dueOf(t: FirestoreTask): Date | null {
+  return dueBy(t, t.dueDate ? t.dueDate.toDate() : null);
+}
+
 function startOfDay(date: Date) {
   const d = new Date(date);
   d.setHours(0, 0, 0, 0);
@@ -45,7 +51,7 @@ function startOfDay(date: Date) {
 export function overdueTasks(tasks: (FirestoreTask & { id: string })[]): TaskInsight[] {
   const today = startOfDay(new Date());
   return tasks
-    .filter((t) => !t.done && t.dueDate && t.dueDate.toDate() < today)
+    .filter((t) => !t.done && t.dueDate && dueOf(t)! < today)
     .map(toInsight)
     .filter((t): t is TaskInsight => t !== null)
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
@@ -56,7 +62,7 @@ export function dueTodayTasks(tasks: (FirestoreTask & { id: string })[]): TaskIn
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
   return tasks
-    .filter((t) => !t.done && t.dueDate && t.dueDate.toDate() >= today && t.dueDate.toDate() < tomorrow)
+    .filter((t) => !t.done && t.dueDate && dueOf(t)! >= today && dueOf(t)! < tomorrow)
     .map(toInsight)
     .filter((t): t is TaskInsight => t !== null)
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
@@ -69,7 +75,7 @@ export function dueSoonTasks(tasks: (FirestoreTask & { id: string })[], days: nu
   const horizon = new Date(today);
   horizon.setDate(horizon.getDate() + days);
   return tasks
-    .filter((t) => !t.done && t.dueDate && t.dueDate.toDate() >= tomorrow && t.dueDate.toDate() < horizon)
+    .filter((t) => !t.done && t.dueDate && dueOf(t)! >= tomorrow && dueOf(t)! < horizon)
     .map(toInsight)
     .filter((t): t is TaskInsight => t !== null)
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());

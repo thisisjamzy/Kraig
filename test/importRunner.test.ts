@@ -5,7 +5,10 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { planTaskList, type ExistingLists, type PlanOptions } from '../app/src/shared/import/taskList';
 import { buildImportPlan, CHUNK, rollbackImport, runImport, settleWriting, type PlanDocs, type RollbackIO } from '../app/src/shared/import/importRunner';
-import { planFromLog, type ImportPlan, type StoredLog, type StoredPage, type WriteOp } from '../app/src/shared/import/importLog';
+import { newRef } from '../app/src/shared/refs/format';
+import { FieldValue, Timestamp } from 'firebase/firestore';
+import { planRefs } from '../app/src/shared/refs/registry';
+import { logCreateOps, planFromLog, type ImportPlan, type StoredLog, type StoredPage, type WriteOp } from '../app/src/shared/import/importLog';
 
 const today = { y: 2026, m: 11, d: 24 };
 const existing: ExistingLists = {
@@ -278,5 +281,131 @@ describe('running', () => {
         assert.deepEqual([d.areaId, d.bucketId], [project.areaId, project.folderId]);
       }
     }
+  });
+});
+
+describe('record refs (brief 3 Dec 2026, data workflow, 1.2)', () => {
+  function makeRefPlan(rows: Record<string, unknown>[]): ImportPlan {
+    const tasks = planTaskList(rows, existing, options());
+    let n = 0;
+    let r = 0;
+    return buildImportPlan({
+      uid: 'u',
+      importId: 'imp',
+      fileName: 'tasks.xlsx',
+      tasks: tasks.tasks.filter((t) => t.include),
+      nodes: { areas: tasks.areas, folders: tasks.folders, projects: tasks.projects },
+      existingProjects: { budget: { areaId: 'work', bucketId: 'admin' } },
+      newId: () => `id${++n}`,
+      defaultFolderId: (a) => `default-${a}`,
+      docs,
+      refs: {
+        next: (kind) => `${kind}-${++r}`,
+        entry: (kind, collection, docId, path) => ({ kind, collection, docId, path }),
+      },
+    });
+  }
+
+  test('every new task and place gets a ref and a registry entry in the same chunk, and the count includes them', async () => {
+    const plan = makeRefPlan(file180());
+    const db = fakeDb();
+    await runImport(plan, db.io, noStop, { fresh: true });
+    assert.equal(plan.counts.writes, db.writes());
+    // 180 tasks, 1 area, its default folder, 2 folders, 3 projects.
+    assert.equal(plan.counts.parts.refs, 180);
+    const entries = [...db.store.keys()].filter((p) => p.startsWith('users/u/refs/'));
+    assert.equal(entries.length, 180 + 1 + 1 + 2 + 3);
+    for (const path of db.tasks()) {
+      const ref = db.store.get(path)!.ref as string;
+      assert.ok(ref, path);
+      const entry = db.store.get(`users/u/refs/${ref}`)!;
+      assert.equal(`users/u/${entry.path}`, path);
+      assert.equal(entry.collection, 'tasks');
+    }
+    // A place's entry lands in the batch that writes the place.
+    for (const batch of db.batches) {
+      for (const op of batch) {
+        if (op.type !== 'set' || typeof op.data.ref !== 'string') continue;
+        assert.ok(batch.some((o) => o.path === `users/u/refs/${op.data.ref}`), `${op.path} without its entry`);
+      }
+    }
+  });
+
+  test('rolling back marks the removed tasks\' refs deleted, never removing the entries', async () => {
+    const plan = makeRefPlan(file180().slice(0, 40));
+    const db = fakeDb();
+    await runImport(plan, db.io, noStop, { fresh: true });
+    await rollbackImport(plan, db.io);
+    assert.equal(db.tasks().length, 0);
+    const taskEntries = [...db.store.entries()].filter(([p, d]) => p.startsWith('users/u/refs/') && d.collection === 'tasks');
+    assert.equal(taskEntries.length, 40);
+    for (const [, d] of taskEntries) assert.equal(d.deletedAt, 'now');
+  });
+
+  test('a ref taken by another device: the chunk is retried with new refs, and the log keeps the refs really written', async () => {
+    const tasks = planTaskList(file180().slice(0, 30), existing, options());
+    let n = 0;
+    const plan = buildImportPlan({
+      uid: 'u',
+      importId: 'imp',
+      fileName: 'tasks.xlsx',
+      tasks: tasks.tasks.filter((t) => t.include),
+      nodes: { areas: tasks.areas, folders: tasks.folders, projects: tasks.projects },
+      existingProjects: { budget: { areaId: 'work', bucketId: 'admin' } },
+      newId: () => `id${++n}`,
+      defaultFolderId: (a) => `default-${a}`,
+      docs,
+      refs: { next: (kind) => newRef(kind), entry: (kind, collection, docId, path) => ({ kind, collection, docId, path }) },
+    });
+    const taken = plan.items[0].data.ref as string;
+    const db = fakeDb();
+    const commit = db.io.commit;
+    db.io.commit = async (ops) => {
+      if (ops.some((o) => o.type === 'set' && o.path === `users/u/refs/${taken}`)) throw Object.assign(new Error('taken'), { code: 'permission-denied' });
+      return commit(ops);
+    };
+    await runImport(plan, db.io, noStop, { fresh: true });
+    const first = plan.items[0];
+    assert.equal(first.status, 'imported');
+    assert.notEqual(first.data.ref, taken);
+    assert.equal(db.store.get(`users/u/tasks/${first.id}`)!.ref, first.data.ref);
+    assert.ok(db.store.get(`users/u/refs/${first.data.ref}`));
+    assert.equal(db.store.get(`users/u/refs/${taken}`), undefined);
+    // The log page holds the new ref, so Undo marks the right entry.
+    const page = db.store.get('users/u/settings/import-imp-items-0')!;
+    assert.equal((page[`items.${first.id}.data`] as Record<string, unknown>).ref, first.data.ref);
+    assert.equal(plan.items.filter((i) => i.status === 'imported').length, plan.items.length);
+  });
+
+  test('without refs the plan is as before', () => {
+    const plan = makePlan(file180());
+    assert.equal(plan.counts.parts.refs, undefined);
+    assert.equal(plan.items[0].data.ref, undefined);
+  });
+
+  test('the real registry entries keep the log plain: no serverTimestamp() in it (Firestore refuses one inside an array)', () => {
+    const tasks = planTaskList(file180().slice(0, 5), existing, options());
+    let n = 0;
+    const plan = buildImportPlan({
+      uid: 'u',
+      importId: 'imp',
+      fileName: 'tasks.xlsx',
+      tasks: tasks.tasks.filter((t) => t.include),
+      nodes: { areas: tasks.areas, folders: tasks.folders, projects: tasks.projects },
+      existingProjects: { budget: { areaId: 'work', bucketId: 'admin' } },
+      newId: () => `id${++n}`,
+      defaultFolderId: (a) => `default-${a}`,
+      docs,
+      refs: planRefs,
+    });
+    assert.ok(plan.items.some((i) => i.refOps?.length));
+    const sentinels: string[] = [];
+    const walk = (v: unknown, at: string) => {
+      if (v instanceof FieldValue) sentinels.push(at);
+      else if (Array.isArray(v)) v.forEach((x, k) => walk(x, `${at}[${k}]`));
+      else if (v && typeof v === 'object' && !(v instanceof Timestamp)) for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`);
+    };
+    for (const op of logCreateOps(plan, 'now')) if (op.type !== 'delete') walk(op.data, op.path);
+    assert.deepEqual(sentinels, []);
   });
 });

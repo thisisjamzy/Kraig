@@ -5,6 +5,9 @@
 import type { Timestamp } from 'firebase/firestore';
 
 export interface FirestoreAccount {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   type: string;
@@ -92,6 +95,9 @@ export interface FeeSchedule {
 }
 
 export interface FirestoreCategory {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   transactionType: 'Expense' | 'Income' | 'Savings';
@@ -102,6 +108,9 @@ export interface FirestoreCategory {
 }
 
 export interface FirestoreTransaction {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string; // the client-generated id, see PRD-FIREBASE.md section 7
   date: Timestamp;
   type: string;
@@ -192,6 +201,9 @@ export function countsInFigures(transaction: { excluded?: boolean }): boolean {
 }
 
 export interface FirestoreTransfer {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   date: Timestamp;
   description: string;
@@ -528,6 +540,9 @@ export interface FirestoreTaskTypesSettings {
  * progress bar.
  */
 export interface FirestoreBucket {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   description: string;
@@ -605,6 +620,9 @@ export interface FirestoreBucket {
  * transaction/transfer itself never needs to know about the bucket.
  */
 export interface FirestoreBucketLineItem {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   goalId: string;
   name: string;
@@ -936,6 +954,9 @@ export type DebtStatus = 'active' | 'forgiven' | 'cancelled' | 'planned' | 'not_
 export type PlannedDebtConfidence = 'confirmed' | 'likely' | 'uncertain';
 
 export interface FirestoreDebt {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   description: string;
@@ -1094,6 +1115,9 @@ export interface FirestoreReconciliation {
 // ---------------------------------------------------------------------
 
 export interface FirestoreArea {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   emoji: string | null; // optional, user-picked — viewmodels/projects.ts's EMOJI_OPTIONS
@@ -1112,6 +1136,9 @@ export interface FirestoreArea {
 // shape as FirestoreArea, deliberately, so the create/edit screens can
 // reuse the same form pattern.
 export interface FirestoreSection {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   emoji: string | null;
@@ -1162,6 +1189,9 @@ export interface FirestoreInsightsSettings {
 }
 
 export interface FirestoreProject {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   name: string;
   emoji: string | null;
@@ -1239,6 +1269,9 @@ export interface TaskSubtask {
 }
 
 export interface FirestoreTask {
+  // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
+  // the record is created with one or backfilled.
+  ref?: string | null;
   id: string;
   title: string;
   emoji: string | null;
@@ -1332,6 +1365,10 @@ export interface FirestoreTask {
   originalStartTime?: Timestamp | null;
   // Set when the task is cancelled, cleared if it's reopened.
   cancelledAt?: Timestamp | null;
+  // The deadline, "YYYY-MM-DD" (local): when it must be done by, apart from
+  // its time block (startTime/dueDate). Overdue and due-soon checks read it
+  // first (src/viewmodels/deadline.ts). Absent = the block's end, as before.
+  deadline?: string | null;
   // Minutes it really took — the optional prompt after ticking it done.
   // Absent = assume the estimate (dueDate − startTime).
   actualMinutes?: number | null;
@@ -1523,4 +1560,53 @@ export interface FirestoreMigration {
   completedAt: Timestamp | null;
   reviewedAt: Timestamp | null;
   report: { kind: string; subject: string; detail: string }[];
+}
+
+// A priority for one week (brief 3 Dec 2026, data workflow, 2.2), up to
+// three per week: users/{uid}/weekPriorities/{id}. Tasks and projects link
+// to it by ref in linkedRefs (a task's Week priority cell in the Time file).
+export type WeekPriorityStatus = 'Open' | 'Done' | 'Dropped';
+export interface FirestoreWeekPriority {
+  id: string;
+  ref?: string | null;
+  week: string; // ISO week, "2026-W50"
+  rank: number; // 1 to 3
+  title: string;
+  doneWhen?: string;
+  linkedRefs?: string[];
+  status: WeekPriorityStatus;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+// One Time or Money export (brief 3 Dec 2026, data workflow, 3.3 and 6.1):
+// users/{uid}/exports/{exportId}. Keeps the editable values of every row as
+// exported, so the import can tell what the file changed from what changed
+// in Dreda since. Also where Plan your week remembers its step.
+export interface ExportSnapshotRow {
+  id: string;
+  values: Record<string, string | number | null>;
+}
+export interface FirestoreExportSnapshot {
+  id: string;
+  mode: 'time' | 'money';
+  schema: string;
+  week?: string | null;
+  range?: string | null;
+  // A Money export's months and the month its plan changes apply from (yyyy-mm).
+  from?: string | null;
+  to?: string | null;
+  appliesFrom?: string | null;
+  timeZone: string;
+  weekHours?: string | null;
+  // Sheet key (areas, folders, projects, recurring, tasks, priorities) → rows.
+  /** Every row's exported values; empty when the rows are in `parts` pages. */
+  sheets: Record<string, ExportSnapshotRow[]>;
+  /** A long export: how many pages in exports/{id}/parts hold the rows (snapshotStore.ts). */
+  parts?: number;
+  counts?: Record<string, number>;
+  // Plan your week: exported, promptCopied, imported, dismissed.
+  stage?: 'exported' | 'promptCopied' | 'imported' | 'dismissed';
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
 }

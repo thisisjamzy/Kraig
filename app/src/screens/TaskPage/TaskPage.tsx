@@ -27,6 +27,8 @@ import { ImportanceTag, ProjectLabel, STATUS_COLOR, TaskCheck, TYPE_COLOR } from
 import { Tag } from '@/src/widgets/TaskDb/Tag';
 import { useBreadcrumb, useOwnsTitle } from '@/src/widgets/AppShell/breadcrumb';
 import styles from './TaskPage.module.css';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
+import { occurrenceRef } from '@/src/shared/refs/format';
 
 function findTask(db: TasksDb, id: string): TaskItem | null {
   const occurrence = parseOccurrenceId(id);
@@ -38,6 +40,12 @@ function findTask(db: TasksDb, id: string): TaskItem | null {
 }
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/** A task's short ID; one copy of a repeating task is its series' ref and the date. */
+function recordRefOf(item: { ref?: string | null; occurrenceKey?: string }, series: { ref?: string | null } | null): string | null {
+  const ref = series?.ref ?? item.ref ?? null;
+  return ref && item.occurrenceKey ? occurrenceRef(ref, item.occurrenceKey) : ref;
+}
 
 /** The task page's body (title, properties, subtasks, notes). */
 export function TaskPageBody({ taskId, db }: { taskId: string; db: TasksDb }) {
@@ -179,6 +187,7 @@ export function TaskPageBody({ taskId, db }: { taskId: string; db: TasksDb }) {
       )}
       <Subtasks row={row} list={item.subtasks ?? series?.subtasks ?? []} db={db} />
       <Notes row={row} db={db} />
+      <RecordId value={recordRefOf(item, series)} />
       {timeEditor && <TimeEditor anchor={timeEditor} row={row} onClose={() => setTimeEditor(null)} onSave={(start, end, allDay) => run(() => db.actions.setTimes(row, start, end, allDay))} />}
     </div>
   );

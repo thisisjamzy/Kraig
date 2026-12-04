@@ -19,8 +19,9 @@
 //      only those that still carry this importId), 20 at a time, newest
 //      first; then each new place, if nothing else is in it.
 
-import { itemOps, logCreateOps, pageCount, placeStatusData, statusOp, type ImportPlan, type ItemStatus, type PlaceKind, type PlaceSpec, type PlaceStatus, type PlanCounts, type PlanItem, type WriteOp } from './importLog';
+import { itemOps, logCreateOps, logPath, pageCount, pageOf, pagePath, placeStatusData, statusOp, type ImportPlan, type ItemStatus, type PlaceKind, type PlaceSpec, type PlaceStatus, type PlanCounts, type PlanItem, type WriteOp } from './importLog';
 import type { Node, PlannedTask } from './taskList';
+import { newRef, parseRef } from '@/src/shared/refs/format';
 
 export const CHUNK = 20;
 
@@ -52,15 +53,40 @@ export interface BuildPlanInput {
   /** Existing areas' colour index, to colour new folders in them. */
   areaColorIndex?: Record<string, number>;
   docs: PlanDocs;
+  /** Record refs (src/shared/refs): when given, every new task and place
+   *  gets a ref on its document and a registry entry in the same chunk. */
+  refs?: PlanRefs;
+}
+
+export type PlanRefKind = 'area' | 'folder' | 'project' | 'task' | 'recurring';
+
+export interface PlanRefs {
+  next(kind: PlanRefKind): string;
+  /** The registry entry's data for a record at `path` (under users/{uid}). */
+  entry(kind: PlanRefKind, collection: string, docId: string, path: string): Record<string, unknown>;
 }
 
 const taskPath = (uid: string, id: string) => `users/${uid}/tasks/${id}`;
 const areaPath = (uid: string, id: string) => `users/${uid}/areas/${id}`;
 const folderPath = (uid: string, id: string) => `users/${uid}/buckets/${id}`;
 const projectPath = (uid: string, id: string) => `users/${uid}/projects/${id}`;
+const refPath = (uid: string, ref: string) => `users/${uid}/refs/${ref}`;
+
+/** A new record's set op with its ref, and the registry entry for it. */
+function withRef(uid: string, refs: PlanRefs | undefined, kind: PlanRefKind, path: string, data: Record<string, unknown>): WriteOp[] {
+  if (!refs) return [{ type: 'set', path, data }];
+  const ref = refs.next(kind);
+  const parts = path.split('/');
+  const docId = parts[parts.length - 1];
+  const collection = parts[parts.length - 2];
+  return [
+    { type: 'set', path, data: { ...data, ref } },
+    { type: 'set', path: refPath(uid, ref), data: refs.entry(kind, collection, docId, parts.slice(2).join('/')) },
+  ];
+}
 
 export function buildImportPlan(input: BuildPlanInput): ImportPlan {
-  const { uid, importId, fileName, tasks, nodes, existingProjects, newId, defaultFolderId, docs } = input;
+  const { uid, importId, fileName, tasks, nodes, existingProjects, newId, defaultFolderId, docs, refs } = input;
   const byKey = new Map<string, Node>([...nodes.areas, ...nodes.folders, ...nodes.projects].map((n) => [n.key, n]));
   const ids = new Map<string, string>();
   const places: Record<string, PlaceSpec & { status: PlaceStatus }> = {};
@@ -93,8 +119,8 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
         defaultFolderId: def,
         status: 'waiting',
         ops: [
-          { type: 'set', path: areaPath(uid, id), data: docs.area({ id, name: node.name, colorIndex }) },
-          { type: 'set', path: folderPath(uid, def), data: docs.defaultFolder({ id: def, areaId: id, areaColorIndex: colorIndex }) },
+          ...withRef(uid, refs, 'area', areaPath(uid, id), docs.area({ id, name: node.name, colorIndex })),
+          ...withRef(uid, refs, 'folder', folderPath(uid, def), docs.defaultFolder({ id: def, areaId: id, areaColorIndex: colorIndex })),
         ],
       };
       return id;
@@ -109,7 +135,7 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
       }
       const id = newId();
       ids.set(key, id);
-      places[id] = { id, kind, name: node.name, areaId, folderId: null, status: 'waiting', ops: [{ type: 'set', path: folderPath(uid, id), data: docs.folder({ id, name: node.name, areaId, areaColorIndex: colorOf.get(areaId) ?? 0 }) }] };
+      places[id] = { id, kind, name: node.name, areaId, folderId: null, status: 'waiting', ops: withRef(uid, refs, 'folder', folderPath(uid, id), docs.folder({ id, name: node.name, areaId, areaColorIndex: colorOf.get(areaId) ?? 0 })) };
       return id;
     }
     const folderNode = byKey.get(node.parentKey!)!;
@@ -117,7 +143,7 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
     const areaId = idOf(folderNode.parentKey!, 'area');
     const id = newId();
     ids.set(key, id);
-    places[id] = { id, kind, name: node.name, areaId, folderId, status: 'waiting', ops: [{ type: 'set', path: projectPath(uid, id), data: docs.project({ id, name: node.name, areaId, folderId, colorIndex: newProjects++ }) }] };
+    places[id] = { id, kind, name: node.name, areaId, folderId, status: 'waiting', ops: withRef(uid, refs, 'project', projectPath(uid, id), docs.project({ id, name: node.name, areaId, folderId, colorIndex: newProjects++ })) };
     return id;
   }
 
@@ -136,7 +162,9 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
     creates.forEach((id) => claimed.add(id));
     const names = [byKey.get(t.areaKey)!.name, byKey.get(t.folderKey)!.name, byKey.get(t.projectKey)!.name];
     const id = newId();
-    items.push({ id, order: items.length, label: t.title, where: names.join(' / '), sourceRow: t.rowNumber, projectId, needs, creates, data: docs.task(t, where), status: 'waiting', error: null, created: [] });
+    const data = docs.task(t, where);
+    const [taskOp, ...refOps] = withRef(uid, refs, data.rrule ? 'recurring' : 'task', taskPath(uid, id), data);
+    items.push({ id, order: items.length, label: t.title, where: names.join(' / '), sourceRow: t.rowNumber, projectId, needs, creates, data: (taskOp as { data: Record<string, unknown> }).data, ...(refOps.length ? { refOps } : {}), status: 'waiting', error: null, created: [] });
   }
 
   const plan: ImportPlan = { uid, importId, fileName, items, places, counts: { tasks: 0, newAreas: 0, newFolders: 0, newProjects: 0, writes: 0, chunks: 0, parts: { tasks: 0, places: 0, log: 0 } } };
@@ -149,7 +177,9 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
  * same operations the run sends:
  *   tasks   one per task;
  *   places  a new area two (the area and its default folder), a new folder
- *           one, a new project one;
+ *           one, a new project one; each one more for its ref's registry
+ *           entry when refs are on;
+ *   refs    one registry entry per task when refs are on;
  *   log     the log and its pages before the start, per chunk the "writing"
  *           mark and the "imported" mark (in the chunk's batch), and the
  *           final status.
@@ -159,12 +189,14 @@ export function countPlan(plan: ImportPlan): PlanCounts {
   const chunks = Math.ceil(plan.items.length / CHUNK);
   let log = logCreateOps(plan, null).length + 1;
   let placeWrites = 0;
+  let refWrites = 0;
   const created = new Set<string>();
   for (let i = 0; i < plan.items.length; i += CHUNK) {
     const chunk = plan.items.slice(i, i + CHUNK);
     const built = chunkOps(plan, chunk, created);
     built.placeIds.forEach((id) => created.add(id));
     placeWrites += built.placeWrites;
+    refWrites += built.refWrites;
     log += itemOps(plan, chunk.map((item) => ({ item, status: 'writing' as ItemStatus }))).length + built.logWrites;
   }
   return {
@@ -172,9 +204,9 @@ export function countPlan(plan: ImportPlan): PlanCounts {
     newAreas: places.filter((p) => p.kind === 'area').length,
     newFolders: places.filter((p) => p.kind === 'folder').length,
     newProjects: places.filter((p) => p.kind === 'project').length,
-    writes: plan.items.length + placeWrites + log,
+    writes: plan.items.length + placeWrites + refWrites + log,
     chunks,
-    parts: { tasks: plan.items.length, places: placeWrites, log },
+    parts: { tasks: plan.items.length, places: placeWrites, log, ...(refWrites ? { refs: refWrites } : {}) },
   };
 }
 
@@ -184,6 +216,7 @@ export function chunkOps(plan: ImportPlan, chunk: PlanItem[], alreadyCreated: Se
   const placeIds: string[] = [];
   const createdBy = new Map<string, string[]>();
   let placeWrites = 0;
+  let refWrites = 0;
   const inChunk = new Set<string>();
   for (const item of chunk) {
     const mine: string[] = [];
@@ -198,13 +231,19 @@ export function chunkOps(plan: ImportPlan, chunk: PlanItem[], alreadyCreated: Se
       placeWrites += place.ops.length;
     }
     createdBy.set(item.id, mine);
-    ops.push({ type: 'set', path: taskPath(plan.uid, item.id), data: item.data });
+    if (item.write?.kind === 'update') ops.push({ type: 'update', path: item.write.path, data: item.write.fields ?? {} });
+    else ops.push({ type: 'set', path: item.write?.path ?? taskPath(plan.uid, item.id), data: item.data });
+    if (item.refOps) {
+      ops.push(...item.refOps);
+      refWrites += item.refOps.length;
+    }
+    if (item.write?.extra) ops.push(...item.write.extra);
   }
   const marks = itemOps(
     plan,
     chunk.map((item) => ({ item, status: 'imported' as ItemStatus, created: createdBy.get(item.id) ?? [] }))
   );
-  return { ops: [...ops, ...marks], placeIds, createdBy, placeWrites, logWrites: marks.length };
+  return { ops: [...ops, ...marks], placeIds, createdBy, placeWrites, refWrites, logWrites: marks.length };
 }
 
 // ---------------------------------------------------------------------------
@@ -252,6 +291,64 @@ export function failureText(caught: unknown): string {
   return 'This could not be saved.';
 }
 
+/** A ref taken by another record is refused by the rules as a permission error. */
+function isRefCollision(caught: unknown, ops: WriteOp[]): boolean {
+  const code = (caught as { code?: string } | null)?.code ?? '';
+  return code.includes('permission') && ops.some((o) => o.type === 'set' && /\/refs\/[^/]+$/.test(o.path));
+}
+
+/**
+ * Gives the not yet created records of a chunk new refs, after the chunk
+ * was refused because one was taken (another device claimed it between
+ * planning and writing). The plan is changed in place, and the returned
+ * ops put the same refs in the log, to be committed with the chunk, so
+ * Undo always marks the refs that were really written.
+ */
+export function rerefChunk(plan: ImportPlan, chunk: PlanItem[], created: Set<string>): WriteOp[] {
+  const swap = new Map<string, string>();
+  const fresh = (old: string) => {
+    if (!swap.has(old)) {
+      const parsed = parseRef(old);
+      swap.set(old, parsed.ok ? newRef(parsed.kind) : old);
+    }
+    return swap.get(old)!;
+  };
+  const rewrite = (ops: WriteOp[]): WriteOp[] =>
+    ops.map((o) => {
+      if (o.type !== 'set') return o;
+      const m = /^(.*\/refs\/)([^/]+)$/.exec(o.path);
+      if (m) return { ...o, path: m[1] + fresh(m[2]) };
+      const ref = (o.data as Record<string, unknown>).ref;
+      return typeof ref === 'string' ? { ...o, data: { ...o.data, ref: fresh(ref) } } : o;
+    });
+  const pages = new Map<number, Record<string, unknown>>();
+  const placeData: Record<string, unknown> = {};
+  for (const item of chunk) {
+    if (!item.refOps?.length) continue;
+    const ref = item.data.ref;
+    if (typeof ref === 'string') item.data = { ...item.data, ref: fresh(ref) };
+    item.refOps = rewrite(item.refOps);
+    const page = pages.get(pageOf(item.order)) ?? {};
+    page[`items.${item.id}.data`] = item.data;
+    page[`items.${item.id}.refOps`] = item.refOps;
+    pages.set(pageOf(item.order), page);
+    for (const id of item.needs) {
+      const place = plan.places[id];
+      if (!place || created.has(id) || place.status === 'created') continue;
+      const next = rewrite(place.ops);
+      if (next.some((o, k) => o !== place.ops[k])) {
+        place.ops = next;
+        placeData[`places.${id}.ops`] = next;
+      }
+    }
+  }
+  if (!swap.size) return [];
+  return [
+    ...[...pages].map(([n, data]) => ({ type: 'update' as const, path: pagePath(plan.uid, plan.importId, n), data })),
+    ...(Object.keys(placeData).length ? [{ type: 'update' as const, path: logPath(plan.uid, plan.importId), data: placeData }] : []),
+  ];
+}
+
 /**
  * Runs the import, or the items given (Retry failed, Resume). A fresh run
  * writes the log first. Mutates the plan's items and places as it goes and
@@ -269,17 +366,44 @@ export async function runImport(plan: ImportPlan, io: RunnerIO, hooks: RunHooks,
       stopped = true;
       break;
     }
-    const chunk = todo.slice(i, i + CHUNK);
+    let chunk = todo.slice(i, i + CHUNK);
     const started = Date.now();
+    // A Time file's record whose new parent did not go in waits with it: failed, not written.
+    const blocked = chunk.filter((item) => item.write && item.needs.some((id) => plan.items.find((x) => x.id === id)?.status === 'failed'));
+    if (blocked.length) {
+      for (const item of blocked) {
+        item.status = 'failed';
+        item.error = 'What it belongs to could not be saved.';
+      }
+      await io.commit(itemOps(plan, blocked.map((item) => ({ item, status: 'failed' as ItemStatus, error: item.error })))).catch(() => undefined);
+      chunk = chunk.filter((item) => !blocked.includes(item));
+      if (!chunk.length) {
+        hooks.onChunk?.(stateOf(plan), Date.now() - started);
+        continue;
+      }
+    }
     for (const item of chunk) {
       item.status = 'writing';
       item.error = null;
     }
     hooks.onChunkStart?.(stateOf(plan, chunk.map((c) => c.id)));
     await io.commit(itemOps(plan, chunk.map((item) => ({ item, status: 'writing' as ItemStatus }))));
-    const built = chunkOps(plan, chunk, created);
+    let built = chunkOps(plan, chunk, created);
     try {
-      await io.commit(built.ops);
+      // A taken ref: new refs for this chunk, written to the log in the
+      // same batch, up to three tries. Nothing was written by the refused one.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await io.commit(built.ops);
+          break;
+        } catch (refused) {
+          if (attempt >= 2 || plan.legacy || !isRefCollision(refused, built.ops)) throw refused;
+          const logOps = rerefChunk(plan, chunk, created);
+          if (!logOps.length) throw refused;
+          built = chunkOps(plan, chunk, created);
+          built = { ...built, ops: [...built.ops, ...logOps] };
+        }
+      }
       for (const item of chunk) {
         item.status = 'imported';
         item.created = built.createdBy.get(item.id) ?? [];
@@ -344,6 +468,11 @@ export async function rollbackImport(
   for (const chunk of chunks.reverse()) {
     hooks.onChunkStart?.(snapshot(chunk.map((c) => c.id)));
     const ops: WriteOp[] = chunk.map((item) => ({ type: 'delete', path: taskPath(plan.uid, item.id) }));
+    // A removed task's ref is never reused: its registry entry is marked.
+    for (const item of chunk) {
+      const ref = item.data?.ref;
+      if (typeof ref === 'string' && item.refOps?.length) ops.push({ type: 'update', path: refPath(plan.uid, ref), data: { deletedAt: io.now() } });
+    }
     if (!plan.legacy) ops.push(...itemOps(plan, chunk.map((item) => ({ item, status: 'removed' as ItemStatus }))));
     try {
       await io.commit(ops);

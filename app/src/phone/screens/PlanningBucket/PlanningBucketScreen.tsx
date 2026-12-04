@@ -42,6 +42,7 @@ import { ReceiptSheet } from '@/src/phone/screens/PlanningBucket/ReceiptSheet';
 import p from '@/src/phone/screens/Planning/Planning.module.css';
 import m from '@/src/phone/screens/Planning/Minimal.module.css';
 import adj from '@/src/phone/screens/PlanningBucket/Adjustments.module.css';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 type Group = ItemKind | 'income' | 'move';
 const GROUPS: Group[] = ['income', 'payment', 'allowance', 'set_aside', 'move'];
@@ -325,6 +326,7 @@ export function PlanningBucketView({ bucketId, b }: { bucketId: string; b: Retur
         </Modal>
       )}
       {receipt && <ReceiptSheet bucketId={bucketId} month={b.month} onClose={() => setReceipt(false)} />}
+      <RecordId value={b.bucket?.ref} />
       {closing && (
         <CloseBucketSheet
           month={monthTitle(b.month)}

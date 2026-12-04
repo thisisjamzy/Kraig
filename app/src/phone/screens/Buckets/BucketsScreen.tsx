@@ -72,7 +72,7 @@ export function BucketsScreen() {
             triggerIcon={<MoreHorizontal size={18} strokeWidth={2} />}
             items={[
               { key: 'archived', label: 'Archived baskets', icon: <Archive size={14} strokeWidth={2} />, onSelect: () => router.push('/settings/archived-baskets') },
-              { key: 'import', label: 'Import', icon: <Upload size={14} strokeWidth={2} />, onSelect: () => router.push('/settings/import?mode=restore') },
+              { key: 'import', label: 'Import', icon: <Upload size={14} strokeWidth={2} />, onSelect: () => router.push('/settings/money-import') },
               { key: 'print', label: 'Print', icon: <Printer size={14} strokeWidth={2} />, onSelect: () => window.print() },
             ]}
           />

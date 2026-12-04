@@ -20,6 +20,7 @@ import { Modal } from '@/src/widgets/Modal/Modal';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { BarRows, ColumnWaterfall, DailyLoad, LockGlyph } from './PlanCharts';
 import { ScenarioBar } from './ScenarioBar';
+import { PlanWeekSection } from '@/src/widgets/PlanWeek/PlanWeekSection';
 import p from './Planner.module.css';
 import { styleGuide } from '@/src/styles/tokens/styleGuide';
 
@@ -43,6 +44,8 @@ export function TimePlanPage({ logic, web = false }: { logic: TimePlanLogic; web
             Your recurring meetings are the <b>locked layer</b>: they happen every week and take their hours first. Set how many hours you work each day, spread your tasks over what is left, and check that every deadline is met. Nothing here changes your calendar until you send it.
           </p>
         </header>
+
+        <PlanWeekSection />
 
         <div className={p.controls}>
           <div className={p.seg} role="group" aria-label="Horizon">

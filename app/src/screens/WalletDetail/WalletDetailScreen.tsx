@@ -24,6 +24,8 @@ import { formatNumber } from '@/src/widgets/Database/format';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import styles from './WalletDetailScreen.module.css';
 import { styleGuide } from '@/src/styles/tokens/styleGuide';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
+import { walletRefOf } from '@/src/shared/refs/resolve';
 
 const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const longDay = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
@@ -181,6 +183,7 @@ export function WalletDetailScreen({ walletId }: { walletId: string }) {
             </Block>
 
             <BalanceChecks checks={v.checks} num={num} auditHref={auditHref} />
+            <RecordId value={walletRefOf(v.wallet)} />
         </div>
       )}
     </NotionPage>

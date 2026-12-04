@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getDoc, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
+import { getDoc, query, serverTimestamp, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { useFirestoreCollection, useFirestoreDoc } from '@/src/shared/firestore/hooks';
 import { useSections } from '@/src/shared/firestore/queries';
 import { areasRef, projectRef, tasksRef } from '@/src/shared/firestore/refs';
@@ -18,6 +18,7 @@ import { PROJECT_COLORS, DEFAULT_PRIORITY } from '@/src/viewmodels/projects';
 import type { FirestoreArea, FirestoreProject, FirestoreTask, Priority, ProjectStatus } from '@/src/shared/firestore/types';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
 import { showToast } from '@/src/widgets/Toast/Toast';
+import { setDocWithRef } from '@/src/shared/refs/registry';
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -132,7 +133,7 @@ export function useLogic(projectId?: string) {
 
       if (!projectId) {
         const id = crypto.randomUUID();
-        await setDoc(projectRef(uid, id), {
+        await setDocWithRef(uid, 'project', projectRef(uid, id), {
           ...fields,
           originalEndDate: fields.endDate,
           rescheduleCount: 0,

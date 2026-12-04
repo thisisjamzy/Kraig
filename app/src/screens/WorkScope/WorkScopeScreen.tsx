@@ -28,6 +28,7 @@ import { firstName, peopleOn } from '@/src/viewmodels/people';
 import { AboutCard, CardGrid, ContainerCard, HeaderActions, HueBar, HueTile, longDate, SectionHead, ViewTabs } from '@/src/screens/Organise/parts';
 import styles from '@/src/screens/Organise/Organise.module.css';
 import own from './WorkScopeScreen.module.css';
+import { RecordId } from '@/src/widgets/RecordId/RecordId';
 
 type View = 'overview' | 'folders' | 'projects' | 'tasks';
 const SHOWN = 5;
@@ -139,6 +140,7 @@ export function WorkScopeScreen(props: Scope) {
           />
         </div>
       </div>
+      <RecordId value={v.recordRef} />
       {archiving && (
         <ConfirmDialog
           tone="neutral"
