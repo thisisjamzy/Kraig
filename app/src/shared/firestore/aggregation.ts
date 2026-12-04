@@ -76,7 +76,7 @@ import type {
   ItemAutomation,
 } from './types';
 import { guardWrite } from './writeGuard';
-import { markRefDeleted, setDocWithRef, stampRef, runRefTransaction } from '@/src/shared/refs/registry';
+import { markRefDeleted, setDocWithRef, stampOrRestoreRef, stampRef, runRefTransaction } from '@/src/shared/refs/registry';
 
 /**
  * A basket link as stored: the basket and the item, never a month (brief 2
@@ -158,6 +158,9 @@ export interface CreateTransactionInput {
   // (below) respectively; every other caller leaves these undefined.
   isHistoricBackfill?: boolean;
   backfillBatchId?: string | null;
+  // An import's Undo bringing back a deleted transaction: its own ref, whose
+  // registry entry is marked live again instead of a new ref being made.
+  restoreRef?: string | null;
   isUnjustifiedAdjustment?: boolean;
   pairedTransferId?: string | null;
   // See FirestoreTransaction.isFrozenSavings (types.ts) — only ever true
@@ -244,7 +247,7 @@ export function writeTransactionContribution(
   const expense = convertedDelta < 0 ? -convertedDelta : 0;
 
   tx.set(transactionRef(uid, input.id), {
-    ref: stampRef(tx, uid, 'transaction', transactionRef(uid, input.id)),
+    ref: stampOrRestoreRef(tx, uid, 'transaction', transactionRef(uid, input.id), input.restoreRef),
     date: dateTimestamp,
     type: input.type,
     description: input.description,
@@ -861,6 +864,8 @@ export interface CreateTransferInput {
   // transaction-side convention; every other caller leaves these undefined.
   isHistoricBackfill?: boolean;
   backfillBatchId?: string | null;
+  // As CreateTransactionInput.restoreRef.
+  restoreRef?: string | null;
   bucketItem?: BucketItemLink | null;
   // A planned transfer's income line (viewmodels/plans/plannedTransfers.ts).
   fundingLineId?: string | null;
@@ -905,7 +910,7 @@ export function writeTransferContribution(
   assertNotBelowLocked(fromData, -(input.amount + charges));
 
   tx.set(transferRef(uid, input.id), {
-      ref: stampRef(tx, uid, 'transaction', transferRef(uid, input.id)),
+      ref: stampOrRestoreRef(tx, uid, 'transaction', transferRef(uid, input.id), input.restoreRef),
     date: dateTimestamp,
     description: input.description,
     fromAccountId: input.fromAccountId,

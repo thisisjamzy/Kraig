@@ -44,6 +44,10 @@ async function field(path: string, name: string): Promise<number | string | null
   if (!f) return null;
   return f.integerValue !== undefined ? Number(f.integerValue) : f.doubleValue !== undefined ? Number(f.doubleValue) : (f.stringValue ?? null);
 }
+async function raw(path: string): Promise<Record<string, Record<string, unknown>> | null> {
+  const res = await fetch(`${DB}/${path}`, { headers: { Authorization: 'Bearer owner' } });
+  return res.ok ? (((await res.json()) as { fields?: Record<string, Record<string, unknown>> }).fields ?? {}) : null;
+}
 async function count(collection: string): Promise<number> {
   const res = await fetch(`${DB}/${collection}?pageSize=300`, { headers: { Authorization: 'Bearer owner' } });
   return ((await res.json()) as { documents?: unknown[] }).documents?.length ?? 0;
@@ -92,7 +96,7 @@ async function main() {
   const browser = await chromium.launch();
   const problems: string[] = [];
   const notes: string[] = [];
-  for (const width of [320, 375, 768, 1024, 1440]) {
+  for (const width of (process.env.WIDTHS ?? '320,375,768,1024,1440').split(',').map(Number)) {
     await reseed();
     const context = await browser.newContext({ viewport: { width, height: width < 768 ? 812 : 900 }, acceptDownloads: true });
     const page = await context.newPage();
@@ -168,6 +172,49 @@ async function main() {
     const txBack = await count(`users/${uid}/transactions`);
     if (txBack !== 1) problems.push(`${width}: ${txBack} transactions after Undo, expected 1`);
     notes.push(`${width}: wallet ${after} after Apply, ${undone} after Undo; item ${amount} then ${back}; transactions ${txCount} then ${txBack}`);
+
+    // Delete a transaction from the file, then Undo: the same document and TX ID come back.
+    if (width === 1440) {
+      await page.goto(`${BASE}/settings/data`);
+      await page.getByText('Export months').first().waitFor({ timeout: 90_000 });
+      await settle(page);
+      const [again] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), page.locator('button', { hasText: /^Export$/ }).first().click()]);
+      const again1 = `${OUT}/money-export-delete.xlsx`;
+      await again.saveAs(again1);
+      const wb = XLSX.read(readFileSync(again1), { type: 'buffer', raw: true });
+      const tx = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Transactions'], { header: 1, raw: true, defval: '' });
+      const head = tx[0] as string[];
+      const commute = tx.find((r) => String(r[head.indexOf('Description')]).startsWith('Douala to Limbe'))!;
+      const txRef = String(commute[0]);
+      commute[head.findIndex((h) => String(h).startsWith('Action'))] = 'Delete';
+      wb.Sheets['Transactions'] = XLSX.utils.aoa_to_sheet(tx);
+      const deleteFile = `${OUT}/money-returned-delete.xlsx`;
+      writeFileSync(deleteFile, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+      await page.goto(`${BASE}/settings/money-import`);
+      await page.locator('input[type="file"]').waitFor({ state: 'attached', timeout: 90_000 });
+      await settle(page);
+      await page.locator('input[type="file"]').setInputFiles(deleteFile);
+      await page.locator('button', { hasText: /^Review \d+ row/ }).click({ timeout: 60_000 });
+      await page.locator('button', { hasText: /^Apply$/ }).click();
+      await page.locator('button', { hasText: 'Download report' }).waitFor({ timeout: 90_000 });
+      const gone = await raw(`users/${uid}/transactions/tx1`);
+      const entryDeleted = (await raw(`users/${uid}/refs/${txRef}`))?.deletedAt;
+      if (gone) problems.push('delete: tx1 still there after Apply');
+      if (!entryDeleted || 'nullValue' in entryDeleted) problems.push('delete: registry entry not marked deleted');
+      await page.locator('button', { hasText: /^Undo$/ }).click();
+      await page.locator('button', { hasText: 'Import a file again' }).waitFor({ timeout: 90_000 });
+      await shot('9-delete-undone');
+      const back = await raw(`users/${uid}/transactions/tx1`);
+      const entry = await raw(`users/${uid}/refs/${txRef}`);
+      const backRef = back?.ref?.stringValue;
+      if (!back) problems.push('delete undo: tx1 not back');
+      if (backRef !== txRef) problems.push(`delete undo: ref ${backRef}, expected ${txRef}`);
+      if (!entry || !('nullValue' in (entry.deletedAt ?? {}))) problems.push(`delete undo: registry deletedAt is ${JSON.stringify(entry?.deletedAt)}`);
+      if (entry?.docId?.stringValue !== 'tx1') problems.push('delete undo: registry no longer points at tx1');
+      const bal = await field(`users/${uid}/accounts/acc1`, 'currentBalance');
+      if (bal !== 246000) problems.push(`delete undo: wallet ${bal}, expected 246000`);
+      notes.push(`delete: tx1 ${back ? 'back' : 'missing'} with ${backRef}; registry deletedAt ${JSON.stringify(entry?.deletedAt)}; wallet ${bal}; description ${back?.description?.stringValue}`);
+    }
 
     // Full backup and Full restore, once.
     if (width === 1440) {

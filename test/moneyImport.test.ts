@@ -117,22 +117,25 @@ function review(sheets: Record<string, unknown[][]>, live: MoneyLive, snapshot: 
 const row = (rv: ReturnType<typeof review>, sheet: string, label: string) => rv.rows.find((r) => r.sheet === sheet && r.label === label)!;
 
 /** A fake store: records every call; creates hand back ids. */
-function fakeIO(failOn?: (op: string) => boolean) {
+/** A fake store: records every call; creates hand back ids; `read` returns what `store` holds (kind:id). */
+function fakeIO(failOn?: (op: string) => boolean, store: Map<string, Record<string, unknown>> = new Map()) {
   const calls: { op: string; args: unknown[] }[] = [];
   const logs: { key: string; status: string }[] = [];
   let n = 0;
   const rec = (op: string) => async (...args: unknown[]) => {
     calls.push({ op, args });
     if (failOn?.(op)) throw new Error(`refused ${op}`);
+    if (op === 'writeTransaction') store.set(`transaction:${args[1]}`, { ...(args[2] as object) });
     return op.startsWith('create') ? `new-${++n}` : undefined;
   };
   const io = new Proxy({} as MoneyIO, {
     get(_t, name: string) {
       if (name === 'log') return async (s: MoneyStep, status: string) => void logs.push({ key: s.key, status });
+      if (name === 'read') return async (r: { kind: string; id: string }) => store.get(`${r.kind}:${r.id}`) ?? null;
       return rec(name);
     },
   });
-  return { io, calls, logs };
+  return { io, calls, logs, store };
 }
 
 describe('Money export', () => {
@@ -248,6 +251,71 @@ describe('Money import: review', () => {
     assert.ok(r.tags.includes('duplicate'));
     assert.equal(r.selected, false);
     assert.equal(buildMoneySteps(rv, live).steps.length, 0);
+    // Ticked, it goes through: two identical fares on one day are both real.
+    const { steps } = buildMoneySteps(rv, live, { ticked: { [r.key]: true }, conflictPick: {} });
+    assert.deepEqual(steps.map((x) => x.op), ['createTransaction']);
+  });
+
+  test('two identical new transactions in one file are both added', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    for (let i = 0; i < 2; i++) newRow(sheets, 'Transactions', { Date: '20/11/2026', Type: 'Expense', Amount: 300, Wallet: 'Cash', Description: 'Bus fare', Category: 'Food' });
+    const rv = review(sheets, live, snapshot);
+    const fares = rv.rows.filter((x) => x.label === 'Bus fare');
+    assert.deepEqual(fares.map((x) => [x.kind, x.selected]), [['new', true], ['new', true]]);
+    assert.equal(buildMoneySteps(rv, live).steps.length, 2);
+  });
+
+  test('Undo of a deleted transaction puts back the same document and TX ID', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    setCell(sheets, 'Transactions', R.tx2, 'Action', 'Delete');
+    const rv = review(sheets, live, snapshot);
+    const { steps } = buildMoneySteps(rv, live);
+    assert.deepEqual(steps.map((x) => x.op), ['deleteTransaction']);
+    const { io, calls } = fakeIO();
+    const run = await runMoneySteps(steps, io);
+    assert.deepEqual(calls.map((c) => [c.op, c.args[0]]), [['deleteTransaction', 'tx2']]);
+    const { io: u, calls: uc } = fakeIO();
+    const report = await undoMoneySteps(steps, run, u);
+    assert.equal(report.undone, 1);
+    const [op, id, tx, ref, saved] = [uc[0].op, ...uc[0].args] as [string, string, { accountId: string; amount: number }, string, Record<string, unknown>];
+    assert.equal(op, 'restoreTransaction');
+    assert.equal(id, 'tx2', 'the same document');
+    assert.equal(ref, R.tx2, 'the same TX ID');
+    assert.equal(tx.accountId, 'cash');
+    assert.equal(tx.amount, 4500);
+    assert.equal(saved.description, 'Market', 'every stored field comes back');
+    assert.equal(saved.ref, R.tx2);
+  });
+
+  test('Undo leaves a transaction edited in Dreda after Apply and names it', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    setCell(sheets, 'Transactions', R.tx2, 'Amount', 5200);
+    setCell(sheets, 'Transactions', R.tx1, 'Description', 'Rent, November');
+    const rv = review(sheets, live, snapshot);
+    const { steps } = buildMoneySteps(rv, live);
+    assert.equal(steps.length, 2);
+    const store = new Map<string, Record<string, unknown>>();
+    const { io } = fakeIO(undefined, store);
+    const run = await runMoneySteps(steps, io);
+    // Edited in Dreda after the import.
+    store.set('transaction:tx2', { ...store.get('transaction:tx2'), amount: 6000 });
+    const { io: u, calls: uc } = fakeIO(undefined, store);
+    const report = await undoMoneySteps(steps, run, u);
+    assert.equal(report.undone, 1);
+    assert.deepEqual(report.kept.map((k) => [k.label, k.reason]), [['Market', 'Changed in Dreda since the import, so left as it is.']]);
+    assert.deepEqual(uc.filter((c) => c.op === 'writeTransaction').map((c) => c.args[1]), ['tx1'], 'only the untouched one is put back');
+  });
+
+  test('Debts have no Action column: they are deleted in Dreda only', async () => {
+    const exp = exportOf(liveData());
+    const debts = exp.workbook.sheets.find((x) => x.def.name === 'Debts')!;
+    assert.ok(!debts.def.columns.some((c) => c.key === 'action'));
+    assert.ok(!('Debt action' in exp.workbook.lists));
+    assert.ok(exp.workbook.instructions.includes('Debts are never deleted from this file'));
+    assert.ok(!/Debts: Delete/.test(exp.workbook.instructions));
   });
 
   test('new basket, item and transaction in one file, linked by name', async () => {
@@ -264,7 +332,8 @@ describe('Money import: review', () => {
     }
     const { steps } = buildMoneySteps(rv, live, undefined, () => 'tx-new');
     assert.deepEqual(steps.map((s) => s.op), ['createCategory', 'createBasket', 'createItem', 'createTransaction']);
-    const { io, calls } = fakeIO();
+    const store = new Map<string, Record<string, unknown>>();
+    const { io, calls } = fakeIO(undefined, store);
     const run = await runMoneySteps(steps, io);
     assert.equal(run.failed.length, 0);
     const item = calls.find((c) => c.op === 'createItem')!;
@@ -274,7 +343,7 @@ describe('Money import: review', () => {
     assert.deepEqual((tx.args[2] as { bucketItem: unknown }).bucketItem, { bucketId: 'new-2', itemId: 'new-3' });
     assert.equal((tx.args[2] as { time: string }).time, '09:30');
 
-    const { io: undoIO, calls: undoCalls } = fakeIO();
+    const { io: undoIO, calls: undoCalls } = fakeIO(undefined, store);
     const report = await undoMoneySteps(steps, run, undoIO);
     assert.equal(report.undone, 4);
     assert.deepEqual(undoCalls.map((c) => c.op), ['deleteTransaction', 'deleteItem', 'deleteBasket', 'updateCategory']);
@@ -313,10 +382,11 @@ describe('Money import: review', () => {
     const rv = review(sheets, live, snapshot);
     const { steps } = buildMoneySteps(rv, live);
     assert.deepEqual(steps.map((s) => s.op), ['updateTransaction']);
-    const { io, calls } = fakeIO();
+    const store = new Map<string, Record<string, unknown>>();
+    const { io, calls } = fakeIO(undefined, store);
     const run = await runMoneySteps(steps, io);
     assert.equal((calls[0].args[2] as { amount: number }).amount, 5200);
-    const { io: u, calls: uc } = fakeIO();
+    const { io: u, calls: uc } = fakeIO(undefined, store);
     await undoMoneySteps(steps, run, u);
     assert.equal((uc[0].args[2] as { amount: number; accountId: string; day: string }).amount, 4500);
     assert.equal((uc[0].args[2] as { accountId: string }).accountId, 'cash');

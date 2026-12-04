@@ -42,13 +42,12 @@ export type MoneyStep = { key: string; row: number; sheet: MoneyRow['sheet']; la
   | { op: 'deleteItem'; id: string; bucketId: string; saved: Record<string, unknown> }
   | { op: 'createDebt'; person: string; amount: number; direction: 'owe' | 'owed'; due: string | null; notes: string }
   | { op: 'updateDebt'; id: string; patch: { name?: string; notes?: string }; before: { name?: string; notes?: string } }
-  | { op: 'deleteDebt'; id: string }
   | { op: 'createTransaction'; id: string; tx: TxValues }
   | { op: 'updateTransaction'; id: string; tx: TxValues; before: TxValues }
-  | { op: 'deleteTransaction'; id: string; before: TxValues }
+  | { op: 'deleteTransaction'; id: string; before: TxValues; ref: string | null; saved: Record<string, unknown> }
   | { op: 'createTransfer'; id: string; tr: TransferValues }
   | { op: 'updateTransfer'; id: string; tr: TransferValues; before: TransferValues }
-  | { op: 'deleteTransfer'; id: string; before: TransferValues }
+  | { op: 'deleteTransfer'; id: string; before: TransferValues; ref: string | null; saved: Record<string, unknown> }
 );
 
 /** A transaction as the write functions take it (dates as yyyy-mm-dd and HH:mm, so the log stays plain data). */
@@ -230,7 +229,6 @@ export function buildMoneySteps(review: MoneyReview, live: MoneyLive, choices: M
             before.notes = d.notes ?? '';
           }
           if (Object.keys(patch).length) steps.push({ ...h, op: 'updateDebt', id: d.id, patch, before });
-          if (r.action === 'Delete') steps.push({ ...h, key: `${r.key}:delete`, op: 'deleteDebt', id: d.id });
         }
       } else {
         // Transactions and transfers.
@@ -266,7 +264,7 @@ export function buildMoneySteps(review: MoneyReview, live: MoneyLive, choices: M
           const t = live.transactions.find((x) => x.id === r.target!.id)!;
           const before = txValuesOf(t, tz);
           if (r.action === 'Delete') {
-            steps.push({ ...h, key: `${r.key}:delete`, op: 'deleteTransaction', id: t.id, before });
+            steps.push({ ...h, key: `${r.key}:delete`, op: 'deleteTransaction', id: t.id, before, ref: t.ref ?? null, saved: savedDoc(t) });
             continue;
           }
           const wallet = r.links.wallet === undefined ? before.wallet : stepRef(r.links.wallet, r, 'wallet');
@@ -282,7 +280,7 @@ export function buildMoneySteps(review: MoneyReview, live: MoneyLive, choices: M
           const t = live.transfers.find((x) => x.id === r.target!.id)!;
           const before = transferValuesOf(t, tz);
           if (r.action === 'Delete') {
-            steps.push({ ...h, key: `${r.key}:delete`, op: 'deleteTransfer', id: t.id, before });
+            steps.push({ ...h, key: `${r.key}:delete`, op: 'deleteTransfer', id: t.id, before, ref: t.ref ?? null, saved: savedDoc(t) });
             continue;
           }
           const from = r.links.wallet === undefined ? before.from : stepRef(r.links.wallet, r, 'wallet');
@@ -307,6 +305,13 @@ export function buildMoneySteps(review: MoneyReview, live: MoneyLive, choices: M
     else if (s.op.startsWith('delete')) summary.deleted++;
   }
   return { steps, summary };
+}
+
+/** A record's stored fields, without its id (kept so Undo can put the same document back). */
+function savedDoc(x: { id: string }): Record<string, unknown> {
+  const { id: _id, ...rest } = x as { id: string } & Record<string, unknown>;
+  void _id;
+  return rest;
 }
 
 function savedItem(i: FirestoreBucketLineItem): Record<string, unknown> {
@@ -352,6 +357,11 @@ export interface MoneyIO {
   updateDebt(id: string, patch: { name?: string; notes?: string }): Promise<void>;
   deleteDebt(id: string): Promise<void>;
   writeTransaction(mode: 'create' | 'update', id: string, tx: ResolvedTx): Promise<void>;
+  /** Undo of a delete: the same document (same id, same fields) and the same ref, its registry entry no longer deleted. */
+  restoreTransaction(id: string, tx: ResolvedTx, ref: string | null, saved: Record<string, unknown>): Promise<void>;
+  restoreTransfer(id: string, tr: ResolvedTransfer, ref: string | null, saved: Record<string, unknown>): Promise<void>;
+  /** A record's stored fields (null: gone), to tell at Undo whether it was changed since. */
+  read(record: RecordAt): Promise<Record<string, unknown> | null>;
   deleteTransaction(id: string): Promise<void>;
   writeTransfer(mode: 'create' | 'update', id: string, tr: ResolvedTransfer): Promise<void>;
   deleteTransfer(id: string): Promise<void>;
@@ -373,6 +383,8 @@ export interface ResolvedTransfer extends Omit<TransferValues, 'from' | 'to' | '
 export interface MoneyRunResult {
   /** Step key → id it created. */
   created: Record<string, string>;
+  /** Step key → the record as the step left it (fingerprint), for Undo. */
+  after: Record<string, string>;
   done: string[];
   failed: { key: string; row: number; label: string; error: string }[];
   stopped: boolean;
@@ -390,8 +402,9 @@ export function stepError(err: unknown): string {
  * on, except steps that need what it would have created. `shouldStop` is
  * checked between steps (Stop).
  */
-export async function runMoneySteps(steps: MoneyStep[], io: MoneyIO, hooks: { onStep?(done: number, total: number): void; shouldStop?(): boolean; createdBefore?: Record<string, string>; doneBefore?: string[] } = {}): Promise<MoneyRunResult> {
+export async function runMoneySteps(steps: MoneyStep[], io: MoneyIO, hooks: { onStep?(done: number, total: number): void; shouldStop?(): boolean; createdBefore?: Record<string, string>; doneBefore?: string[]; afterBefore?: Record<string, string> } = {}): Promise<MoneyRunResult> {
   const created: Record<string, string> = { ...(hooks.createdBefore ?? {}) };
+  const after: Record<string, string> = { ...(hooks.afterBefore ?? {}) };
   const done = new Set(hooks.doneBefore ?? []);
   const failed: MoneyRunResult['failed'] = [];
   const resolve = (ref: StepRef): string | null => {
@@ -404,7 +417,7 @@ export async function runMoneySteps(steps: MoneyStep[], io: MoneyIO, hooks: { on
   const resolveItem = (l: TxValues['item']) => (l === undefined ? undefined : l === null ? null : { bucketId: resolve(l.bucket) ?? '', itemId: resolve(l.item) ?? '' });
   let n = 0;
   for (const s of steps) {
-    if (hooks.shouldStop?.()) return { created, done: [...done], failed, stopped: true };
+    if (hooks.shouldStop?.()) return { created, after, done: [...done], failed, stopped: true };
     n++;
     if (done.has(s.key)) continue;
     try {
@@ -423,7 +436,6 @@ export async function runMoneySteps(steps: MoneyStep[], io: MoneyIO, hooks: { on
         case 'deleteItem': await io.deleteItem(s.bucketId, s.id); break;
         case 'createDebt': id = await io.createDebt(s); break;
         case 'updateDebt': await io.updateDebt(s.id, s.patch); break;
-        case 'deleteDebt': await io.deleteDebt(s.id); break;
         case 'createTransaction':
         case 'updateTransaction': {
           const tx = s.tx;
@@ -445,6 +457,8 @@ export async function runMoneySteps(steps: MoneyStep[], io: MoneyIO, hooks: { on
       }
       if (id) created[s.key] = id;
       done.add(s.key);
+      const record = recordOf(s, created);
+      if (record) after[s.key] = fingerprint(record.kind, await io.read(record));
       await io.log(s, 'imported', id ? { created: id } : {});
     } catch (err) {
       const error = stepError(err);
@@ -453,7 +467,7 @@ export async function runMoneySteps(steps: MoneyStep[], io: MoneyIO, hooks: { on
     }
     hooks.onStep?.(n, steps.length);
   }
-  return { created, done: [...done], failed, stopped: false };
+  return { created, after, done: [...done], failed, stopped: false };
 }
 
 export interface MoneyUndoReport {
@@ -463,7 +477,7 @@ export interface MoneyUndoReport {
 }
 
 /** Undo: the done steps backwards, each with its inverse. */
-export async function undoMoneySteps(steps: MoneyStep[], result: Pick<MoneyRunResult, 'created' | 'done'>, io: MoneyIO, hooks: { onStep?(done: number, total: number): void } = {}): Promise<MoneyUndoReport> {
+export async function undoMoneySteps(steps: MoneyStep[], result: Pick<MoneyRunResult, 'created' | 'done' | 'after'>, io: MoneyIO, hooks: { onStep?(done: number, total: number): void } = {}): Promise<MoneyUndoReport> {
   const done = new Set(result.done);
   const todo = steps.filter((s) => done.has(s.key)).reverse();
   const kept: MoneyUndoReport['kept'] = [];
@@ -474,6 +488,14 @@ export async function undoMoneySteps(steps: MoneyStep[], result: Pick<MoneyRunRe
   for (const s of todo) {
     n++;
     try {
+      // Changed in Dreda since the import: left as it is, and named in the report.
+      const record = recordOf(s, result.created);
+      if (record && result.after[s.key] !== undefined && fingerprint(record.kind, await io.read(record)) !== result.after[s.key]) {
+        kept.push({ row: s.row, label: s.label, reason: 'Changed in Dreda since the import, so left as it is.' });
+        await io.log(s, 'kept');
+        hooks.onStep?.(n, todo.length);
+        continue;
+      }
       const made = result.created[s.key];
       switch (s.op) {
         case 'createCategory': await io.updateCategory(made, { archived: true }); break;
@@ -489,13 +511,12 @@ export async function undoMoneySteps(steps: MoneyStep[], result: Pick<MoneyRunRe
         case 'deleteItem': await io.restoreItemDoc(s.bucketId, s.id, s.saved); break;
         case 'createDebt': await io.deleteDebt(made); break;
         case 'updateDebt': await io.updateDebt(s.id, s.before); break;
-        case 'deleteDebt': kept.push({ row: s.row, label: s.label, reason: 'A deleted debt is not brought back. Add it again in Debts.' }); await io.log(s, 'kept'); continue;
         case 'createTransaction': await io.deleteTransaction(s.id); break;
         case 'updateTransaction': await io.writeTransaction('update', s.id, { ...s.before, accountId: id(s.before.wallet)!, categoryId: id(s.before.category), bucketItem: item(s.before.item) }); break;
-        case 'deleteTransaction': await io.writeTransaction('create', s.id, { ...s.before, accountId: id(s.before.wallet)!, categoryId: id(s.before.category), bucketItem: item(s.before.item) }); break;
+        case 'deleteTransaction': await io.restoreTransaction(s.id, { ...s.before, accountId: id(s.before.wallet)!, categoryId: id(s.before.category), bucketItem: item(s.before.item) }, s.ref, s.saved); break;
         case 'createTransfer': await io.deleteTransfer(s.id); break;
         case 'updateTransfer': await io.writeTransfer('update', s.id, { ...s.before, fromAccountId: id(s.before.from)!, toAccountId: id(s.before.to)!, bucketItem: item(s.before.item) }); break;
-        case 'deleteTransfer': await io.writeTransfer('create', s.id, { ...s.before, fromAccountId: id(s.before.from)!, toAccountId: id(s.before.to)!, bucketItem: item(s.before.item) }); break;
+        case 'deleteTransfer': await io.restoreTransfer(s.id, { ...s.before, fromAccountId: id(s.before.from)!, toAccountId: id(s.before.to)!, bucketItem: item(s.before.item) }, s.ref, s.saved); break;
       }
       undone++;
       await io.log(s, 'removed');
@@ -519,3 +540,73 @@ export function moneySummaryText(s: MoneySummary): string {
   return parts.length ? parts.join(', ') : 'Nothing to change';
 }
 
+
+// ---------------------------------------------------------------------------
+// Changed since the import
+
+export type RecordKind = 'category' | 'basket' | 'item' | 'debt' | 'transaction' | 'transfer';
+export interface RecordAt {
+  kind: RecordKind;
+  id: string;
+  /** A basket item's basket. */
+  bucketId?: string;
+}
+
+/** The record a step leaves behind (null: a delete, nothing to compare). */
+export function recordOf(s: MoneyStep, created: Record<string, string>): RecordAt | null {
+  const made = created[s.key];
+  const ref = (r: StepRef) => (!r ? null : 'id' in r ? r.id : (created[r.step] ?? null));
+  switch (s.op) {
+    case 'createCategory': return made ? { kind: 'category', id: made } : null;
+    case 'updateCategory':
+    case 'archiveCategory': return { kind: 'category', id: s.id };
+    case 'createBasket': return made ? { kind: 'basket', id: made } : null;
+    case 'updateBasket':
+    case 'archiveBasket': return { kind: 'basket', id: s.id };
+    case 'createItem': {
+      const bucketId = ref(s.basket);
+      return made && bucketId ? { kind: 'item', id: made, bucketId } : null;
+    }
+    case 'updateItem':
+    case 'planItem':
+    case 'retireItem': return { kind: 'item', id: s.id, bucketId: s.bucketId };
+    case 'createDebt': return made ? { kind: 'debt', id: made } : null;
+    case 'updateDebt': return { kind: 'debt', id: s.id };
+    case 'createTransaction':
+    case 'updateTransaction': return { kind: 'transaction', id: s.id };
+    case 'createTransfer':
+    case 'updateTransfer': return { kind: 'transfer', id: s.id };
+    default: return null;
+  }
+}
+
+/** The fields a person edits, per record kind (not counters, payments or times written by Dreda itself). */
+const WATCHED: Record<RecordKind, string[]> = {
+  category: ['name', 'transactionType', 'archived'],
+  basket: ['name', 'type', 'kind', 'startMonth', 'archived'],
+  item: ['name', 'notes', 'categoryId', 'amount', 'itemKind', 'dueDate', 'changesFrom', 'monthOverrides', 'retiredAfter'],
+  debt: ['name', 'notes'],
+  transaction: ['date', 'occurredAt', 'type', 'description', 'accountId', 'categoryId', 'amount', 'bucketItem'],
+  transfer: ['date', 'occurredAt', 'description', 'fromAccountId', 'toAccountId', 'amount', 'charges', 'bucketItem'],
+};
+
+function normal(v: unknown): unknown {
+  if (v === undefined || v === null) return null;
+  if (typeof v === 'object') {
+    const t = v as { toMillis?: () => number; seconds?: number; nanoseconds?: number };
+    if (typeof t.toMillis === 'function') return { $t: t.toMillis() };
+    if (v instanceof Date) return { $t: v.getTime() };
+    if (typeof t.seconds === 'number' && typeof t.nanoseconds === 'number') return { $t: t.seconds * 1000 + Math.floor(t.nanoseconds / 1e6) };
+    if (Array.isArray(v)) return v.map(normal);
+    const o = v as Record<string, unknown>;
+    // The legacy month on a basket link is not read anywhere (types.ts BucketItemLink).
+    return Object.fromEntries(Object.keys(o).filter((k) => k !== 'month' || !('itemId' in o)).sort().map((k) => [k, normal(o[k])]));
+  }
+  return v;
+}
+
+/** A record's watched fields as one string ('gone' when it no longer exists). */
+export function fingerprint(kind: RecordKind, data: Record<string, unknown> | null): string {
+  if (!data) return 'gone';
+  return JSON.stringify(WATCHED[kind].map((k) => [k, normal(data[k])]));
+}

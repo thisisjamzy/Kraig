@@ -113,8 +113,10 @@ export function BudgetMonthPage({ month, data, onMonth }: { month: string; data:
       sub={`${v.title}${v.isCurrent ? ` · ${v.daysLeft} ${v.daysLeft === 1 ? 'day' : 'days'} left` : ''}${v.reviewed ? ' · Reviewed' : ''}`}
       menu={[
         { label: 'Add transaction', href: formLink('transaction', { month: String(Number(month.slice(5)) - 1), year: month.slice(0, 4) }) },
-        // Money files (brief 3 Dec 2026, 6.2): last month and this month to date.
-        { label: 'Review your month (Money file)', onSelect: () => void moneyFile.exportMonths(addMonths(today, -1), today, today) },
+        // Money files (brief 3 Dec 2026, 6.2): last month and this month to
+        // date. Plan changes apply from next month unless a row's Applies
+        // from says otherwise (owner, 4 Dec 2026: the same for both).
+        { label: 'Review your month (Money file)', onSelect: () => void moneyFile.exportMonths(addMonths(today, -1), today) },
         { label: 'Plan next month (Money file)', onSelect: () => void moneyFile.exportMonths(addMonths(today, -1), today, addMonths(today, 1)) },
         { label: 'Import a Money file', href: '/settings/money-import' },
       ]}

@@ -282,6 +282,21 @@ export function markRefDeleted(writer: RefWriter, uid: string, ref: string | nul
   (writer as WriteBatch).update(refEntryRef(uid, ref), { deletedAt: serverTimestamp() });
 }
 
+/** A deleted record brought back (an import's Undo): its entry is live again. */
+export function markRefRestored(writer: RefWriter, uid: string, ref: string | null | undefined): void {
+  if (!ref) return;
+  (writer as WriteBatch).update(refEntryRef(uid, ref), { deletedAt: null });
+}
+
+/** The ref for a record being written: the one it had (restored), or a new one. */
+export function stampOrRestoreRef(writer: RefWriter, uid: string, kind: RefKind, docRef: DocumentReference, restore?: string | null): string {
+  if (restore) {
+    markRefRestored(writer, uid, restore);
+    return restore;
+  }
+  return stampRef(writer, uid, kind, docRef);
+}
+
 /** The registry fields that change when a record moves to `to`. */
 export function movedEntry(to: DocumentReference) {
   return { collection: to.parent.id, docId: to.id, path: pathUnderUser(to) };

@@ -261,13 +261,17 @@ function Row({ r, v }: { r: MoneyRow; v: MoneyImport }) {
             ))}
           </ul>
         )}
-        {r.duplicate && (
+        {r.duplicate && r.sheet === 'transactions' && (
+          <p className={s.rowNotes}>
+            Already in Dreda: {r.duplicate.name}
+            {r.duplicate.ref ? ` (${r.duplicate.ref})` : ''}. Tick it to add it again.
+          </p>
+        )}
+        {r.duplicate && r.sheet !== 'transactions' && (
           <div className={s.choice} role="radiogroup" aria-label="Duplicate">
             <span>
-              {r.sheet === 'transactions' ? 'Already in Dreda: ' : 'Did you mean '}
-              {r.duplicate.name}
-              {r.duplicate.ref ? ` (${r.duplicate.ref})` : ''}
-              {r.sheet === 'transactions' ? '' : '?'}
+              Did you mean {r.duplicate.name}
+              {r.duplicate.ref ? ` (${r.duplicate.ref})` : ''}?
             </span>
             <label>
               <input type="radio" name={`dup-${r.key}`} checked={dupChoice === 'existing'} onChange={() => v.actions.chooseDuplicate(r.key, 'existing')} />
@@ -342,7 +346,6 @@ function Ready({ v }: { v: MoneyImport }) {
             </>
           )}
         </dl>
-        {r.steps.some((x) => x.op === 'deleteDebt') && <p className={s.problems}>Undo does not bring back a deleted debt.</p>}
         <div className={s.actions} data-end="true">
           <button type="button" className={s.button} onClick={() => v.setStep('review')}>
             Back

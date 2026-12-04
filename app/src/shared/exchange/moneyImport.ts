@@ -13,9 +13,12 @@
 //     a look: a debt's amount, direction, due date or status (change them
 //     on the debt), a debt payment, an item moved between baskets, a
 //     transaction turned into a transfer or back.
-//   - A new transaction matching one already in Dreda (date, type, amount,
-//     wallet and description) is a Duplicate, Use existing by default, so a
-//     file sent back twice never doubles the money.
+//   - A new transaction matching one already in Dreda is a Duplicate: same
+//     wallet, type, amount (to the cent), day in the user's zone and
+//     description (case and spaces ignored); a transfer, same from wallet,
+//     amount, day and description. It starts unticked, so a file sent back
+//     twice never doubles the money; ticking it adds it (two identical fares
+//     on one day).
 //
 // Pure.
 
@@ -456,7 +459,6 @@ export function planMoneyImport(input: MoneyImportInput, choices: MoneyChoices =
   }
 
   // ---- Debts -------------------------------------------------------------
-  const paidDebts = new Set(live.transactions.map((t) => t.linkedDebtId).filter(Boolean) as string[]);
   for (const r of sheetOf('debts')?.rows ?? []) {
     const def = DEBTS_SHEET;
     const row = baseRow('debts', r, text(r.cells.person) || 'Debt');
@@ -472,7 +474,6 @@ export function planMoneyImport(input: MoneyImportInput, choices: MoneyChoices =
         diff('debts', r, row, cells, ref, d.updatedAt?.toDate() ?? null);
         const moving = row.changes.filter((c) => ['direction', 'amount', 'due', 'status'].includes(c.key)).map((c) => c.label);
         if (moving.length) row.problems.push(`${moving.join(', ')} ${moving.length === 1 ? 'is' : 'are'} changed on the debt in Dreda, because it can move money.`);
-        if (row.action === 'Delete' && ((d.totalRepaid ?? 0) > 0 || paidDebts.has(d.id))) row.problems.push('Something was paid on this debt, so it cannot be deleted.');
       }
     } else if (!text(r.cells.id) && !row.problems.length) {
       const person = val(cells, 'person');
@@ -569,9 +570,10 @@ export function planMoneyImport(input: MoneyImportInput, choices: MoneyChoices =
   }
   for (const row of rows) {
     if (row.duplicate) {
-      const choice = choices.duplicates[row.key] ?? 'existing';
-      if (choice === 'new') row.creates = row.key;
-      else row.creates = null;
+      // A transaction already in Dreda has nothing to update: it starts
+      // unticked, and ticking it adds it again (two identical fares on one day).
+      if (row.sheet === 'transactions') row.creates = row.key;
+      else row.creates = (choices.duplicates[row.key] ?? 'existing') === 'new' ? row.key : null;
     }
     // A near name: "Did you mean" before anything new is made.
     if (row.creates && !row.duplicate && (row.sheet === 'categories' || row.sheet === 'baskets')) {

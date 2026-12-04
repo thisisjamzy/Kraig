@@ -404,6 +404,29 @@ export function useMoneyImport() {
         else await updateTransactionWithAggregation(u, input, ctx);
       },
       deleteTransaction: (txId) => deleteTransactionWithAggregation(u, txId, ctx),
+      restoreTransaction: async (txId, t, ref, saved) => {
+        // The same document: balances and stats through the usual write, with
+        // the old ref, then every stored field as it was.
+        const input = await txInput('create', txId, t);
+        await createTransactionWithAggregationWrite({ ...input, createdBy: u, bucketItem: input.bucketItem ?? null, restoreRef: ref }, ctx);
+        await setDoc(transactionRef(u, txId), { ...saved, ...(ref ? { ref } : {}) } as never, { merge: true });
+      },
+      restoreTransfer: async (trId, t, ref, saved) => {
+        const input = await trInput('create', trId, t);
+        await createTransferWithAggregationWrite({ ...input, createdBy: u, bucketItem: input.bucketItem ?? null, restoreRef: ref });
+        await setDoc(transferRef(u, trId), { ...saved, ...(ref ? { ref } : {}) } as never, { merge: true });
+      },
+      read: async (record) => {
+        const path =
+          record.kind === 'category' ? categoryRef(u, record.id)
+          : record.kind === 'basket' ? bucketRef(u, record.id)
+          : record.kind === 'item' ? bucketLineItemRef(u, record.bucketId ?? '', record.id)
+          : record.kind === 'debt' ? debtRef(u, record.id)
+          : record.kind === 'transaction' ? transactionRef(u, record.id)
+          : transferRef(u, record.id);
+        const snap = await getDoc(path as DocumentReference);
+        return snap.exists() ? (snap.data() as Record<string, unknown>) : null;
+      },
       writeTransfer: async (mode, trId, t) => {
         const input = await trInput(mode, trId, t);
         if (mode === 'create') await createTransferWithAggregationWrite({ ...input, createdBy: u, bucketItem: input.bucketItem ?? null });
@@ -461,7 +484,7 @@ export function useMoneyImport() {
     if (!id || !prev) return;
     stopRef.current = false;
     setRun((r) => ({ ...r, status: 'running' }));
-    const result = await runMoneySteps(run.steps, io(id, run.steps), { createdBefore: prev.created, doneBefore: prev.done, onStep: (done, total) => setRun((r) => ({ ...r, progress: { done, total } })) });
+    const result = await runMoneySteps(run.steps, io(id, run.steps), { createdBefore: prev.created, doneBefore: prev.done, afterBefore: prev.after, onStep: (done, total) => setRun((r) => ({ ...r, progress: { done, total } })) });
     setRun((r) => ({ ...r, status: 'completed', result }));
   }
 

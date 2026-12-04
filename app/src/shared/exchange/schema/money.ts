@@ -19,7 +19,6 @@ export const MONEY_LISTS: Record<string, string[]> = {
   'Basket action': ['Archive'],
   'Item action': ['Retire', 'Delete'],
   'Transaction action': ['Delete'],
-  'Debt action': ['Delete'],
 };
 
 /** Stored values behind the Lists' words. */
@@ -126,7 +125,6 @@ export const DEBTS_SHEET: SheetDef = {
     money('paid', 'Paid', true),
     money('left', 'Left', true),
     lastChanged,
-    action('Debt action'),
   ],
 };
 
@@ -166,7 +164,8 @@ IDs
 - To add something new, add a row with the ID left blank.
 - To change something, change cells on its existing row and keep its ID.
 - Removing a row does nothing. To archive, retire or delete, use the Action column:
-  Categories and Baskets: Archive. Basket items: Retire or Delete. Transactions: Delete. Debts: Delete.
+  Categories and Baskets: Archive. Basket items: Retire or Delete. Transactions: Delete.
+  Debts are never deleted from this file; delete them in Dreda.
 
 Columns
 - Grey columns and sheets marked (read only) are for reading. Changes to them are ignored.
