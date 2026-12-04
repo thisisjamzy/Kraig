@@ -349,7 +349,7 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
                         onNew: () => router.push(formLink('basket-item', { basket: bucketId, month: b.month })),
                         newTemplates: [
                           { id: 'item', label: 'Add item', onSelect: () => router.push(formLink('basket-item', { basket: bucketId, month: b.month })) },
-                          { id: 'import', label: 'Import items', onSelect: () => router.push('/settings/import?mode=restore') },
+                          { id: 'import', label: 'Import items', onSelect: () => router.push('/settings/money-import') },
                         ],
                       })}
                   rowActions={[

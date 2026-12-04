@@ -27,6 +27,9 @@ async function createCategoryWrite(
   return id;
 }
 
+/** Unguarded: only for bulk imports (the Money file import). */
+export const createCategoryImportWrite = createCategoryWrite;
+
 // Guarded against double submits (writeGuard.ts).
 export const quickCreateCategory = guardWrite(
   "quickCreateCategory",

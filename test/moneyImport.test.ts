@@ -1,0 +1,350 @@
+// The Money file export and import (app/src/shared/exchange; brief 3 Dec
+// 2026, data workflow, 3 to 5 and the tests in 10, Money). Exports a
+// month, writes the .xlsx with exceljs, reads it back with SheetJS as the
+// app does, edits cells, checks the review, the steps, and runs the steps
+// and their undo against a fake store.
+// Run: npx tsx --tsconfig app/tsconfig.json --test test/moneyImport.test.ts
+
+process.env.TZ = 'Africa/Douala';
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as XLSX from 'xlsx';
+import { Timestamp } from 'firebase/firestore';
+import type { FirestoreAccount, FirestoreBucket, FirestoreBucketLineItem, FirestoreCategory, FirestoreDebt, FirestoreTransaction, FirestoreTransfer } from '../app/src/shared/firestore/types';
+import { buildMoneyExport, UNACCOUNTED_REF } from '../app/src/shared/exchange/moneyExport';
+import { workbookBytes } from '../app/src/shared/exchange/exportWorkbook';
+import { localInstant } from '../app/src/shared/exchange/dateTime';
+import { MIXED_FILE, readMoneyWorkbook, readTimeWorkbook, TIME_FILE, MONEY_FILE } from '../app/src/shared/exchange/readWorkbook';
+import { planMoneyImport, type MoneyLive, type MoneyChoices } from '../app/src/shared/exchange/moneyImport';
+import { buildMoneySteps, runMoneySteps, undoMoneySteps, type MoneyIO, type MoneyStep } from '../app/src/shared/exchange/moneyApply';
+import { columnQuestions } from '../app/src/shared/exchange/columnMapping';
+import { checkChar } from '../app/src/shared/refs/format';
+
+const TZ = 'Africa/Douala';
+const at = (date: string, time: string) => Timestamp.fromDate(localInstant(date, time, TZ));
+const ref = (prefix: string, body: string) => `${prefix}-${body}${checkChar(body)}`;
+const NOW = localInstant('2026-12-04', '12:00', TZ);
+const EXPORTED = at('2026-12-01', '09:00');
+
+const R = {
+  cash: ref('WL', 'CASH1'),
+  momo: ref('WL', 'M0M0A'),
+  save: ref('WL', 'SAVE1'),
+  food: ref('CT', 'F00DA'),
+  rent: ref('CT', 'RENT1'),
+  salary: ref('CT', 'SAKRY'),
+  bills: ref('BK', 'B1KKS'),
+  groc: ref('BK', 'GR0CS'),
+  rentItem: ref('BI', 'RENTA'),
+  veg: ref('BI', 'VEGGY'),
+  tx1: ref('TX', 'TXAA1'),
+  tx2: ref('TX', 'TXBB2'),
+  tr1: ref('TX', 'TRAN1'),
+  debt: ref('DB', 'DEBT1'),
+};
+
+function liveData(): MoneyLive {
+  const accounts = [
+    { id: 'cash', ref: R.cash, name: 'Cash', type: 'Cash', currency: 'XAF', currentBalance: 50000, archived: false },
+    { id: 'momo', ref: R.momo, name: 'MoMo', type: 'Mobile Money', currency: 'XAF', currentBalance: 120000, archived: false },
+    { id: 'save', ref: R.save, name: 'Savings', type: 'Savings Account', currency: 'XAF', currentBalance: 300000, archived: false },
+    { id: 'unjustified', ref: UNACCOUNTED_REF, name: 'Unaccounted money', type: 'System', currency: 'XAF', currentBalance: 0, archived: false },
+  ] as unknown as FirestoreAccount[];
+  const categories = [
+    { id: 'food', ref: R.food, name: 'Food', transactionType: 'Expense', archived: false, notes: '', group: null },
+    { id: 'rent', ref: R.rent, name: 'Rent', transactionType: 'Expense', archived: false, notes: '', group: null },
+    { id: 'salary', ref: R.salary, name: 'Salary', transactionType: 'Income', archived: false, notes: '', group: null },
+  ] as unknown as FirestoreCategory[];
+  const buckets = [
+    { id: 'bills', ref: R.bills, name: 'Bills', type: 'Expense', kind: 'Fixed', archived: false, repeats: 'monthly', updatedAt: EXPORTED },
+    { id: 'groc', ref: R.groc, name: 'Groceries', type: 'Expense', kind: 'Variable', archived: false, repeats: 'monthly', updatedAt: EXPORTED },
+  ] as unknown as FirestoreBucket[];
+  const items = [
+    { id: 'rentItem', ref: R.rentItem, goalId: 'bills', name: 'Rent', amount: 150000, categoryId: 'rent', dueDate: at('2026-01-05', '00:00'), itemKind: 'payment', recurrence: { frequency: 'Monthly', interval: 1 }, notes: '', activeFrom: '2026-01', rank: 0 },
+    { id: 'veg', ref: R.veg, goalId: 'groc', name: 'Vegetables', amount: 30000, categoryId: 'food', dueDate: null, itemKind: 'allowance', recurrence: { frequency: 'Monthly', interval: 1 }, notes: '', activeFrom: '2026-01', rank: 0 },
+  ] as unknown as FirestoreBucketLineItem[];
+  const transactions = [
+    { id: 'tx1', ref: R.tx1, date: at('2026-11-03', '00:00'), occurredAt: at('2026-11-03', '10:15'), type: 'Expense', amount: 150000, accountId: 'momo', categoryId: 'rent', description: 'November rent', direction: 'Outflow', bucketItem: { bucketId: 'bills', itemId: 'rentItem' } },
+    { id: 'tx2', ref: R.tx2, date: at('2026-11-10', '00:00'), occurredAt: at('2026-11-10', '18:40'), type: 'Expense', amount: 4500, accountId: 'cash', categoryId: 'food', description: 'Market', direction: 'Outflow' },
+  ] as unknown as FirestoreTransaction[];
+  const transfers = [
+    { id: 'tr1', ref: R.tr1, date: at('2026-11-15', '00:00'), occurredAt: at('2026-11-15', '08:00'), amount: 20000, fromAccountId: 'momo', toAccountId: 'save', description: 'Save', kind: 'Wallet to savings', charges: 0 },
+  ] as unknown as FirestoreTransfer[];
+  const debts = [
+    { id: 'debt', ref: R.debt, name: 'Paul', direction: 'owe', principalAmount: 80000, totalRepaid: 0, currentBalance: 80000, status: 'active', notes: '', updatedAt: EXPORTED },
+  ] as unknown as FirestoreDebt[];
+  return { accounts, categories, buckets, items, transactions, transfers, debts, retired: {} };
+}
+
+function exportOf(live: MoneyLive) {
+  return buildMoneyExport({
+    from: '2026-11', to: '2026-11', timeZone: TZ, currency: 'XAF', exportId: 'exp1', now: NOW, appliesFrom: '2026-12',
+    ...live, figures: new Map([['rentItem', { planned: 150000, spent: 150000, left: 0 }]]),
+  });
+}
+async function fileOf(live: MoneyLive) {
+  const exp = exportOf(live);
+  const wb = XLSX.read(new Uint8Array(await workbookBytes(exp.workbook)), { type: 'array', cellDates: false, raw: true });
+  const sheets: Record<string, unknown[][]> = {};
+  for (const name of wb.SheetNames) sheets[name] = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: '' });
+  return { sheets, snapshot: { sheets: exp.snapshot, from: '2026-11', to: '2026-11', appliesFrom: '2026-12' } };
+}
+const headerIndex = (rows: unknown[][], header: string) => (rows[0] as string[]).findIndex((h) => h.replace(/ \(read only\)$/, '') === header);
+function setCell(sheets: Record<string, unknown[][]>, sheet: string, id: string, header: string, value: unknown) {
+  const rows = sheets[sheet];
+  const col = headerIndex(rows, header);
+  assert.ok(col >= 0, `no ${header} on ${sheet}`);
+  const row = rows.find((r, i) => i > 0 && r[0] === id);
+  assert.ok(row, `no ${id} on ${sheet}`);
+  row[col] = value;
+}
+function newRow(sheets: Record<string, unknown[][]>, sheet: string, cells: Record<string, unknown>) {
+  const rows = sheets[sheet];
+  const row = new Array((rows[0] as unknown[]).length).fill('');
+  rows.push(row);
+  for (const [h, v] of Object.entries(cells)) {
+    const col = headerIndex(rows, h);
+    assert.ok(col >= 0, `no ${h} on ${sheet}`);
+    row[col] = v;
+  }
+}
+function review(sheets: Record<string, unknown[][]>, live: MoneyLive, snapshot: Awaited<ReturnType<typeof fileOf>>['snapshot'] | null, choices?: MoneyChoices) {
+  const read = readMoneyWorkbook(sheets);
+  assert.ok(read.ok, read.ok ? '' : read.reason);
+  return planMoneyImport({ file: read, live, snapshot, timeZone: TZ, currency: 'XAF', now: NOW }, choices);
+}
+const row = (rv: ReturnType<typeof review>, sheet: string, label: string) => rv.rows.find((r) => r.sheet === sheet && r.label === label)!;
+
+/** A fake store: records every call; creates hand back ids. */
+function fakeIO(failOn?: (op: string) => boolean) {
+  const calls: { op: string; args: unknown[] }[] = [];
+  const logs: { key: string; status: string }[] = [];
+  let n = 0;
+  const rec = (op: string) => async (...args: unknown[]) => {
+    calls.push({ op, args });
+    if (failOn?.(op)) throw new Error(`refused ${op}`);
+    return op.startsWith('create') ? `new-${++n}` : undefined;
+  };
+  const io = new Proxy({} as MoneyIO, {
+    get(_t, name: string) {
+      if (name === 'log') return async (s: MoneyStep, status: string) => void logs.push({ key: s.key, status });
+      return rec(name);
+    },
+  });
+  return { io, calls, logs };
+}
+
+describe('Money export', () => {
+  test('sheets, Lists, About and the Unaccounted wallet', async () => {
+    const exp = exportOf(liveData());
+    assert.equal(exp.workbook.fileName, 'dreda-money-2026-11.xlsx');
+    const names = exp.workbook.sheets.map((s) => s.def.name);
+    assert.deepEqual(names, ['Categories', 'Baskets', 'Basket items', 'Transactions', 'Debts', 'Wallets']);
+    const wallets = exp.workbook.sheets.find((s) => s.def.name === 'Wallets')!.rows;
+    assert.ok(wallets.some((w) => w.id === UNACCOUNTED_REF && w.name === 'Unaccounted money'));
+    const tx = exp.workbook.sheets.find((s) => s.def.name === 'Transactions')!.rows;
+    assert.equal(tx.length, 3, 'two transactions and a transfer');
+    assert.equal(tx.find((t) => t.id === R.tr1)!.type, 'Transfer');
+    assert.equal(tx.find((t) => t.id === R.tr1)!.toWallet, 'Savings');
+    assert.equal(tx.find((t) => t.id === R.tx2)!.unplanned, 'Yes');
+    assert.equal(tx.find((t) => t.id === R.tx1)!.unplanned, 'No');
+    assert.equal(tx.find((t) => t.id === R.tx1)!.time, '10:15');
+    const about = Object.fromEntries(exp.workbook.about);
+    assert.equal(about.Mode, 'Money');
+    assert.equal(about['Applies from'], '2026-12');
+    const items = exp.workbook.sheets.find((s) => s.def.name === 'Basket items')!.rows;
+    assert.equal(items.find((i) => i.id === R.rentItem)!.dueDay, 5);
+    assert.equal(items.find((i) => i.id === R.rentItem)!.kind, 'Payment');
+  });
+
+  test('a file sent back unchanged changes nothing (zero writes)', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    const rv = review(sheets, live, snapshot);
+    const changing = rv.rows.filter((r) => r.kind !== 'unchanged');
+    assert.deepEqual(changing.map((r) => `${r.sheet} ${r.label}: ${r.problems.join(' ')}${r.changes.map((c) => c.label).join(',')}`), []);
+    assert.equal(buildMoneySteps(rv, live).steps.length, 0);
+  });
+});
+
+describe('Money import: refusing the wrong file', () => {
+  test('a Time file is refused with a way forward', () => {
+    const r = readMoneyWorkbook({ About: [['Mode', 'Time']], Tasks: [['ID', 'Task']] });
+    assert.deepEqual(r, { ok: false, reason: TIME_FILE });
+  });
+  test('a file with Time and Money sheets is refused', () => {
+    const r = readMoneyWorkbook({ Tasks: [['ID', 'Task']], Transactions: [['ID', 'Date']] });
+    assert.deepEqual(r, { ok: false, reason: MIXED_FILE });
+  });
+  test('the Time import still refuses a Money file', async () => {
+    const { sheets } = await fileOf(liveData());
+    assert.deepEqual(readTimeWorkbook(sheets), { ok: false, reason: MONEY_FILE });
+  });
+});
+
+describe('Money import: review', () => {
+  test('case 13: a basket item amount with Applies from next month keeps this month', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    setCell(sheets, 'Basket items', R.rentItem, 'Amount', 175000);
+    const rv = review(sheets, live, snapshot);
+    const r = row(rv, 'items', 'Rent');
+    assert.equal(r.kind, 'changed');
+    assert.equal(r.appliesFrom, '2026-12');
+    assert.ok(r.notes.some((n) => n.includes('from December 2026')), r.notes.join(' '));
+    const { steps } = buildMoneySteps(rv, live);
+    assert.equal(steps.length, 1);
+    const s = steps[0];
+    assert.equal(s.op, 'planItem');
+    if (s.op !== 'planItem') return;
+    assert.equal(s.month, '2026-12');
+    assert.deepEqual(s.change, { amount: 175000 });
+    assert.equal(s.current.recurring, true);
+    // Undo puts back the month's own change (none before).
+    assert.deepEqual(s.before, { 'changesFrom.2026-12': null, 'monthOverrides.2026-12': null });
+  });
+
+  test('Retire: the month before Applies from is the last month', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    setCell(sheets, 'Basket items', R.veg, 'Action', 'Retire');
+    setCell(sheets, 'Basket items', R.veg, 'Applies from', '2027-02');
+    const rv = review(sheets, live, snapshot);
+    const { steps } = buildMoneySteps(rv, live);
+    assert.deepEqual(steps.map((s) => s.op), ['retireItem']);
+    assert.equal((steps[0] as Extract<MoneyStep, { op: 'retireItem' }>).lastMonth, '2027-01');
+  });
+
+  test('Delete is refused for an item with payments', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    setCell(sheets, 'Basket items', R.rentItem, 'Action', 'Delete');
+    const r = row(review(sheets, live, snapshot), 'items', 'Rent');
+    assert.equal(r.kind, 'look');
+    assert.ok(r.problems.some((p) => p.includes('Retire it instead')));
+  });
+
+  test('the wallet rule: a new transaction needs one wallet, a savings account never pays an expense', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    newRow(sheets, 'Transactions', { Date: '20/11/2026', Type: 'Expense', Amount: 2000, Description: 'Bread', Category: 'Food' });
+    newRow(sheets, 'Transactions', { Date: '21/11/2026', Type: 'Expense', Amount: 3000, Wallet: 'Savings', Description: 'Taxi', Category: 'Food' });
+    newRow(sheets, 'Transactions', { Date: '22/11/2026', Type: 'Expense', Amount: 1000, 'Wallet ID': UNACCOUNTED_REF, Description: 'Unknown', Category: 'Food' });
+    const rv = review(sheets, live, snapshot);
+    assert.ok(row(rv, 'transactions', 'Bread').problems.some((p) => p.includes('one wallet')));
+    assert.ok(row(rv, 'transactions', 'Taxi').problems.some((p) => p.includes('savings account')));
+    const unk = row(rv, 'transactions', 'Unknown');
+    assert.equal(unk.kind, 'new', unk.problems.join(' '));
+    assert.deepEqual(unk.links.wallet, { id: 'unjustified' });
+  });
+
+  test('a transaction already in Dreda is a duplicate, never doubled', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    newRow(sheets, 'Transactions', { Date: '10/11/2026', Type: 'Expense', Amount: 4500, Wallet: 'Cash', Description: 'Market', Category: 'Food' });
+    const rv = review(sheets, live, snapshot);
+    const r = rv.rows.find((x) => x.sheet === 'transactions' && !x.ref)!;
+    assert.ok(r.tags.includes('duplicate'));
+    assert.equal(r.selected, false);
+    assert.equal(buildMoneySteps(rv, live).steps.length, 0);
+  });
+
+  test('new basket, item and transaction in one file, linked by name', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    newRow(sheets, 'Categories', { Category: 'School', Type: 'Expense' });
+    newRow(sheets, 'Baskets', { Basket: 'Education', Type: 'Expense', Kind: 'Fixed' });
+    newRow(sheets, 'Basket items', { Basket: 'Education', Item: 'Fees', Category: 'School', Amount: 60000, 'Due day': 10 });
+    newRow(sheets, 'Transactions', { Date: '12/11/2026', Time: '09:30', Type: 'Expense', Amount: 60000, Wallet: 'MoMo', Basket: 'Education', Item: 'Fees', Category: 'School', Description: 'Term fees' });
+    const rv = review(sheets, live, snapshot);
+    for (const label of ['School', 'Education', 'Fees', 'Term fees']) {
+      const r = rv.rows.find((x) => x.label === label)!;
+      assert.equal(r.kind, 'new', `${label}: ${r.problems.join(' ')}`);
+    }
+    const { steps } = buildMoneySteps(rv, live, undefined, () => 'tx-new');
+    assert.deepEqual(steps.map((s) => s.op), ['createCategory', 'createBasket', 'createItem', 'createTransaction']);
+    const { io, calls } = fakeIO();
+    const run = await runMoneySteps(steps, io);
+    assert.equal(run.failed.length, 0);
+    const item = calls.find((c) => c.op === 'createItem')!;
+    assert.equal(item.args[0], 'new-2', 'the item goes in the basket created just before');
+    assert.equal(item.args[2], 'new-1', 'with the category created first');
+    const tx = calls.find((c) => c.op === 'writeTransaction')!;
+    assert.deepEqual((tx.args[2] as { bucketItem: unknown }).bucketItem, { bucketId: 'new-2', itemId: 'new-3' });
+    assert.equal((tx.args[2] as { time: string }).time, '09:30');
+
+    const { io: undoIO, calls: undoCalls } = fakeIO();
+    const report = await undoMoneySteps(steps, run, undoIO);
+    assert.equal(report.undone, 4);
+    assert.deepEqual(undoCalls.map((c) => c.op), ['deleteTransaction', 'deleteItem', 'deleteBasket', 'updateCategory']);
+  });
+
+  test('a row pointing at a new record that is not ticked waits', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    newRow(sheets, 'Baskets', { Basket: 'Travel', Type: 'Expense', Kind: 'Variable' });
+    newRow(sheets, 'Basket items', { Basket: 'Travel', Item: 'Bus', Category: 'Food', Amount: 5000 });
+    const rv = review(sheets, live, snapshot);
+    const basket = rv.rows.find((r) => r.label === 'Travel')!;
+    const { steps, summary } = buildMoneySteps(rv, live, { ticked: { [basket.key]: false }, conflictPick: {} });
+    assert.equal(steps.length, 0);
+    assert.equal(summary.waiting.length, 1);
+  });
+
+  test('debt amount changes need a look; notes go through', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    setCell(sheets, 'Debts', R.debt, 'Amount', 90000);
+    let r = row(review(sheets, live, snapshot), 'debts', 'Paul');
+    assert.equal(r.kind, 'look');
+    setCell(sheets, 'Debts', R.debt, 'Amount', 80000);
+    setCell(sheets, 'Debts', R.debt, 'Notes', 'Pay by March');
+    const rv = review(sheets, live, snapshot);
+    r = row(rv, 'debts', 'Paul');
+    assert.equal(r.kind, 'changed', r.problems.join(' '));
+    assert.deepEqual(buildMoneySteps(rv, live).steps.map((s) => s.op), ['updateDebt']);
+  });
+
+  test('editing a transaction amount and undoing it puts the old values back', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    setCell(sheets, 'Transactions', R.tx2, 'Amount', 5200);
+    const rv = review(sheets, live, snapshot);
+    const { steps } = buildMoneySteps(rv, live);
+    assert.deepEqual(steps.map((s) => s.op), ['updateTransaction']);
+    const { io, calls } = fakeIO();
+    const run = await runMoneySteps(steps, io);
+    assert.equal((calls[0].args[2] as { amount: number }).amount, 5200);
+    const { io: u, calls: uc } = fakeIO();
+    await undoMoneySteps(steps, run, u);
+    assert.equal((uc[0].args[2] as { amount: number; accountId: string; day: string }).amount, 4500);
+    assert.equal((uc[0].args[2] as { accountId: string }).accountId, 'cash');
+  });
+
+  test('a failed step is listed and the rest go on', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    setCell(sheets, 'Debts', R.debt, 'Notes', 'x');
+    setCell(sheets, 'Transactions', R.tx2, 'Description', 'Market day');
+    const rv = review(sheets, live, snapshot);
+    const { steps } = buildMoneySteps(rv, live);
+    const { io } = fakeIO((op) => op === 'updateDebt');
+    const run = await runMoneySteps(steps, io);
+    assert.equal(run.failed.length, 1);
+    assert.equal(run.done.length, 1);
+  });
+
+  test('renamed columns get suggestions (Amount as Value, Wallet as Account)', async () => {
+    const { sheets } = await fileOf(liveData());
+    const rows = sheets['Transactions'];
+    rows[0][headerIndex(rows, 'Amount')] = 'Value';
+    rows[0][headerIndex(rows, 'Wallet')] = 'Account';
+    const read = readMoneyWorkbook(sheets);
+    assert.ok(read.ok);
+    const qs = columnQuestions(read, sheets, {});
+    const byHeader = Object.fromEntries(qs.map((q) => [q.header, q.suggested]));
+    assert.equal(byHeader.Value, 'amount');
+    assert.equal(byHeader.Account, 'wallet');
+  });
+});

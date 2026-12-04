@@ -35,7 +35,7 @@ export interface ColumnDef {
 }
 
 /** How the import reads a cell and compares it with Dreda's value. */
-export type CellType = 'date' | 'time' | 'number' | 'tags' | 'subtasks' | 'refs' | 'week';
+export type CellType = 'date' | 'time' | 'number' | 'tags' | 'subtasks' | 'refs' | 'week' | 'month' | 'amount';
 
 export interface SheetDef {
   name: string;

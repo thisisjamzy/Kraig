@@ -83,6 +83,20 @@
   color: var(--st-muted);
 }
 
+/* Rows with several controls: under the text on a narrow screen. */
+@media (max-width: 520px) {
+  .row[data-stack] {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .row[data-stack] .rowControl {
+    max-width: none;
+    justify-content: flex-start;
+  }
+}
+
 .row[data-danger] .rowLabel {
   color: var(--st-danger);
 }

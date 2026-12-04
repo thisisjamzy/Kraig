@@ -1593,6 +1593,10 @@ export interface FirestoreExportSnapshot {
   schema: string;
   week?: string | null;
   range?: string | null;
+  // A Money export's months and the month its plan changes apply from (yyyy-mm).
+  from?: string | null;
+  to?: string | null;
+  appliesFrom?: string | null;
   timeZone: string;
   weekHours?: string | null;
   // Sheet key (areas, folders, projects, recurring, tasks, priorities) → rows.

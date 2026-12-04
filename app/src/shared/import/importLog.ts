@@ -113,7 +113,7 @@ export interface ImportPlan {
   /** A 23 Nov 2026 log: no pages to mark, nothing to resume. */
   legacy?: boolean;
   /** 'timeImport' for a Time file (its items carry `write`); the task list import otherwise. */
-  kind?: 'taskImport' | 'timeImport';
+  kind?: 'taskImport' | 'timeImport' | 'moneyImport';
 }
 
 export const logPath = (uid: string, importId: string) => `users/${uid}/settings/import-${importId}`;

@@ -112,7 +112,7 @@ async function main() {
   registry(R.basket, 'basket', 'goals', 'g1', 'goals/g1');
   set('goals/g1/lineItems/i1', {
     ref: R.item, goalId: 'g1', name: 'Final payment', description: '', amount: 600_000, accountId: 'acc1', dueDate: at(2026, 12, 20), rank: 1,
-    priority: 'High', necessity: 'Need', completed: false, completedAt: null, expenseId: null, createdAt: now, updatedAt: now,
+    priority: 'High', necessity: 'MustHave', completed: false, completedAt: null, expenseId: null, createdAt: now, updatedAt: now,
   });
   registry(R.item, 'basketItem', 'lineItems', 'i1', 'goals/g1/lineItems/i1');
 

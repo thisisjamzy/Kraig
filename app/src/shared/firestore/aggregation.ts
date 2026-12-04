@@ -2168,6 +2168,8 @@ export async function assignTransactionToItem(
 export const createBucket = guardWrite('createBucket', createBucketWrite);
 export const createBucketLineItem = guardWrite('createBucketLineItem', createBucketLineItemWrite);
 export const createDebt = guardWrite('createDebt', createDebtWrite);
+/** Unguarded: only for bulk imports (the Money file import), where two identical rows are real. */
+export const createDebtImportWrite = createDebtWrite;
 export const recordBucketLineItemPayment = guardWrite('recordBucketLineItemPayment', recordBucketLineItemPaymentWrite);
 export const recordRepayment = guardWrite('recordRepayment', recordRepaymentWrite);
 export const createTransactionWithAggregation = guardWrite('createTransactionWithAggregation', createTransactionWithAggregationWrite);

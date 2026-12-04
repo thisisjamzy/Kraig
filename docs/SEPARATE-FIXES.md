@@ -31,10 +31,26 @@ is fixed.
   example, decide `isWide` after mount, or give both shells the same
   wrapper element and switch with a data attribute and CSS).
 
-## Router error while signing in at 320px
+## Router error right after signing in
 
 - "Internal Next.js error: Router action dispatched before initialization",
   on `/sign-in` at 320px (Playwright on the emulator, 3 Dec 2026), once.
 - Looks like a navigation fired by the sign-in form before the router has
   finished starting, on a slow first load. Sign-in still succeeded.
+- Also seen once on `/settings/data` at 768 and at 1440 (4 Dec 2026, Playwright,
+  right after sign-in), so it is not specific to the sign-in page.
 - Not yet reproduced by hand.
+
+## Full restore: the summary disappears straight after the import
+
+- Where: `/settings/import?mode=restore` (`src/screens/ImportData/FullRestore.tsx`,
+  `src/logic/importData/useLogic.ts`), the same code as main.
+- After Continue, "Import complete." shows for a moment, then the page is
+  back on "Choose a file": the side menu switches from the Money group to
+  the Plan group at the same time, so the page is remounted and its state
+  (the summary) is lost. The records are written (checked in the emulator,
+  4 Dec 2026, at 1440).
+- Likely the app shell choosing its menu group from data that arrives
+  during the import, and remounting the route when it changes.
+- A fix would keep the restore page mounted (no key change on the shell's
+  content), or keep the summary in the URL or session storage.

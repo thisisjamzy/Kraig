@@ -205,12 +205,12 @@ const isClear = (v: unknown) => text(v).toUpperCase() === CLEAR;
 type Read = { blank: true } | { blank: false; value: Canon; time?: string | null } | { problem: string };
 
 /** One cell as the import reads it. A date cell can carry a time ("05/12/2026 14:00"). */
-export function readCell(col: ColumnDef, value: unknown, today: { y: number; m: number; d: number }): Read {
+export function readCell(col: ColumnDef, value: unknown, today: { y: number; m: number; d: number }, lists: Record<string, string[]> = TIME_LISTS): Read {
   const raw = text(value);
   if (!raw && typeof value !== 'number') return { blank: true };
   if (isClear(value)) return { blank: false, value: '' };
   if (col.list) {
-    const options = TIME_LISTS[col.list] ?? [];
+    const options = lists[col.list] ?? [];
     // Week priorities' Drop was Delete in the first files sent out.
     const word = col.list === 'Priority action' && normalizeName(raw) === 'delete' ? 'Drop' : raw;
     const found = options.find((o) => normalizeName(o) === normalizeName(word));
@@ -229,7 +229,24 @@ export function readCell(col: ColumnDef, value: unknown, today: { y: number; m: 
     }
     case 'number': {
       const n = Number(raw.replace(',', '.'));
-      return Number.isFinite(n) && n >= 0 ? { blank: false, value: String(Math.round(n)) } : { problem: `${col.header}: write a number of minutes.` };
+      return Number.isFinite(n) && n >= 0 ? { blank: false, value: String(Math.round(n)) } : { problem: `${col.header}: write ${col.key === 'estimate' ? 'a number of minutes' : 'a whole number'}.` };
+    }
+    case 'amount': {
+      // Plain numbers; a thousands space or comma and a currency word are tolerated.
+      const cleaned = typeof value === 'number' ? String(value) : raw.replace(/[^\d.,-]/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.');
+      const n = Number(cleaned);
+      return cleaned !== '' && Number.isFinite(n) && n >= 0 ? { blank: false, value: String(Math.round(n * 100) / 100) } : { problem: `${col.header}: write an amount as a plain number, like 15000.` };
+    }
+    case 'month': {
+      if (typeof value === 'number' && value > 20000) {
+        const d = readDate(value, today);
+        if (d.ok && d.date) return { blank: false, value: d.date.slice(0, 7) };
+      }
+      const exact = /^(\d{4})-(\d{1,2})$/.exec(raw);
+      const slash = /^(\d{1,2})\/(\d{4})$/.exec(raw);
+      const y = exact ? exact[1] : slash ? slash[2] : null;
+      const mo = exact ? Number(exact[2]) : slash ? Number(slash[1]) : 0;
+      return y && mo >= 1 && mo <= 12 ? { blank: false, value: `${y}-${String(mo).padStart(2, '0')}` } : { problem: `${col.header}: write the month as yyyy-mm, like 2027-01.` };
     }
     case 'tags':
       return { blank: false, value: raw.split(/[,;]/).map((x) => x.trim()).filter(Boolean).join(', ') };
@@ -254,8 +271,8 @@ export function readCell(col: ColumnDef, value: unknown, today: { y: number; m: 
 }
 
 /** Dreda's value in the same canonical form (rows are built as the export writes them). */
-function canonOf(col: ColumnDef, value: unknown, today: { y: number; m: number; d: number }): Canon {
-  const r = readCell(col, value, today);
+export function canonOf(col: ColumnDef, value: unknown, today: { y: number; m: number; d: number }, lists: Record<string, string[]> = TIME_LISTS): Canon {
+  const r = readCell(col, value, today, lists);
   return 'problem' in r || r.blank ? '' : r.value;
 }
 

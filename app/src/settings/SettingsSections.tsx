@@ -8,7 +8,7 @@
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useLogic as useExport } from '@/src/logic/exportData/useLogic';
+import { DataSection } from './DataSection';
 import { NOTIFICATION_TYPES, MODULE_OF, TYPE_LABEL, type NotificationModule } from '@/src/shared/notifications/types';
 import { START_PAGES, type DateFormat } from '@/src/shared/firestore/preferences';
 import { useFormLink } from '@/src/shared/navigation/useFormLink';
@@ -24,9 +24,10 @@ const money = (n: number) => Math.round(n).toLocaleString('en-US');
 // ---------------------------------------------------------------------------
 // Row parts
 
-export function Row({ label, description, children, danger = false }: { label: string; description?: ReactNode; children?: ReactNode; danger?: boolean }) {
+/** `stack`: several controls; on a narrow screen they sit under the text. */
+export function Row({ label, description, children, danger = false, stack = false }: { label: string; description?: ReactNode; children?: ReactNode; danger?: boolean; stack?: boolean }) {
   return (
-    <div className={styles.row} data-danger={danger || undefined}>
+    <div className={styles.row} data-danger={danger || undefined} data-stack={stack || undefined}>
       <span className={styles.rowText}>
         <span className={styles.rowLabel}>{label}</span>
         {description && <span className={styles.rowDescription}>{description}</span>}
@@ -36,7 +37,7 @@ export function Row({ label, description, children, danger = false }: { label: s
   );
 }
 
-function Group({ title, children }: { title?: string; children: ReactNode }) {
+export function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section className={styles.group}>
       {title && <h3 className={styles.groupTitle}>{title}</h3>}
@@ -120,7 +121,7 @@ export function SettingsSectionView({ id, v, showTitle = true }: { id: SettingsS
       {id === 'accounts' && <Accounts v={v} />}
       {id === 'budget' && <Budget v={v} />}
       {id === 'work' && <Work v={v} />}
-      {id === 'data' && <Data />}
+      {id === 'data' && <DataSection />}
       {id === 'tools' && <Tools />}
       {id === 'about' && <About />}
     </div>
@@ -437,42 +438,6 @@ function Work({ v }: { v: SettingsLogic }) {
             />
           </Row>
         ))}
-      </Group>
-    </>
-  );
-}
-
-function Data() {
-  const ex = useExport();
-  const busy = ex.exporting;
-  return (
-    <>
-      <Group title="Import">
-        <Row label="Import tasks" description="One task list: each row says its area, folder and project, and anything new is created.">
-          <Link className={styles.button} href="/settings/import">
-            Import
-          </Link>
-        </Row>
-        <Row label="Money spreadsheet template" description="Wallets, categories, baskets, debts and transactions, with the right columns.">
-          <Link className={styles.link} href="/settings/download-template">
-            Download
-          </Link>
-        </Row>
-      </Group>
-      <Group title="Export">
-        <Row label="Everything" description={ex.error ?? (ex.done ? 'Your export downloaded.' : 'Every record, as a spreadsheet, CSV files or JSON.')}>
-          <span className={styles.pair}>
-            <button type="button" className={styles.button} disabled={busy} onClick={() => void ex.handleExport('xlsx')}>
-              Excel
-            </button>
-            <button type="button" className={styles.button} disabled={busy} onClick={() => void ex.handleExport('csv')}>
-              CSV
-            </button>
-            <button type="button" className={styles.button} disabled={busy} onClick={() => void ex.handleExport('json')}>
-              JSON
-            </button>
-          </span>
-        </Row>
       </Group>
     </>
   );

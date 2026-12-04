@@ -8,6 +8,7 @@
 
 import { isNear, normalizeName } from '@/src/shared/import/taskList';
 import { TIME_EDITABLE } from './schema/time';
+import { MONEY_EDITABLE } from './schema/money';
 import { plainHeader, type SheetDef } from './schema/types';
 import type { FileRead } from './readWorkbook';
 
@@ -42,6 +43,18 @@ const ALIASES: Record<string, string[]> = {
   rank: ['order', 'number', 'no', 'position'],
   week: ['iso week', 'week number'],
   colour: ['color'],
+  amount: ['value', 'sum', 'price', 'cost', 'total'],
+  walletId: ['account id', 'wallet ref'],
+  wallet: ['account', 'paid from', 'from wallet', 'source'],
+  toWallet: ['to account', 'destination'],
+  basket: ['basket name', 'budget', 'envelope'],
+  item: ['item name', 'budget item', 'line'],
+  category: ['category name'],
+  description: ['details', 'memo', 'payee', 'label', 'what'],
+  dueDay: ['day due', 'due', 'day of month'],
+  appliesFrom: ['from month', 'effective from', 'starting', 'start month'],
+  person: ['name', 'who', 'lender', 'borrower'],
+  time: ['hour'],
   action: ['what to do', 'operation'],
 };
 
@@ -131,7 +144,7 @@ export function choiceProblem(choices: ColumnChoices): string | null {
     const used = Object.values(m).filter((k) => k !== 'ignore');
     const twice = used.find((k, i) => used.indexOf(k) !== i);
     if (twice) {
-      const label = TIME_EDITABLE.find((d) => d.name === sheet)?.columns.find((c) => c.key === twice)?.header ?? twice;
+      const label = [...TIME_EDITABLE, ...MONEY_EDITABLE].find((d) => d.name === sheet)?.columns.find((c) => c.key === twice)?.header ?? twice;
       return `${sheet}: ${label} is chosen for two columns. Choose it for one.`;
     }
   }

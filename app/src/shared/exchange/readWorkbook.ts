@@ -11,6 +11,7 @@
 import { parseRef, REF_PREFIXES, type RefKind } from '@/src/shared/refs/format';
 import { normalizeName } from '@/src/shared/import/taskList';
 import { TIME_EDITABLE, TIME_READ_ONLY } from './schema/time';
+import { MONEY_EDITABLE, MONEY_READ_ONLY } from './schema/money';
 import { plainHeader, READ_ONLY_SUFFIX, type ColumnDef, type SheetDef } from './schema/types';
 
 export interface ReadRow {
@@ -32,13 +33,13 @@ export interface ReadSheet {
 }
 
 export type FileRead =
-  | { ok: true; mode: 'time'; about: Record<string, string>; hasAbout: boolean; sheets: ReadSheet[] }
+  | { ok: true; mode: 'time' | 'money'; about: Record<string, string>; hasAbout: boolean; sheets: ReadSheet[] }
   | { ok: false; reason: string };
 
 const TIME_KINDS = new Set<RefKind>(['area', 'folder', 'project', 'task', 'recurring', 'weekPriority']);
 const MONEY_KINDS = new Set<RefKind>(['wallet', 'category', 'basket', 'basketItem', 'transaction', 'debt']);
-/** The Money workbook's sheets (phase 4 defines them in schema/money.ts). */
-export const MONEY_SHEET_NAMES = ['Wallets', 'Categories', 'Transactions', 'Baskets', 'Basket items', 'Debts', 'Budget'];
+/** The Money workbook's sheets. */
+export const MONEY_SHEET_NAMES = [...MONEY_EDITABLE, ...MONEY_READ_ONLY].map((s) => s.name);
 const TIME_SHEET_NAMES = [...TIME_EDITABLE, ...TIME_READ_ONLY].map((s) => s.name);
 
 const cellText = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
@@ -47,6 +48,8 @@ const sameName = (a: string, b: string) => normalizeName(a) === normalizeName(b)
 export const MONEY_FILE = 'This is a Money file. Open it from Money > Import.';
 export const MIXED_FILE = 'This file mixes Time and Money. Split it into two files.';
 export const NOT_DREDA = 'This does not look like a Dreda Time file: none of its sheets is Areas, Folders, Projects, Tasks, Recurring or Week priorities.';
+export const TIME_FILE = 'This is a Time file. Open it from Plan your week, or from Settings > Data > Time.';
+export const NOT_DREDA_MONEY = 'This does not look like a Dreda Money file: none of its sheets is Categories, Baskets, Basket items, Transactions or Debts.';
 
 /** The About sheet as label → value. */
 function readAbout(rows: unknown[][]): Record<string, string> {
@@ -115,26 +118,43 @@ function readSheet(def: SheetDef, rows: unknown[][], choices: Record<string, str
 }
 
 /**
- * Reads a Time file. Refuses a Money file and a file that mixes the two,
- * with a way forward, and writes nothing either way.
+ * Reads a Time or a Money file. Refuses a file of the other mode and a file
+ * that mixes the two, with a way forward, and writes nothing either way.
  */
-export function readTimeWorkbook(sheets: Record<string, unknown[][]>, choices: Record<string, Record<string, string>> = {}): FileRead {
+export function readExchangeWorkbook(mode: 'time' | 'money', sheets: Record<string, unknown[][]>, choices: Record<string, Record<string, string>> = {}): FileRead {
   const aboutName = Object.keys(sheets).find((n) => sameName(n, 'About'));
   const about = aboutName ? readAbout(sheets[aboutName]) : {};
   const declared = (about.Mode ?? '').toLowerCase();
   const data = Object.fromEntries(Object.entries(sheets).filter(([n]) => !['about', 'instructions for ai', 'lists'].includes(normalizeName(n))));
   const found = modesOf(data);
-  if (declared === 'money' && !found.time) return { ok: false, reason: MONEY_FILE };
-  if ((declared === 'time' && found.money) || (declared === 'money' && found.time) || (found.time && found.money)) return { ok: false, reason: MIXED_FILE };
-  if (!declared && found.money) return { ok: false, reason: MONEY_FILE };
-  if (!found.time) return { ok: false, reason: NOT_DREDA };
-
+  const mixed = (declared === 'time' && found.money) || (declared === 'money' && found.time) || (found.time && found.money);
+  if (mode === 'time') {
+    if (declared === 'money' && !found.time) return { ok: false, reason: MONEY_FILE };
+    if (mixed) return { ok: false, reason: MIXED_FILE };
+    if (!declared && found.money) return { ok: false, reason: MONEY_FILE };
+    if (!found.time) return { ok: false, reason: NOT_DREDA };
+  } else {
+    if (declared === 'time' && !found.money) return { ok: false, reason: TIME_FILE };
+    if (mixed) return { ok: false, reason: MIXED_FILE };
+    if (!declared && found.time) return { ok: false, reason: TIME_FILE };
+    if (!found.money) return { ok: false, reason: NOT_DREDA_MONEY };
+  }
   const read: ReadSheet[] = [];
-  for (const def of TIME_EDITABLE) {
+  for (const def of mode === 'time' ? TIME_EDITABLE : MONEY_EDITABLE) {
     const name = Object.keys(data).find((n) => sameName(n, def.name));
     if (name) read.push(readSheet(def, data[name], choices[def.name]));
   }
-  return { ok: true, mode: 'time', about, hasAbout: Boolean(aboutName), sheets: read };
+  return { ok: true, mode, about, hasAbout: Boolean(aboutName), sheets: read };
+}
+
+/** Reads a Time file (readExchangeWorkbook in Time mode). */
+export function readTimeWorkbook(sheets: Record<string, unknown[][]>, choices: Record<string, Record<string, string>> = {}): FileRead {
+  return readExchangeWorkbook('time', sheets, choices);
+}
+
+/** Reads a Money file (readExchangeWorkbook in Money mode). */
+export function readMoneyWorkbook(sheets: Record<string, unknown[][]>, choices: Record<string, Record<string, string>> = {}): FileRead {
+  return readExchangeWorkbook('money', sheets, choices);
 }
 
 /** Does this ID belong on this sheet? (TX-… on Tasks does not.) */
