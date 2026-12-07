@@ -455,6 +455,7 @@ function Tools() {
           { href: '/settings/reconciliation', label: 'Reconciliation', description: 'Explain gaps between balances and transactions.' },
           { href: '/settings/audit-reports', label: 'Audit reports', description: 'Checks run on your data.' },
           { href: '/settings/backfill', label: 'Backfill', description: 'Spread a lump sum over past months.' },
+          { href: '/settings/link-incomes', label: 'Link items to incomes', description: 'Say which income pays for each basket item.' },
         ].map((t) => (
           <Row key={t.href} label={t.label} description={t.description}>
             <Link className={styles.link} href={t.href}>

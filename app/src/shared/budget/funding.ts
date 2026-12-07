@@ -1,25 +1,63 @@
-// Funding (brief "funding and planned debt", 2 Dec 2026, Part 1): which
-// planned income line pays for each basket and item, and per month what
-// each line brings in against what is assigned to it. Pure; tested in
-// test/funding.test.ts.
+// Funding: which planned income line pays for each basket item, per month,
+// and what each line brings in against what is planned from it. Pure;
+// tested in test/funding.test.ts and test/incomeLinks.test.ts.
 //
-// A basket is funded by one income line (FirestoreBucket.fundingLineId);
-// an item can be moved to another (its own fundingLineId). Older data said
-// the same thing another way, and still counts: an item whose automation
-// waits for one income line, and a basket whose default "paid from" is an
-// income line ('income:<itemId>').
+// Brief "income links", 7 Dec 2026 (replacing Part 1 of "funding and
+// planned debt", 2 Dec 2026). The link lives on the ITEM:
+//
+//   funding: [{ lineId, amount }]   amount null = the whole plan (or what
+//                                   is left of it after the other entries)
+//
+// and follows the never-rewrite-history rule like the amount and due day:
+//   - "From <month> onwards": changesFrom[month].funding
+//   - "Just <month>":         fundingOverrides[month]
+// (the 2 Dec build stores planHistory as changesFrom and planOverrides as
+// monthOverrides; funding gets its own override record because
+// monthOverrides entries are written whole by the amount editors).
+//
+// An empty list means "not linked" on purpose. A missing one falls back to
+// what older data said, so nothing linked before stops counting:
+//   1. the item's own fundingLineId (2 Dec 2026, an item moved to a line);
+//   2. its basket's fundingLineId (2 Dec 2026, a whole basket funded);
+//   3. an automation waiting for one income line;
+//   4. a basket whose default "paid from" is an income line.
+// A basket's defaultLineId (7 Dec 2026) only starts NEW items linked; it is
+// never read here.
 
+import { planFor, type ItemPlanLike } from './itemLife';
+import type { FundingEntry, ItemKind } from '@/src/shared/firestore/types';
 import type { ItemMonth, MonthBudget } from './monthBudget';
 
+export type { FundingEntry };
+
 export type FundingItem = {
+  funding?: FundingEntry[] | null;
+  fundingOverrides?: Record<string, FundingEntry[] | null> | null;
+  changesFrom?: Record<string, { amount?: number; dueDay?: number; itemKind?: ItemKind; funding?: FundingEntry[] | null }> | null;
+  /** Legacy (2 Dec 2026): an item moved onto a line. */
   fundingLineId?: string | null;
   automation?: { trigger?: 'due' | 'income' | 'any_income'; incomeItemId?: string | null } | null;
 };
-export type FundingBasket = { fundingLineId?: string | null; defaultPaidFrom?: string | null; type?: string | null } | null | undefined;
+export type FundingBasket = {
+  /** 7 Dec 2026: the line new items start linked to. Not read for existing items. */
+  defaultLineId?: string | null;
+  /** Legacy (2 Dec 2026): the whole basket funded by one line. */
+  fundingLineId?: string | null;
+  defaultPaidFrom?: string | null;
+  type?: string | null;
+} | null | undefined;
 
-/** The income line that pays for the item: its own, else its basket's, else none. */
-export function fundingFor(item: FundingItem, basket: FundingBasket): string | null {
-  if (basket?.type === 'Income') return null;
+/** A month's link with the amount filled in. */
+export interface FundingShare {
+  lineId: string;
+  amount: number;
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const OUTFLOW = new Set(['Expense', 'Savings', 'Transfer']);
+
+/** The line a legacy (pre 7 Dec) record links the item to, if any. */
+export function legacyLine(item: FundingItem, basket: FundingBasket): string | null {
   if (item.fundingLineId) return item.fundingLineId;
   if (basket?.fundingLineId) return basket.fundingLineId;
   if (item.automation?.trigger === 'income' && item.automation.incomeItemId) return item.automation.incomeItemId;
@@ -27,21 +65,114 @@ export function fundingFor(item: FundingItem, basket: FundingBasket): string | n
   return null;
 }
 
-/** Where the item's source comes from, for "Salary, from the basket". */
-export function fundingOrigin(item: FundingItem, basket: FundingBasket): 'item' | 'basket' | null {
-  const line = fundingFor(item, basket);
-  if (!line) return null;
-  if (item.fundingLineId || (item.automation?.trigger === 'income' && item.automation.incomeItemId === line && !basket?.fundingLineId)) return 'item';
-  return 'basket';
+/**
+ * The stored entries in force in `month`, amounts as stored: that month's
+ * own override, else the latest "from onwards" change, else the item's
+ * own list, else the legacy link. Income items are never linked.
+ */
+export function storedFundingIn(item: FundingItem, month: string, basket?: FundingBasket): FundingEntry[] {
+  if (basket?.type === 'Income') return [];
+  const override = item.fundingOverrides?.[month];
+  if (item.fundingOverrides && month in item.fundingOverrides) return clean(override);
+  const keys = Object.keys(item.changesFrom ?? {})
+    .filter((key) => key <= month && item.changesFrom![key] && 'funding' in item.changesFrom![key])
+    .sort();
+  if (keys.length) return clean(item.changesFrom![keys[keys.length - 1]].funding);
+  if (Array.isArray(item.funding)) return clean(item.funding);
+  const legacy = legacyLine(item, basket);
+  return legacy ? [{ lineId: legacy, amount: null }] : [];
 }
+
+function clean(list: FundingEntry[] | null | undefined): FundingEntry[] {
+  return (list ?? []).filter((e) => e && typeof e.lineId === 'string' && e.lineId).map((e) => ({ lineId: e.lineId, amount: typeof e.amount === 'number' && e.amount >= 0 ? e.amount : null }));
+}
+
+/**
+ * Fills the amounts in: entries with an amount keep it; the first entry
+ * without one takes what is left of `planned` (never below zero); any
+ * further entry without one gets nothing. Entries of the same line merge.
+ */
+export function fillShares(entries: FundingEntry[], planned: number, convert: (n: number) => number = (n) => n): FundingShare[] {
+  const fixed = entries.reduce((s, e) => s + (e.amount === null ? 0 : convert(e.amount)), 0);
+  let rest = Math.max(0, planned - fixed);
+  const out = new Map<string, number>();
+  for (const e of entries) {
+    let amount: number;
+    if (e.amount === null) {
+      amount = rest;
+      rest = 0;
+    } else amount = convert(e.amount);
+    out.set(e.lineId, r2((out.get(e.lineId) ?? 0) + amount));
+  }
+  return [...out].map(([lineId, amount]) => ({ lineId, amount }));
+}
+
+/**
+ * The month's links with their amounts. `planned` defaults to the item's
+ * plan for the month (planFor); the month budget passes its own figure (in
+ * the display currency, with weekly items' occurrences counted) and a
+ * converter for stored amounts.
+ */
+export function fundingFor(
+  item: FundingItem & Partial<ItemPlanLike>,
+  month: string,
+  opts: { planned?: number; basket?: FundingBasket; convert?: (n: number) => number } = {}
+): FundingShare[] {
+  const planned = opts.planned ?? (typeof item.amount === 'number' ? planFor(item as ItemPlanLike, month).amount : 0);
+  return fillShares(storedFundingIn(item, month, opts.basket), planned, opts.convert);
+}
+
+/** The line with the biggest share, for single-line readers (Ready to pay, transfers). */
+export function primaryLine(shares: FundingShare[]): string | null {
+  if (!shares.length) return null;
+  return [...shares].sort((a, b) => b.amount - a.amount)[0].lineId;
+}
+
+/** Planned but not linked to any line: what the shares leave of the plan. */
+export function unlinkedPart(shares: FundingShare[], planned: number): number {
+  return r2(Math.max(0, planned - shares.reduce((s, e) => s + e.amount, 0)));
+}
+
+/** A split: more than one line, or one line with a set amount. */
+export function isSplit(entries: FundingEntry[]): boolean {
+  return entries.length > 1 || (entries.length === 1 && entries[0].amount !== null);
+}
+
+/** "Whatever is left": the line's expected amount less everything else linked to it, never below zero. */
+export function remainderAmount(expected: number, othersLinked: number): number {
+  return r2(Math.max(0, expected - othersLinked));
+}
+
+/**
+ * Percentage entry: "5%" of the line's expected amount becomes an amount
+ * on save. Returns the amount and the line shown before saving ("5% of
+ * 200,000 = 10,000"), or null when the text is not a percentage. Only the
+ * amount is ever stored.
+ */
+export function percentToAmount(text: string, base: number, fmt: (n: number) => string = (n) => Math.round(n).toLocaleString('en-US')): { amount: number; note: string } | null {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*%\s*$/.exec(text);
+  if (!m) return null;
+  const pct = Number(m[1].replace(',', '.'));
+  if (!Number.isFinite(pct) || pct < 0) return null;
+  const amount = Math.round((pct / 100) * base * 100) / 100;
+  return { amount, note: `${m[1]}% of ${fmt(base)} = ${fmt(amount)}` };
+}
+
+// ---------------------------------------------------------------------------
+// The month view: per income line, what is planned from it.
 
 export interface FundingUse {
   bucketId: string;
   bucketName: string;
-  /** Set when the item is funded on its own (an override), not through its basket. */
-  itemId: string | null;
+  itemId: string;
   name: string;
+  type: ItemMonth['type'];
+  /** The share of the item's plan this month from this line. */
   amount: number;
+  /** The line's "whatever is left" item. */
+  remainder: boolean;
+  /** Linked with other lines too. */
+  split: boolean;
 }
 
 export interface FundingRow {
@@ -50,102 +181,167 @@ export interface FundingRow {
   bucketId: string;
   bucketName: string;
   subtype: ItemMonth['incomeSubtype'];
+  /** Expected wallet. */
+  accountId: string | null;
   /** What the line brings in this month (planned). */
   expected: number;
   /** Received so far this month. */
   received: number;
-  /** Planned outflow this month funded by it. */
+  /** Planned outflow this month linked to it. */
   assigned: number;
-  /** expected - assigned: free when positive, short when negative. */
+  /** expected - assigned: not yet planned when positive, over-planned when negative. */
   free: number;
   over: boolean;
+  /** Linked items, basket before item, in basket then item order; the remainder last. */
   uses: FundingUse[];
+  /** The split by type, for reporting. */
+  byType: { Expense: number; Savings: number; Transfer: number };
   /** The line's expected date this month. */
   due: Date | null;
+  remainderItemId: string | null;
 }
 
 export interface FundingView {
   rows: FundingRow[];
-  /** Planned outflow this month with no funding source. */
+  /** Planned outflow this month linked to no line (or to a line with nothing this month). */
   unfunded: number;
   unfundedBuckets: { bucketId: string; bucketName: string; amount: number }[];
-  /** At least one basket or item has a funding source (the warnings only fire then). */
+  unfundedItems: { bucketId: string; bucketName: string; itemId: string; name: string; amount: number }[];
+  /** At least one item is linked (the warnings only fire then). */
   inUse: boolean;
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
-const OUTFLOW = new Set(['Expense', 'Savings', 'Transfer']);
-
 /**
- * The month's funding: one row per income line active in the month, and
- * what has no source. Amounts are the month's plan (monthBudget.ts, which
- * reads itemLife.ts's isItemActiveIn and planFor), display currency.
+ * The month's funding from the month budget (monthBudget.ts fills each
+ * entry's `funding` through fundingFor, and works the remainder items out):
+ * one row per income line active in the month, and what has no line.
  */
-export function fundingView(
-  budget: Pick<MonthBudget, 'items'>,
-  itemsById: Map<string, FundingItem>,
-  bucketsById: Map<string, NonNullable<FundingBasket> & { name?: string }>
-): FundingView {
-  const lines = budget.items.filter((i) => i.type === 'Income');
+export function fundingView(budget: Pick<MonthBudget, 'items'>): FundingView {
   const rows = new Map<string, FundingRow>();
-  for (const l of lines) {
+  for (const l of budget.items) {
+    if (l.type !== 'Income') continue;
     rows.set(l.itemId, {
       lineId: l.itemId,
       name: l.name,
       bucketId: l.bucketId,
       bucketName: l.bucketName,
       subtype: l.incomeSubtype,
+      accountId: l.accountId,
       expected: r2(l.planned),
       received: r2(l.actual),
       assigned: 0,
       free: 0,
       over: false,
       uses: [],
+      byType: { Expense: 0, Savings: 0, Transfer: 0 },
       due: l.due,
+      remainderItemId: l.remainderItemId ?? null,
     });
   }
   let unfunded = 0;
   let inUse = false;
   const unfundedBy = new Map<string, { bucketId: string; bucketName: string; amount: number }>();
+  const unfundedItems: FundingView['unfundedItems'] = [];
+  const noteUnfunded = (entry: ItemMonth, amount: number) => {
+    if (amount <= 0.004) return;
+    unfunded += amount;
+    const u = unfundedBy.get(entry.bucketId) ?? { bucketId: entry.bucketId, bucketName: entry.bucketName, amount: 0 };
+    u.amount += amount;
+    unfundedBy.set(entry.bucketId, u);
+    unfundedItems.push({ bucketId: entry.bucketId, bucketName: entry.bucketName, itemId: entry.itemId, name: entry.name, amount: r2(amount) });
+  };
   for (const entry of budget.items) {
     if (!OUTFLOW.has(entry.type)) continue;
-    const item = itemsById.get(entry.itemId) ?? {};
-    const basket = bucketsById.get(entry.bucketId);
-    const line = fundingFor(item, basket);
-    const amount = entry.planned;
-    if (line) inUse = true;
-    const row = line ? rows.get(line) : undefined;
-    if (!row) {
-      // No source, or a source with nothing planned this month.
-      unfunded += amount;
-      const u = unfundedBy.get(entry.bucketId) ?? { bucketId: entry.bucketId, bucketName: entry.bucketName, amount: 0 };
-      u.amount += amount;
-      unfundedBy.set(entry.bucketId, u);
-      continue;
+    const shares = entry.funding ?? [];
+    if (shares.length) inUse = true;
+    let linked = 0;
+    for (const s of shares) {
+      const row = rows.get(s.lineId);
+      if (!row) continue; // A line with nothing this month (a one-off in another month).
+      linked += s.amount;
+      row.assigned += s.amount;
+      if (entry.type !== 'Income') row.byType[entry.type as 'Expense' | 'Savings' | 'Transfer'] += s.amount;
+      row.uses.push({
+        bucketId: entry.bucketId,
+        bucketName: entry.bucketName,
+        itemId: entry.itemId,
+        name: entry.name,
+        type: entry.type,
+        amount: r2(s.amount),
+        remainder: entry.remainderOf === s.lineId,
+        split: shares.length > 1,
+      });
     }
-    row.assigned += amount;
-    const own = fundingOrigin(item, basket) === 'item';
-    const existing = own ? undefined : row.uses.find((u) => u.bucketId === entry.bucketId && u.itemId === null);
-    if (existing) existing.amount += amount;
-    else row.uses.push({ bucketId: entry.bucketId, bucketName: entry.bucketName, itemId: own ? entry.itemId : null, name: own ? entry.name : entry.bucketName, amount });
+    noteUnfunded(entry, r2(entry.planned - linked));
   }
   const out = [...rows.values()].map((row) => {
     const assigned = r2(row.assigned);
-    return { ...row, assigned, free: r2(row.expected - assigned), over: assigned > row.expected + 0.5, uses: row.uses.map((u) => ({ ...u, amount: r2(u.amount) })) };
+    const uses = [...row.uses].sort((a, b) => Number(a.remainder) - Number(b.remainder) || a.bucketName.localeCompare(b.bucketName) || a.name.localeCompare(b.name));
+    return {
+      ...row,
+      assigned,
+      free: r2(row.expected - assigned),
+      over: assigned > row.expected + 0.5,
+      uses,
+      byType: { Expense: r2(row.byType.Expense), Savings: r2(row.byType.Savings), Transfer: r2(row.byType.Transfer) },
+    };
   });
   out.sort((a, b) => b.expected - a.expected || a.name.localeCompare(b.name));
   return {
     rows: out,
     unfunded: r2(unfunded),
     unfundedBuckets: [...unfundedBy.values()].map((u) => ({ ...u, amount: r2(u.amount) })).sort((a, b) => b.amount - a.amount),
+    unfundedItems: unfundedItems.sort((a, b) => a.bucketName.localeCompare(b.bucketName) || a.name.localeCompare(b.name)),
     inUse,
   };
 }
 
-/** "Salary: 600,000 expected. 520,000 assigned. 80,000 not yet assigned." */
-export function fundingSentence(row: Pick<FundingRow, 'name' | 'expected' | 'assigned'>, fmt: (n: number) => string, words: { expected?: string; assigned?: string } = {}): { text: string; warning: string | null } {
+/** "200,000 expected. 180,000 planned. 20,000 not yet planned." */
+export function fundingSentence(row: Pick<FundingRow, 'expected' | 'assigned'>, fmt: (n: number) => string): { text: string; warning: string | null } {
   const free = r2(row.expected - row.assigned);
-  const text = `${row.name}: ${fmt(row.expected)} ${words.expected ?? 'expected'}. ${fmt(row.assigned)} ${words.assigned ?? 'assigned'}.${free > 0.5 ? ` ${fmt(free)} not yet assigned.` : ''}`;
-  const warning = free < -0.5 ? `Assigned ${fmt(-free)} more than this line brings in.` : null;
+  const text = `${fmt(row.expected)} expected. ${fmt(row.assigned)} planned.${free > 0.5 ? ` ${fmt(free)} not yet planned.` : ''}`;
+  const warning = free < -0.5 ? `Planned ${fmt(-free)} more than this brings in` : null;
   return { text, warning };
+}
+
+/** Expenses, Savings, Transfers and Not yet planned, each with its share of the expected amount. */
+export function typeSplit(row: Pick<FundingRow, 'expected' | 'byType' | 'free'>): { key: 'Expense' | 'Savings' | 'Transfer' | 'free'; label: string; amount: number; percent: number }[] {
+  const total = Math.max(row.expected, row.byType.Expense + row.byType.Savings + row.byType.Transfer);
+  const pct = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
+  const free = Math.max(0, row.free);
+  return [
+    { key: 'Expense' as const, label: 'Expenses', amount: row.byType.Expense, percent: pct(row.byType.Expense) },
+    { key: 'Savings' as const, label: 'Savings', amount: row.byType.Savings, percent: pct(row.byType.Savings) },
+    { key: 'Transfer' as const, label: 'Transfers', amount: row.byType.Transfer, percent: pct(row.byType.Transfer) },
+    { key: 'free' as const, label: 'Not yet planned', amount: r2(free), percent: pct(free) },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Writing a link change without rewriting history (the write side is
+// shared/firestore/funding.ts; this decides the fields).
+
+export type LinkScope = 'month' | 'future';
+
+/**
+ * The fields to set and remove to give an item `entries` in `month`:
+ *   - an item that never repeats has one month: its own list changes;
+ *   - "Just <month>": that month's override;
+ *   - "From <month> onwards": a dated change, and that month's own
+ *     override goes (it would hide the change), like the amount editor.
+ * An empty list stores "not linked" on purpose.
+ */
+export function fundingPatch(month: string, entries: FundingEntry[], scope: LinkScope, recurring: boolean, existingChange?: Record<string, unknown> | null): { set: Record<string, unknown>; remove: string[] } {
+  const list = entries.map((e) => ({ lineId: e.lineId, amount: e.amount === null ? null : r2(e.amount) }));
+  if (!recurring) return { set: { funding: list }, remove: [] };
+  if (scope === 'month') return { set: { [`fundingOverrides.${month}`]: list }, remove: [] };
+  return { set: { [`changesFrom.${month}`]: { ...(existingChange ?? {}), funding: list } }, remove: [`fundingOverrides.${month}`] };
+}
+
+/** Adds (or moves) one line to an item's entries: Move here replaces them, Split keeps them and adds this one with an amount. */
+export function withLine(entries: FundingEntry[], lineId: string, how: 'link' | 'move' | 'split', amount: number | null = null): FundingEntry[] {
+  if (how === 'move' || !entries.length) return [{ lineId, amount: how === 'split' ? amount : null }];
+  if (how === 'link') return entries.some((e) => e.lineId === lineId) ? entries : [{ lineId, amount: null }];
+  const others = entries.filter((e) => e.lineId !== lineId);
+  return [...others, { lineId, amount }];
 }

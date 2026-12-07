@@ -197,3 +197,243 @@
   color: var(--color-text-secondary);
   font-weight: 400;
 }
+
+/* Paid from (brief "income links", 7 Dec 2026). */
+.paidFrom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.splitRows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 12px;
+  border-left: 2px solid var(--color-border-subtle);
+}
+
+.splitRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 10rem) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+@media (max-width: 480px) {
+  .splitRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .splitRow > :nth-child(2) {
+    grid-column: 1;
+  }
+}
+
+.convert {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-top: 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 8px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-bg-sunken);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tag[data-kind='debt_financing'] {
+  background: var(--color-money-debt-bg);
+  color: var(--color-money-debt-fg);
+}
+
+.stack {
+  display: flex;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-bg-sunken);
+}
+
+.stack > span[data-key='Expense'] {
+  background: var(--color-money-expense-fg);
+}
+
+.stack > span[data-key='Savings'] {
+  background: var(--color-money-savings-fg);
+}
+
+.stack > span[data-key='Transfer'] {
+  background: var(--color-money-transfer-fg);
+}
+
+.stack > span[data-key='free'] {
+  background: transparent;
+}
+
+.splitTable {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.splitTable dt,
+.splitTable dd {
+  margin: 0;
+}
+
+.splitTable .figure {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 999px;
+}
+
+.dot[data-key='Expense'] {
+  background: var(--color-money-expense-fg);
+}
+
+.dot[data-key='Savings'] {
+  background: var(--color-money-savings-fg);
+}
+
+.dot[data-key='Transfer'] {
+  background: var(--color-money-transfer-fg);
+}
+
+.dot[data-key='free'] {
+  border: 1px solid var(--color-border-strong);
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.tab {
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  border-bottom-color: var(--color-text-primary);
+  color: var(--color-text-primary);
+}
+
+.basketHead {
+  margin: 8px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pickList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.pickRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 4px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.pickRow:hover {
+  background: var(--color-bg-sunken);
+}
+
+.pickMeta {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
+.actionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.button {
+  padding: 6px 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 8px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button[data-primary] {
+  border-color: var(--color-bg-inverse);
+  background: var(--color-bg-inverse);
+  color: var(--color-text-inverse);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

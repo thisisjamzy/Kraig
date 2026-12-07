@@ -20,6 +20,7 @@ import { useBucketItemOptions, bucketItemKey as linkKey, notPlannedNote } from '
 import { transactionRef } from '@/src/shared/firestore/refs';
 import { useAccounts, useCategories, useCurrencyContext } from '@/src/shared/firestore/queries';
 import { updateTransactionWithAggregation, deleteTransactionWithAggregation } from '@/src/shared/firestore/aggregation';
+import { usePaidFromIncome } from '@/src/logic/addTransaction/usePaidFromIncome';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { isSavingsAccount } from '@/src/viewmodels/wallets';
 import { useUnaccountedWallet, isUnaccountedWallet } from '@/src/shared/hooks/useUnaccountedWallet';
@@ -134,6 +135,20 @@ export function useLogic(transactionId: string) {
   const chosenItem = bucketItemOptions.find((option) => option.key === bucketItemKey);
   const bucketItemNote = chosenItem && !chosenItem.planned && dateValue ? notPlannedNote(chosenItem.itemName, dateValue.slice(0, 7)) : null;
 
+  // Paid from income (brief "income links", 7 Dec 2026, 4.2).
+  const paidFrom = usePaidFromIncome({
+    enabled: type !== 'Income',
+    month: (dateValue || '').slice(0, 7) || new Date().toISOString().slice(0, 7),
+    date: dateValue ? new Date(`${dateValue}T12:00:00`) : new Date(),
+    accountId: accountId || null,
+    itemId: chosenItem?.link?.itemId ?? null,
+    amount: Number(amountString) || 0,
+    initial: original && original.fundingSource !== undefined ? { lineId: original.fundingLineId ?? null, source: original.fundingSource ?? null } : null,
+    transactionId: original?.id ?? null,
+  });
+  // A transaction from before income tracking stays unlinked unless the user picks one.
+  const fundingFields = original && original.fundingSource === undefined && paidFrom.fields?.fundingSource !== 'user' ? {} : (paidFrom.fields ?? {});
+
   async function handleSave() {
     if (!original || !uid || submitting) return;
     if (!categoryId || !accountId || Number(amountString) <= 0) return;
@@ -156,6 +171,7 @@ export function useLogic(transactionId: string) {
           amount: Number(amountString),
           direction: type === 'Income' ? 'Inflow' : 'Outflow',
           bucketItem: bucketItemOptions.find((option) => option.key === bucketItemKey)?.link ?? null,
+          ...fundingFields,
         },
         ctx
       );
@@ -207,6 +223,7 @@ export function useLogic(transactionId: string) {
     !submitting;
 
   return {
+    paidFrom,
     description,
     setDescription,
     type,

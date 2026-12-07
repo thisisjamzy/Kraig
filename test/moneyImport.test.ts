@@ -538,3 +538,54 @@ describe('Export snapshot size', () => {
     assert.equal(packed.sheets, exp.snapshot);
   });
 });
+
+describe('Paid from line (brief "income links", 7 Dec 2026, Part 8)', () => {
+  function withSalary() {
+    const live = liveData();
+    const salaryRef = ref('BI', 'SAKR2');
+    live.buckets.push({ id: 'pay', ref: ref('BK', 'PAYBK'), name: 'Income', type: 'Income', kind: 'Fixed', archived: false, repeats: 'monthly', updatedAt: EXPORTED } as never);
+    live.items.push({ id: 'salaryLine', ref: salaryRef, goalId: 'pay', name: 'Salary', amount: 400000, categoryId: 'salary', dueDate: at('2026-01-25', '00:00'), recurrence: { frequency: 'Monthly', interval: 1 }, notes: '', activeFrom: '2026-01', rank: 0 } as never);
+    return { live, salaryRef };
+  }
+
+  test('exports Paid from line ID, Paid from line and Split; the instructions say how to link', async () => {
+    const { live, salaryRef } = withSalary();
+    (live.items.find((i) => i.id === 'rentItem') as { funding?: unknown }).funding = [{ lineId: 'salaryLine', amount: null }];
+    (live.items.find((i) => i.id === 'veg') as { funding?: unknown }).funding = [{ lineId: 'salaryLine', amount: 10000 }, { lineId: 'other', amount: null }];
+    const { sheets } = await fileOf(live);
+    const items = sheets['Basket items'];
+    const rent = items.find((r) => r[0] === R.rentItem)!;
+    const veg = items.find((r) => r[0] === R.veg)!;
+    assert.equal(rent[headerIndex(items, 'Paid from line ID')], salaryRef);
+    assert.equal(rent[headerIndex(items, 'Paid from line')], 'Salary');
+    assert.equal(rent[headerIndex(items, 'Split')], '');
+    assert.equal(veg[headerIndex(items, 'Split')], 'Yes');
+    assert.ok(headerIndex(sheets['Transactions'], 'Paid from line ID') >= 0);
+    const about = JSON.stringify(sheets);
+    assert.ok(about.includes("Link each basket item to the income line that pays for it, using the line's ID from the Basket items of the Income baskets."));
+  });
+
+  test('a Paid from line ID on an item links it from Applies from; undo puts the month back', async () => {
+    const { live, salaryRef } = withSalary();
+    const { sheets, snapshot } = await fileOf(live);
+    setCell(sheets, 'Basket items', R.rentItem, 'Paid from line ID', salaryRef);
+    const rv = review(sheets, live, snapshot);
+    const r = row(rv, 'items', 'Rent');
+    assert.deepEqual(r.problems, []);
+    assert.ok(r.notes.some((n) => n.includes('Paid from Salary from December 2026')), r.notes.join(' '));
+    const { steps } = buildMoneySteps(rv, live);
+    const s = steps.find((x) => x.key.endsWith(':funding'))!;
+    assert.equal(s.op, 'updateItem');
+    if (s.op !== 'updateItem') return;
+    assert.deepEqual(s.patch['changesFrom.2026-12'], { funding: [{ lineId: 'salaryLine', amount: null }] });
+    assert.deepEqual(s.before, { 'changesFrom.2026-12': null, 'fundingOverrides.2026-12': null });
+  });
+
+  test('a line ID that is not an income line is refused', async () => {
+    const { live } = withSalary();
+    const { sheets, snapshot } = await fileOf(live);
+    setCell(sheets, 'Basket items', R.rentItem, 'Paid from line ID', R.veg);
+    const r = row(review(sheets, live, snapshot), 'items', 'Rent');
+    assert.ok(r.problems.some((p) => p.startsWith('Paid from line ID')), r.problems.join(' '));
+  });
+});

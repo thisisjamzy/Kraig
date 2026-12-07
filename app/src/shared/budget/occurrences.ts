@@ -106,17 +106,22 @@ export function deriveOccurrences(
     let state: Occurrence['state'] = payment.fired ? 'ready' : 'waiting';
     let waitingFor = payment.fired ? null : payment.waitingFor;
     let coverNote: string | null = null;
-    const line = entry.fundingLineId && draft.trigger.kind === 'income' ? incomeLine.get(entry.fundingLineId) : undefined;
-    if (line) {
-      const remaining = left.get(line.itemId) ?? 0;
-      if (state === 'ready' && remaining + 0.004 >= amount) {
-        left.set(line.itemId, remaining - amount);
-        coverNote = `Covered by ${line.name}${receivedOn?.(line.itemId) ? `, received ${shortDay(receivedOn(line.itemId)!)}` : ''}`;
+    // Linked to income lines (brief "income links", 3): covered once each
+    // line's money has arrived, up to the item's linked share, in this
+    // order. A split item needs every line it is linked to.
+    const shares = draft.trigger.kind === 'income' ? (entry.funding ?? []).filter((sh) => incomeLine.has(sh.lineId)) : [];
+    if (shares.length) {
+      const total = shares.reduce((sum, sh) => sum + sh.amount, 0) || 1;
+      const need = shares.map((sh) => ({ line: incomeLine.get(sh.lineId)!, take: shares.length === 1 ? amount : (amount * sh.amount) / total }));
+      const missing = need.find((n) => state !== 'ready' || (left.get(n.line.itemId) ?? 0) + 0.004 < n.take);
+      if (!missing) {
+        for (const n of need) left.set(n.line.itemId, (left.get(n.line.itemId) ?? 0) - n.take);
+        coverNote = `Covered by ${need.map((n) => `${n.line.name}${receivedOn?.(n.line.itemId) ? `, received ${shortDay(receivedOn(n.line.itemId)!)}` : ''}`).join(' and ')}`;
       } else {
         // Not received yet, or what arrived is used by earlier payments.
         state = 'waiting';
-        waitingFor = line.name;
-        coverNote = `Waiting for ${line.name}${line.due ? `, expected ${shortDay(line.due)}` : ''}`;
+        waitingFor = missing.line.name;
+        coverNote = `Waiting for ${missing.line.name}${missing.line.due ? `, expected ${shortDay(missing.line.due)}` : ''}`;
       }
     }
     out.push({ ...draft, amount, planned: draft.amount, edited, updated, state, waitingFor, coverNote });

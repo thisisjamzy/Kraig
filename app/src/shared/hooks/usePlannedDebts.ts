@@ -53,11 +53,10 @@ export function usePlannedDebts() {
     for (const [bucketId, items] of Object.entries(itemsByBucket)) {
       const bucket = bucketById.get(bucketId);
       for (const item of items) {
-        const line = fundingFor(item, bucket);
-        if (!line) continue;
         for (const m of months) {
           const occ = itemOccurrence(item, m, bucket);
-          if (occ) funded.push({ name: item.name, due: occ.due, fundingLineId: line });
+          if (!occ) continue;
+          for (const share of fundingFor(item, m, { planned: occ.planned, basket: bucket })) funded.push({ name: item.name, due: occ.due, fundingLineId: share.lineId });
         }
       }
     }

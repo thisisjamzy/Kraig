@@ -34,6 +34,8 @@ export interface IncomeEvent {
 
 export interface QueueDraft {
   id: string;
+  /** The income line that pays for it (brief "income links"), stamped on the payment. */
+  fundingLineId?: string | null;
   bucketId: string;
   itemId: string;
   month: string;
@@ -124,6 +126,7 @@ export function paymentOf(
     waitingFor,
     draft: {
       id: queueId(entry.itemId, entry.month),
+      fundingLineId: entry.fundingLineId,
       bucketId: entry.bucketId,
       itemId: entry.itemId,
       month: entry.month,

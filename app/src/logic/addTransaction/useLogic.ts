@@ -19,6 +19,7 @@ import { inferIncomeSubtype, type IncomeSubtype } from '@/src/shared/budget/flow
 import { recordHistoricEntry } from '@/src/shared/firestore/unaccountedBalance';
 import { useBucketLineItemsByBucket } from '@/src/shared/hooks/useBucketLineItemsByBucket';
 import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
+import { usePaidFromIncome } from './usePaidFromIncome';
 import { basketItemFormFields, recordHint } from '@/src/shared/budget/itemKinds';
 import { itemMonthKey, itemOccurrence } from '@/src/shared/budget/monthBudget';
 import { notPlannedNote } from '@/src/shared/hooks/useBucketItemOptions';
@@ -912,6 +913,19 @@ export function useLogic() {
   const unaccountedMisused = isUnaccountedWallet(fromAccountId) && type !== 'expense' && !isTransfer;
   const hasSpendingAccount = fromAccountId.length > 0 && !unaccountedMisused;
 
+  // Paid from income (brief "income links", 7 Dec 2026, 4.2): expenses,
+  // savings and transfers out; income keeps its own link to its line.
+  const paidFrom = usePaidFromIncome({
+    enabled: type !== 'income',
+    month: dateMonthKey,
+    date: new Date(`${dateValue}T12:00:00`),
+    accountId: fromAccountId || null,
+    itemId: linkedBucketItem?.itemId ?? null,
+    amount: Number(amountString) || 0,
+    initial: planPrefill.fundingLine ? { lineId: planPrefill.fundingLine, source: 'item' } : null,
+  });
+  const fundingFields = paidFrom.fields ?? {};
+
   async function handleConfirm() {
     if (submitting) return;
     setSubmitting(true);
@@ -991,6 +1005,7 @@ export function useLogic() {
             charges: linkedBucketItem.isTransfer ? Number(chargesString) || 0 : null,
             incomeSubtype: type === 'income' ? incomeSubtype : null,
             fromUnaccounted: paysFromUnaccounted || (canExplainUnjustifiedBalance && explainsUnjustifiedBalance),
+            ...fundingFields,
           },
           ctx
         );
@@ -1008,6 +1023,7 @@ export function useLogic() {
           createdBy: uid,
           // "Record transfer" from a planned transfer: which income line it serves.
           fundingLineId: planPrefill.fundingLine,
+          ...fundingFields,
         });
       } else if (isSavingsMoved) {
         await createTransferWithAggregation({
@@ -1021,6 +1037,7 @@ export function useLogic() {
           charges: 0,
           kind: 'Wallet to savings',
           createdBy: uid,
+          ...fundingFields,
         });
       } else {
         const direction = type === 'income' ? 'Inflow' : 'Outflow';
@@ -1037,6 +1054,7 @@ export function useLogic() {
             createdBy: uid,
             isFrozenSavings: isSavingsFrozen || undefined,
             incomeSubtype: type === 'income' ? incomeSubtype : null,
+            ...fundingFields,
           },
           paysFromUnaccounted || (canExplainUnjustifiedBalance && explainsUnjustifiedBalance),
           ctx
@@ -1087,6 +1105,7 @@ export function useLogic() {
   }
 
   return {
+    paidFrom,
     /** Leave the form (the one-page form has no steps to go back through). */
     close: () => navigateBack('/home'),
     canSave,

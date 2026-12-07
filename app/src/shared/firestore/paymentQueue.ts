@@ -156,6 +156,7 @@ async function confirmOne(uid: string, request: ConfirmRequest, ctx: CurrencyCon
           kind: entry.flow === 'Savings' ? 'Wallet to savings' : (entry.categoryId ?? 'Wallet to wallet'),
           createdBy: uid,
           bucketItem,
+          ...(entry.fundingLineId ? { fundingLineId: entry.fundingLineId, fundingSource: 'item' as const } : {}),
         },
         fromSnap.data(),
         toSnap.data()
@@ -181,6 +182,7 @@ async function confirmOne(uid: string, request: ConfirmRequest, ctx: CurrencyCon
           isFrozenSavings: entry.flow === 'Savings' && !intoSavings ? true : undefined,
           createdBy: uid,
           bucketItem,
+          ...(entry.fundingLineId ? { fundingLineId: entry.fundingLineId, fundingSource: 'item' as const } : {}),
         },
         accountSnap.data(),
         ctx

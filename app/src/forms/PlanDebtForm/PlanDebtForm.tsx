@@ -12,6 +12,7 @@ import { usePlanDebt, type PurposeKind } from '@/src/logic/plannedDebt/usePlanDe
 import { FieldCard, FieldRow, FormFrame, MoreOptions, SegmentedField, SelectField, formFrameStyles as ff, useFormExits } from '@/src/widgets/FormFrame/FormFrame';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import type { PlannedDebtConfidence } from '@/src/shared/firestore/types';
+import { monthTitle } from '@/src/viewmodels/planning';
 import styles from './PlanDebtForm.module.css';
 
 const CONFIDENCE_HINT: Record<PlannedDebtConfidence, string> = {
@@ -21,9 +22,9 @@ const CONFIDENCE_HINT: Record<PlannedDebtConfidence, string> = {
 };
 
 const PURPOSE_HINT: Record<PurposeKind, string> = {
-  create: 'A new expense basket named after the loan, funded by it. Add its items next.',
-  tie: 'The chosen baskets are funded by this loan from now on.',
-  later: 'Fund baskets from it later, from the debt or any basket.',
+  link: 'Tick the items it pays for.',
+  create: 'A new expense basket named after the loan. Its new items are paid from it. Add them next.',
+  later: 'Link items to it later, from the debt or any item.',
 };
 
 export function PlanDebtForm() {
@@ -105,29 +106,39 @@ export function PlanDebtForm() {
             </FieldCard>
           </MoreOptions>
 
+          <fieldset className={styles.baskets}>
+            <legend className={styles.legend}>What will this pay for?</legend>
+            {v.purpose === 'link' ? (
+              <>
+                <p className={ff.hint}>Tick the items this money pays for in {monthTitle(v.month)}, in any basket. They are linked to it for that month only.</p>
+                {v.pickable.map((p, idx) => (
+                  <div key={p.key}>
+                    {(idx === 0 || v.pickable[idx - 1].bucketName !== p.bucketName) && <p className={styles.legend}>{p.bucketName}</p>}
+                    <label className={styles.basket}>
+                      <input type="checkbox" checked={v.tied.includes(p.key)} onChange={() => v.toggleTied(p.key)} />
+                      <span>
+                        {p.name} · {Math.round(p.amount).toLocaleString('en-US')}
+                        {p.linkedTo.length > 0 && <span className={ff.hint}> · Paid from {p.linkedTo.map((id) => v.lineNames.get(id) ?? 'an income').join(' and ')}, moves here</span>}
+                      </span>
+                    </label>
+                  </div>
+                ))}
+                {!v.pickable.length && <p className={ff.hint}>Nothing is planned that month yet.</p>}
+              </>
+            ) : (
+              <p className={ff.hint}>{PURPOSE_HINT[v.purpose]}</p>
+            )}
+          </fieldset>
           <SegmentedField
-            label="What is this money for?"
+            label="Or"
             value={v.purpose}
             onChange={(next) => v.setPurpose(next as PurposeKind)}
             options={[
-              { value: 'create', label: 'Create a basket for it' },
-              { value: 'tie', label: 'Tie existing baskets' },
+              { value: 'link', label: 'Link items' },
+              { value: 'create', label: 'Create a new basket for it' },
               { value: 'later', label: 'Decide later' },
             ]}
-            hint={PURPOSE_HINT[v.purpose]}
           />
-          {v.purpose === 'tie' && (
-            <fieldset className={styles.baskets}>
-              <legend className={styles.legend}>Baskets it pays for</legend>
-              {v.outflowBaskets.map((b) => (
-                <label key={b.id} className={styles.basket}>
-                  <input type="checkbox" checked={v.tied.includes(b.id)} onChange={() => v.toggleTied(b.id)} />
-                  <span>{b.name}</span>
-                </label>
-              ))}
-              {!v.outflowBaskets.length && <p className={ff.hint}>No baskets yet. Choose &quot;Create a basket for it&quot; instead.</p>}
-            </fieldset>
-          )}
         </>
       )}
     </FormFrame>

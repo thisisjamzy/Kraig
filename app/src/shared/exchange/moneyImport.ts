@@ -23,6 +23,7 @@
 //
 // Pure.
 
+import { storedFundingIn } from '@/src/shared/budget/funding';
 import { snapshotIndex } from './snapshotStore';
 import type { FirestoreAccount, FirestoreBucket, FirestoreBucketLineItem, FirestoreCategory, FirestoreDebt, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
 import { parseRef, refProblemText } from '@/src/shared/refs/format';
@@ -240,7 +241,8 @@ export function planMoneyImport(input: MoneyImportInput, choices: MoneyChoices =
       if (last.ok && last.date) late = updatedAt.getTime() - localInstant(last.date, last.time ?? '00:00', timeZone).getTime() > 60_000;
     }
     for (const col of def.columns) {
-      if (col.readOnly || col.key === 'id' || col.key === 'action' || col.key === 'appliesFrom' || PAIR_KEYS.has(col.key)) continue;
+      // Paid from line (the name) only explains its ID column.
+      if (col.readOnly || col.key === 'id' || col.key === 'action' || col.key === 'appliesFrom' || col.key === 'paidFromLine' || PAIR_KEYS.has(col.key)) continue;
       const fileValue = val(cells, col.key);
       if (fileValue === undefined) continue;
       const now = canon(col, liveRow[col.key]);
@@ -435,6 +437,18 @@ export function planMoneyImport(input: MoneyImportInput, choices: MoneyChoices =
           else row.notes.push('A one-time item: the new values replace the old ones.');
           if (recurring && row.appliesFrom < appliesFrom) row.notes.push(`${monthLabel(row.appliesFrom)} is before ${monthLabel(appliesFrom)}, so months already recorded change too.`);
           if (i.activeFrom && row.appliesFrom < i.activeFrom) row.problems.push(`Applies from ${row.appliesFrom} is before the item starts (${i.activeFrom}).`);
+        }
+        // Paid from (brief "income links", 7 Dec 2026): an Income basket item's ID, or CLEAR.
+        if (row.values.paidFromLineId !== undefined) {
+          const raw = String(row.values.paidFromLineId);
+          const entries = storedFundingIn(i, row.appliesFrom, live.buckets.find((b) => b.id === i.goalId));
+          if (entries.length > 1 || (entries.length === 1 && entries[0].amount !== null)) row.problems.push('This item is split between incomes. Change its links in Dreda.');
+          else if (raw) {
+            const p = parseRef(raw);
+            const line = p.ok ? itemByRef.get(p.ref) : undefined;
+            if (!line || live.buckets.find((b) => b.id === line.goalId)?.type !== 'Income') row.problems.push('Paid from line ID: use the ID of an item in an Income basket.');
+            else row.notes.push(`Paid from ${line.name} from ${monthLabel(row.appliesFrom)}; earlier months keep what they had.`);
+          } else row.notes.push(`Not linked to an income from ${monthLabel(row.appliesFrom)}.`);
         }
         if (row.action === 'Delete' && linkedPayments.has(i.id)) row.problems.push('This item has payments, so it cannot be deleted. Retire it instead.');
         if (i.retiredAfter && row.action !== 'Delete' && (row.changes.length || row.action)) row.problems.push(`This item was retired after ${i.retiredAfter}. Restore it in Dreda first.`);

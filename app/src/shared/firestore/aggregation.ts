@@ -133,6 +133,10 @@ function assertCounted(transaction: { excluded?: boolean }) {
 }
 
 export interface CreateTransactionInput {
+  // Paid from income (brief "income links", 7 Dec 2026): written only when
+  // fundingSource is given; fundingLineId null is "Not from a planned income".
+  fundingLineId?: string | null;
+  fundingSource?: 'item' | 'suggested' | 'user' | null;
   // The time it happened (viewmodels/transactionTime.ts withTransactionTime).
   // Left out on create: the save time on its date. Left out on update: the
   // stored clock time, moved to the new date if the date changed.
@@ -266,6 +270,7 @@ export function writeTransactionContribution(
     ...(input.type === 'Income' && input.incomeSubtype ? { incomeSubtype: input.incomeSubtype } : {}),
     ...(input.incomeSubtype === 'debt_financing' && input.linkedDebtId && !input.isDebtRepayment ? { linkedDebtId: input.linkedDebtId } : {}),
     bucketItem: storedLink(input.bucketItem),
+    ...(input.fundingSource !== undefined ? { fundingLineId: input.fundingLineId ?? null, fundingSource: input.fundingSource } : {}),
     createdBy: input.createdBy,
     createdAt: dateTimestamp,
     loggedAt: serverTimestamp(),
@@ -372,6 +377,9 @@ export async function createTransactionWithAggregationWrite(input: CreateTransac
 }
 
 export interface UpdateTransactionInput {
+  // Paid from income (brief "income links"): changed only when fundingSource is given.
+  fundingLineId?: string | null;
+  fundingSource?: 'item' | 'suggested' | 'user' | null;
   // The time it happened (viewmodels/transactionTime.ts withTransactionTime).
   // Left out on create: the save time on its date. Left out on update: the
   // stored clock time, moved to the new date if the date changed.
@@ -462,6 +470,7 @@ export async function updateTransactionWithAggregation(
       signedAmount: newSignedAmount,
       month: newMonth,
       ...(input.bucketItem !== undefined ? { bucketItem: storedLink(input.bucketItem) } : {}),
+      ...(input.fundingSource !== undefined ? { fundingLineId: input.fundingLineId ?? null, fundingSource: input.fundingSource } : {}),
       ...unaccountedFlag,
       updatedAt: dateTimestamp,
     });
@@ -867,8 +876,10 @@ export interface CreateTransferInput {
   // As CreateTransactionInput.restoreRef.
   restoreRef?: string | null;
   bucketItem?: BucketItemLink | null;
-  // A planned transfer's income line (viewmodels/plans/plannedTransfers.ts).
+  // A planned transfer's income line (viewmodels/plans/plannedTransfers.ts),
+  // or the income a transfer out is tied to (brief "income links").
   fundingLineId?: string | null;
+  fundingSource?: 'item' | 'suggested' | 'user' | null;
 }
 
 /**
@@ -925,7 +936,7 @@ export function writeTransferContribution(
     ...timeFieldsForCreate(input),
     ...(input.isHistoricBackfill ? { isHistoricBackfill: true, backfillBatchId: input.backfillBatchId ?? null } : {}),
     bucketItem: storedLink(input.bucketItem),
-    ...(input.fundingLineId ? { fundingLineId: input.fundingLineId } : {}),
+    ...(input.fundingSource !== undefined ? { fundingLineId: input.fundingLineId ?? null, fundingSource: input.fundingSource } : input.fundingLineId ? { fundingLineId: input.fundingLineId } : {}),
   });
   // fromAccountId pays the transfer amount AND the charges; toAccountId
   // only ever receives the transfer amount itself.
@@ -1171,13 +1182,15 @@ export interface BasketDefaults {
   targetAmount?: number | null;
   cadence?: BasketCadence | null;
   cadenceRule?: string | null;
-  // The income line that pays for the basket (funding.ts).
+  // Legacy (2 Dec 2026): the income line that paid for the whole basket.
   fundingLineId?: string | null;
+  // New items paid from (brief "income links", 7 Dec 2026).
+  defaultLineId?: string | null;
 }
 
 const basketDefaults = (input: BasketDefaults) =>
   Object.fromEntries(
-    (['categoryId', 'startMonth', 'repeats', 'defaultPaidFrom', 'automationDefault', 'targetAmount', 'cadence', 'cadenceRule', 'fundingLineId'] as const)
+    (['categoryId', 'startMonth', 'repeats', 'defaultPaidFrom', 'automationDefault', 'targetAmount', 'cadence', 'cadenceRule', 'fundingLineId', 'defaultLineId'] as const)
       .filter((k) => input[k] !== undefined)
       .map((k) => [k, input[k] ?? null])
   );
@@ -1387,6 +1400,8 @@ export interface CreateBucketLineItemInput {
   // New items: the first month (yyyy-MM) they apply in (brief 2 Dec 2026).
   // Left out: since the basket started.
   activeFrom?: string | null;
+  // Paid from (brief "income links", 7 Dec 2026): the item's income lines.
+  funding?: { lineId: string; amount: number | null }[] | null;
 }
 
 /**
@@ -1520,6 +1535,7 @@ function lineItemExtras(input: CreateBucketLineItemInput) {
   if (input.currency !== undefined) out.currency = input.currency || null;
   if (input.targetDate !== undefined) out.targetDate = input.targetDate ? Timestamp.fromDate(input.targetDate) : null;
   if (input.activeFrom !== undefined) out.activeFrom = input.activeFrom || null;
+  if (input.funding !== undefined) out.funding = input.funding;
   return out;
 }
 
@@ -1644,6 +1660,10 @@ export interface MarkBucketLineItemCompleteInput {
   occurrenceMonth?: string;
   // Income items only — see FirestoreTransaction.incomeSubtype.
   incomeSubtype?: IncomeSubtype | null;
+  // Paid from income (brief "income links", 7 Dec 2026): written only when
+  // fundingSource is given; fundingLineId null is "Not from a planned income".
+  fundingLineId?: string | null;
+  fundingSource?: 'item' | 'suggested' | 'user' | null;
   // Paid with money a reconciliation already counted as unaccounted
   // (PRD-AUDIT-RECONCILIATION.md section 2.5): an expense or savings first
   // moves the amount from the Unjustified wallet into accountId; an income
@@ -1735,6 +1755,7 @@ async function recordBucketLineItemPaymentWrite(
         kind,
         notes: '',
         bucketItem,
+        ...(input.fundingSource !== undefined ? { fundingLineId: input.fundingLineId ?? null, fundingSource: input.fundingSource } : {}),
         createdBy: uid,
         createdAt: dateTimestamp,
         loggedAt: serverTimestamp(),
@@ -1822,6 +1843,7 @@ async function recordBucketLineItemPaymentWrite(
         createdBy: uid,
         bucketItem,
         incomeSubtype: categoryType === 'Income' ? (input.incomeSubtype ?? null) : null,
+        ...(input.fundingSource !== undefined ? { fundingLineId: input.fundingLineId, fundingSource: input.fundingSource } : {}),
         ...(unaccounted ? { isUnjustifiedAdjustment: true, pairedTransferId } : {}),
         occurredAt: input.occurredAt,
         timeSource: input.timeSource,

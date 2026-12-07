@@ -47,6 +47,8 @@ const KIND_HINT: Record<ItemKind, string> = {
 };
 const AVAILABLE_DAY_OPTIONS = Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `From the ${ordinal(i + 1)}` }));
 import styles from './BasketItemForm.module.css';
+import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
+import { PaidFromField } from '@/src/widgets/Funding/PaidFromField';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -106,6 +108,7 @@ function startOptions(around: string) {
 export function BasketItemForm({ goalId, itemId, month }: { goalId: string; itemId?: string; month?: string }) {
   const router = useRouter();
   const v = useLogic(goalId, month);
+  const funding = useFundingLines(v.formMonth);
   // The basket's page (the month view), not the older /baskets/<id> page.
   const basketHref = `/budget/basket/${goalId}${month ? `?month=${month}` : ''}`;
   const exits = useFormExits({ close: () => router.replace(basketHref) });
@@ -253,7 +256,7 @@ export function BasketItemForm({ goalId, itemId, month }: { goalId: string; item
           />
         ) : v.scopeAsk ? (
           <Modal title={`Change ${itemLabel}`} onClose={() => void v.answerScope(null)}>
-            <p className={ff.hint}>This item repeats. The amount, due day or kind changed: which months should take the new figures? Names and categories change everywhere.</p>
+            <p className={ff.hint}>This item repeats. The amount, due day, kind or what pays for it changed: which months should take the change? Names and categories change everywhere.</p>
             <div className={styles.choiceButtons}>
               <button type="button" className={styles.choicePrimary} onClick={() => void v.answerScope('future')}>
                 From {longMonth(v.scopeAsk.month)} onwards
@@ -448,7 +451,20 @@ export function BasketItemForm({ goalId, itemId, month }: { goalId: string; item
               />
             </FieldRow>
           ) : (
-            <SelectField label="Paid from" value={v.itemPaidFrom} onChange={v.setItemPaidFrom} groups={paidFromGroups} placeholder="Not set" />
+            <SelectField label="Wallet" value={v.itemPaidFrom} onChange={v.setItemPaidFrom} groups={paidFromGroups} placeholder="Not set" />
+          )}
+          {/* Paid from income (brief "income links", 7 Dec 2026): which income lines pay for it. */}
+          {!v.isIncomeItem && !funding.loading && (
+            <PaidFromField
+              key={seedKey}
+              value={v.itemFunding}
+              onChange={v.setItemFunding}
+              lines={funding.lines}
+              groups={funding.groups}
+              walletName={funding.walletName}
+              accountId={transfer ? v.itemAccountId || null : v.itemPaidFrom.startsWith('account:') ? v.itemPaidFrom.slice(8) : null}
+              planned={Number(v.itemAmount) || 0}
+            />
           )}
 
           <MoreOptions defaultOpen={editing && Boolean(v.itemDescription || v.itemNotBefore || v.itemNeededBy || v.itemSplittable || v.itemSubItems.length)}>

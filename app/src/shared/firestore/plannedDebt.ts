@@ -14,6 +14,10 @@ import { retireItem, skipItemMonth } from './bucketBudget';
 import { saveScheduledRepayment } from './debtSchedule';
 import type { PlannedDebtConfidence } from './types';
 import { setDocWithRef } from '@/src/shared/refs/registry';
+import { planDebtPurpose, type DebtPurpose } from '@/src/viewmodels/plannedDebt';
+import { linkItems } from './funding';
+import { fundingPatch } from '@/src/shared/budget/funding';
+import { itemOccurrenceDetail } from '@/src/shared/budget/monthBudget';
 
 const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 function addMonth(month: string, delta: number) {
@@ -21,7 +25,10 @@ function addMonth(month: string, delta: number) {
   return monthOf(new Date(y, m - 1 + delta, 1));
 }
 
-export type PlannedPurpose = { kind: 'tie'; bucketIds: string[] } | { kind: 'create' } | { kind: 'later' };
+// "What will this pay for?" (brief "income links", 7 Dec 2026, Part 5):
+// existing items linked to the debt's line (viewmodels/plannedDebt.ts's
+// planDebtPurpose), a new basket only when chosen, or decide later.
+export type PlannedPurpose = DebtPurpose;
 
 export interface PlannedDebtInput {
   name: string;
@@ -101,9 +108,20 @@ export async function createPlannedDebt(uid: string, input: PlannedDebtInput): P
   await updateDoc(debtRef(uid, debtId), { incomeLineId: lineId, updatedAt: serverTimestamp() });
 
   let bucketId: string | null = null;
-  if (input.purpose.kind === 'tie') {
-    for (const id of input.purpose.bucketIds) await updateDoc(bucketRef(uid, id), { fundingLineId: lineId, updatedAt: serverTimestamp() });
-  } else if (input.purpose.kind === 'create') {
+  const plan = planDebtPurpose(input.purpose);
+  if (plan.links.length) {
+    // Linked for the debt's month only: the line is a one-off, so the
+    // items keep whatever pays for them in other months.
+    const picks = await Promise.all(
+      plan.links.map(async (l) => {
+        const [itemSnap, bucketSnap] = await Promise.all([getDoc(bucketLineItemRef(uid, l.bucketId, l.itemId)), getDoc(bucketRef(uid, l.bucketId))]);
+        const item = itemSnap.data();
+        const recurring = item ? (itemOccurrenceDetail(item as never, month, bucketSnap.data() as never)?.recurring ?? false) : false;
+        return { bucketId: l.bucketId, itemId: l.itemId, recurring, entries: [{ lineId, amount: null }] };
+      })
+    );
+    await linkItems(uid, month, picks, 'month');
+  } else if (plan.createBasket) {
     bucketId = await createBucketWrite(uid, {
       name: lineName,
       description: `What ${lineName} is for.`,
@@ -114,7 +132,7 @@ export async function createPlannedDebt(uid: string, input: PlannedDebtInput): P
       startMonth: month,
       repeats: 'once',
       cadence: 'Once',
-      fundingLineId: lineId,
+      defaultLineId: lineId,
     });
   }
   return { debtId, lineId, bucketId };
@@ -225,7 +243,10 @@ export async function resolveFunded(
 ): Promise<void> {
   for (const c of choices) {
     const ref = bucketLineItemRef(uid, c.bucketId, c.itemId);
-    if (c.choice.kind === 'move') await updateDoc(ref, { fundingLineId: c.choice.lineId, updatedAt: serverTimestamp() });
+    if (c.choice.kind === 'move') {
+      const patch = fundingPatch(month, [{ lineId: c.choice.lineId, amount: null }], 'month', c.recurring);
+      await updateDoc(ref, { ...patch.set, updatedAt: serverTimestamp() });
+    }
     else if (c.choice.kind === 'retire') await skipItemMonth(uid, c.bucketId, c.itemId, month);
     else if (c.choice.kind === 'postpone') {
       if (c.recurring) {

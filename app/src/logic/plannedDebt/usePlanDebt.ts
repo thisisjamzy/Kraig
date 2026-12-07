@@ -13,6 +13,7 @@ import { useAccounts, useCategories, useCurrencyContext } from '@/src/shared/fir
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { createBucket } from '@/src/shared/firestore/aggregation';
 import { createPlannedDebt, type PlannedPurpose } from '@/src/shared/firestore/plannedDebt';
+import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
 import type { FirestoreBucket, PlannedDebtConfidence } from '@/src/shared/firestore/types';
 
 export type PurposeKind = PlannedPurpose['kind'];
@@ -38,8 +39,21 @@ export function usePlanDebt() {
   const [confidence, setConfidence] = useState<PlannedDebtConfidence>('likely');
   const [incomeBucketId, setIncomeBucketId] = useState('');
   const [repayments, setRepayments] = useState<{ date: string; amount: string }[]>([]);
-  const [purpose, setPurpose] = useState<PurposeKind>('create');
-  const [tied, setTied] = useState<string[]>([]);
+  // "What will this pay for?" (brief "income links", 7 Dec 2026, Part 5):
+  // the items picker first; nothing is created unless chosen.
+  const [purpose, setPurpose] = useState<PurposeKind>('link');
+  const [tied, setTied] = useState<string[]>([]); // "bucketId/itemId"
+  const month = date.slice(0, 7) || isoDay(nextMonth).slice(0, 7);
+  const monthData = useMonthBudget(month);
+  const pickable = useMemo(
+    () =>
+      monthData.budget.items
+        .filter((i) => i.type !== 'Income' && !i.archived)
+        .sort((a, b) => a.bucketName.localeCompare(b.bucketName) || a.name.localeCompare(b.name))
+        .map((i) => ({ key: `${i.bucketId}/${i.itemId}`, bucketId: i.bucketId, itemId: i.itemId, bucketName: i.bucketName, name: i.name, amount: i.planned, linkedTo: i.funding.map((f) => f.lineId) })),
+    [monthData.budget.items]
+  );
+  const lineNames = useMemo(() => new Map(monthData.budget.items.filter((i) => i.type === 'Income').map((i) => [i.itemId, i.name])), [monthData.budget.items]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,7 +66,7 @@ export function usePlanDebt() {
   const chosenIncomeBasket = incomeBucketId || incomeBaskets[0]?.id || '';
   const lineName = name.trim() || (lender.trim() ? `Loan from ${lender.trim()}` : '');
 
-  const canSave = Number(amount) > 0 && Boolean(date) && Boolean(lineName) && Boolean(category) && (purpose !== 'tie' || tied.length > 0);
+  const canSave = Number(amount) > 0 && Boolean(date) && Boolean(lineName) && Boolean(category) && true;
 
   async function save() {
     if (!uid || saving || !canSave || !category) return;
@@ -75,7 +89,7 @@ export function usePlanDebt() {
         incomeBucketId: bucketId,
         categoryId: category.id,
         plannedRepayments: repayments.filter((r) => r.date && Number(r.amount) > 0).map((r) => ({ date: new Date(`${r.date}T00:00:00`), amount: Number(r.amount) })),
-        purpose: purpose === 'tie' ? { kind: 'tie', bucketIds: tied } : { kind: purpose },
+        purpose: purpose === 'link' ? { kind: 'link', items: pickable.filter((p) => tied.includes(p.key)).map((p) => ({ bucketId: p.bucketId, itemId: p.itemId })) } : { kind: purpose },
       });
       // A new basket for it opens, ready for its items; otherwise the debt.
       router.replace(result.bucketId ? `/budget/basket/${result.bucketId}?month=${date.slice(0, 7)}` : `/debts/${result.debtId}`);
@@ -112,6 +126,9 @@ export function usePlanDebt() {
     purpose,
     setPurpose,
     outflowBaskets,
+    pickable,
+    lineNames,
+    month,
     tied,
     toggleTied: (id: string) => setTied((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id])),
     lineName,

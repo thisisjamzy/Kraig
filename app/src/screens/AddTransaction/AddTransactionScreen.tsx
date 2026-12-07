@@ -22,7 +22,7 @@ import { Modal } from '@/src/widgets/Modal/Modal';
 import { TemplatePicker } from '@/src/widgets/TemplatePicker/TemplatePicker';
 import tp from '@/src/widgets/TemplatePicker/TemplateForm.module.css';
 import Link from 'next/link';
-import { CalendarDays, Clock, FileText, FolderPlus, PiggyBank, Receipt, ShoppingBasket, Tag, Target, Wallet } from 'lucide-react';
+import { ArrowDownLeft, CalendarDays, Clock, FileText, FolderPlus, PiggyBank, Receipt, ShoppingBasket, Tag, Target, Wallet } from 'lucide-react';
 import { useLogic, formatMoney, type TransactionType } from '@/src/logic/addTransaction/useLogic';
 import { useStrings } from '@/src/strings/useStrings';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
@@ -211,6 +211,20 @@ export function AddTransactionScreen() {
               />
             )}
             {v.linkedItemNote && <RowNote>{v.linkedItemNote}</RowNote>}
+            {/* Paid from income (brief "income links", 7 Dec 2026): prefilled, always changeable. */}
+            {v.paidFrom.enabled && !v.paidFrom.loading && (
+              <SelectRow
+                long
+                icon={<ArrowDownLeft />}
+                label="Paid from income"
+                value={v.paidFrom.value}
+                onChange={v.paidFrom.setValue}
+                groups={v.paidFrom.options}
+                display={v.paidFrom.suggested ? `${v.paidFrom.options.flatMap((g) => g.options).find((o) => o.value === v.paidFrom.value)?.label.split(' · ')[0] ?? ''} · Suggested` : undefined}
+                placeholder="Not from a planned income"
+              />
+            )}
+            {v.paidFrom.enabled && v.paidFrom.note && <RowNote>{v.paidFrom.note}</RowNote>}
             {showCategory && !v.linkedBucketItem && !v.isTransferLike && (
               <CategoryRow
                 icon={<Tag />}

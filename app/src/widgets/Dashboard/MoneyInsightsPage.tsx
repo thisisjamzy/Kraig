@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { useMoneyDashboard } from '@/src/logic/dashboard/useMoneyDashboard';
 import { signedCompact } from '@/src/shared/dashboard/format';
+import { IncomeUsedCard } from '@/src/widgets/Funding/IncomeUsedCard';
 import { DASH_KINDS, dateParam, KIND_LABEL, periodWords, type DashKind } from '@/src/shared/dashboard/period';
 import { AccountabilityCard } from '@/src/widgets/Accountability/AccountabilityCard';
 import { ChartCard, GuideProvider, KpiTile } from '@/src/widgets/Charts/ChartCard';
@@ -189,6 +190,9 @@ export function MoneyInsightsPage({ v, stickyTop = '0px', web = false }: { v: Re
             </div>
             <div id="section-accountability" style={{ ['--span' as string]: 6 }}>
               <AccountabilityCard />
+            </div>
+            <div id="section-income-used" style={{ ['--span' as string]: 6 }}>
+              <IncomeUsedCard month={`${v.period.start.getFullYear()}-${String(v.period.start.getMonth() + 1).padStart(2, '0')}`} />
             </div>
 
             {v.layout.map((entry, i) =>

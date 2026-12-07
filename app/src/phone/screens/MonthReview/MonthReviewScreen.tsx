@@ -8,6 +8,14 @@
 // saves and marks the month reviewed.
 
 import { ClosingMonth } from '@/src/widgets/Accountability/ClosingMonth';
+import { WhereIncomeWent } from '@/src/widgets/Funding/WhereIncomeWent';
+
+/** The month that just ended, whose income is reviewed. */
+function previousMonth(month: string) {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { useLogic } from '@/src/logic/monthReview/useLogic';
@@ -45,6 +53,7 @@ export function MonthReviewScreen() {
         <>
           <p className={styles.intro}>Set up from your recurring items. Changes here apply to this month only.</p>
           <ClosingMonth closing={v.closing} money={money} currency={v.currency} />
+          <WhereIncomeWent month={previousMonth(v.month)} currency={v.currency} />
 
           {FLOW_TYPES.map((type) => {
             const lines = v.rows[type];

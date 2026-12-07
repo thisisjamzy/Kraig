@@ -14,7 +14,7 @@
 import { itemCurrencyOf } from '../firestore/currency';
 import { itemSchedule, isRecurring, occurrenceDates, type CadenceBasket } from './cadence';
 import { changeIn, isItemActiveIn } from './itemLife';
-import { fundingFor } from './funding';
+import { fundingFor, primaryLine, remainderAmount, type FundingShare } from './funding';
 import { incomeModeOf, itemKindOf } from './itemKinds';
 import {
   automationOf,
@@ -117,6 +117,9 @@ export type BudgetItemLike = Pick<
       | 'activeFrom'
       | 'retiredAfter'
       | 'fundingLineId'
+      | 'funding'
+      | 'fundingOverrides'
+      | 'remainderItemId'
     >
   >;
 
@@ -250,8 +253,14 @@ export function itemMonthKey(itemId: string, month: string) {
 
 export interface ItemMonth {
   key: string; // itemMonthKey(itemId, month)
-  /** The income line that pays for it (funding.ts's fundingFor), null for income or none. */
+  /** The income line that pays for most of it (funding.ts's primaryLine), null for income or none. */
   fundingLineId: string | null;
+  /** Every income line that pays for it this month, with its share (display currency). Empty for income or none. */
+  funding: FundingShare[];
+  /** Set when this item is an income line's "whatever is left" item: that line's id. */
+  remainderOf: string | null;
+  /** Income lines: the item that gets whatever is left. */
+  remainderItemId: string | null;
   bucketId: string;
   bucketName: string;
   itemId: string;
@@ -407,7 +416,7 @@ export interface MonthBudgetInput {
   // month where something was recorded against them (payments, moves), so
   // archiving never hides money that was actually spent or received.
   buckets: (Pick<FirestoreBucket, 'id' | 'name' | 'currency' | 'type' | 'kind' | 'closedMonths'> &
-    Partial<Pick<FirestoreBucket, 'cadence' | 'cadenceRule' | 'startMonth' | 'fundingLineId' | 'defaultPaidFrom'>> & { archived?: boolean })[];
+    Partial<Pick<FirestoreBucket, 'cadence' | 'cadenceRule' | 'startMonth' | 'fundingLineId' | 'defaultPaidFrom' | 'defaultLineId'>> & { archived?: boolean })[];
   // Set asides: per item id, what was put away (`saved`) and spent from it
   // or withdrawn (`used`) in every month before this one, display
   // currency (setAsideHistory below). Optional: without it a set aside
@@ -481,9 +490,13 @@ export function buildMonthBudget(input: MonthBudgetInput): MonthBudget {
       const dated = type === 'Income' ? incomeMode !== 'trickle' : kindOfItem === 'payment';
       const releaseDay = kindOfItem === 'allowance' ? item.availableFrom?.day : null;
       const history = input.setAsideHistory?.get(item.id);
+      const funding = type === 'Income' ? [] : fundingFor(item, month, { planned, basket: bucket, convert: (n) => round2(toDisplay(n, itemCurrencyOf(item, bucket))) });
       const entry: ItemMonth = {
         key: itemMonthKey(item.id, month),
-        fundingLineId: fundingFor(item, bucket),
+        fundingLineId: primaryLine(funding),
+        funding,
+        remainderOf: null,
+        remainderItemId: type === 'Income' ? (item.remainderItemId ?? null) : null,
         bucketId,
         bucketName: bucket.name,
         itemId: item.id,
@@ -547,6 +560,22 @@ export function buildMonthBudget(input: MonthBudgetInput): MonthBudget {
       itemsByKey.set(entry.key, entry);
       rawItems.set(entry.key, item);
     }
+  }
+
+  // "Whatever is left" (brief "income links", 1.2): an income line's
+  // remainder item is planned at the line's expected amount less everything
+  // else linked to it, never below zero, and is linked to that line.
+  for (const line of items) {
+    if (line.type !== 'Income' || !line.remainderItemId) continue;
+    const target = items.find((i) => i.itemId === line.remainderItemId && i.type !== 'Income');
+    if (!target || target.remainderOf) continue;
+    const others = items.reduce((sum, i) => (i === target ? sum : sum + i.funding.filter((f) => f.lineId === line.itemId).reduce((s, f) => s + f.amount, 0)), 0);
+    const amount = remainderAmount(line.planned, others);
+    target.planned = amount;
+    target.unitAmount = target.occurrences > 1 ? round2(amount / target.occurrences) : amount;
+    target.funding = [{ lineId: line.itemId, amount }];
+    target.fundingLineId = line.itemId;
+    target.remainderOf = line.itemId;
   }
 
   // Pre-Budgets-v2 months: the recurring item an unlinked transaction paid.

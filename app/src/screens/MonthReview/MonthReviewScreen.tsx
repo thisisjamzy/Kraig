@@ -13,6 +13,14 @@ import { FLOW_LABEL, FLOW_TYPES } from '@/src/shared/budget/flow';
 import { ResponsivePage } from '@/src/widgets/Layout/ResponsivePage';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import styles from './MonthReview.module.css';
+import { WhereIncomeWent } from '@/src/widgets/Funding/WhereIncomeWent';
+
+/** The month that just ended, whose income is reviewed. */
+function previousMonth(month: string) {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
 import { maskAmount } from '@/src/shared/hooks/usePrivacy';
 
 const money = (n: number) => maskAmount(Math.round(n).toLocaleString('en-US'));
@@ -31,6 +39,7 @@ export function MonthReviewScreen() {
     >
       <ScreenState loading={v.loading} />
       {!v.loading && <ClosingMonth closing={v.closing} money={money} currency={v.currency} />}
+      {!v.loading && <WhereIncomeWent month={previousMonth(v.month)} currency={v.currency} />}
       {!v.loading &&
         FLOW_TYPES.map((type) => {
           const lines = v.rows[type];
