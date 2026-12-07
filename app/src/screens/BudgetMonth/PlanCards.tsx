@@ -12,6 +12,7 @@
 import Link from 'next/link';
 import { BadgeCheck, ClipboardCheck, Info, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
 import type { MonthTotals } from '@/src/shared/budget/monthTotals';
+import type { IncomeLedger } from '@/src/viewmodels/plans/incomeLedger';
 import type { FundingView } from '@/src/shared/budget/funding';
 import type { LineRow } from '@/src/logic/budgetMonth/lines';
 import { UNJUSTIFIED_WALLET_ID } from '@/src/shared/firestore/refs';
@@ -126,6 +127,7 @@ export function attentionItems({
   reviewed,
   past,
   funding,
+  ledger,
 }: {
   month: string;
   monthName: string;
@@ -136,6 +138,8 @@ export function attentionItems({
   past: boolean;
   /** The month's funding (funding.ts), for its two warnings. */
   funding?: FundingView | null;
+  /** The month's income ledger, for where income went (brief "income links", 6.3). */
+  ledger?: IncomeLedger | null;
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
   // An income line assigned more than it brings in.
@@ -145,22 +149,48 @@ export function attentionItems({
       key: 'funding-over',
       icon: TrendingDown,
       tone: 'watch',
-      title: `${overLine.name} is assigned ${money(-overLine.free)} more than it brings in`,
-      text: 'Move a basket or item to another income line, or lower what is planned.',
+      title: `${overLine.name} is planned for ${money(-overLine.free)} more than it brings in`,
+      text: 'Move an item to another income, or lower what is planned.',
       action: { label: 'Open the line', href: `/budget/item/${overLine.bucketId}/${overLine.lineId}?month=${month}` },
     });
   }
-  // Baskets with no source, once the household funds baskets at all.
+  // Items not linked, once at least one item is (so it never nags a user who does not link).
   if (funding?.inUse && funding.unfunded > 0.5) {
-    const n = funding.unfundedBuckets.length;
+    const n = funding.unfundedItems.length;
     items.push({
       key: 'unfunded',
       icon: ClipboardCheck,
       tone: 'info',
-      title: `${n} ${n === 1 ? 'basket has' : 'baskets have'} no funding source`,
-      text: `${money(funding.unfunded)} planned this month is not tied to an income line yet.`,
-      action: { label: 'Choose sources', href: `/baskets?unfunded=1&month=${month}` },
+      title: `${n} ${n === 1 ? 'item is' : 'items are'} not linked to an income`,
+      text: `${money(funding.unfunded)} planned this month has no income paying for it yet.`,
+      action: { label: 'See them', href: `/baskets?unfunded=1&month=${month}` },
     });
+  }
+  // Where income went: unplanned spending drawing on a line, and what is short because of it.
+  for (const line of ledger?.lines ?? []) {
+    const lineHref = `/budget/item/${funding?.rows.find((r) => r.lineId === line.lineId)?.bucketId ?? ''}/${line.lineId}?month=${month}&tab=actual`;
+    const unplanned = line.unplannedUses.reduce((sum, u) => sum + u.amount, 0);
+    if (unplanned > 0.5) {
+      items.push({
+        key: `ledger-unplanned-${line.lineId}`,
+        icon: TrendingDown,
+        tone: 'watch',
+        title: `${line.name}'s money went to unplanned spending: ${money(unplanned)}`,
+        text: line.unplannedUses.map((u) => u.description).slice(0, 3).join(', ') + (line.unplannedUses.length > 3 ? ' and more' : ''),
+        action: { label: 'See what', href: lineHref },
+      });
+    }
+    const short = line.deviations.filter((d) => d.kind === 'short');
+    if (short[0]) {
+      items.push({
+        key: `ledger-short-${line.lineId}`,
+        icon: TrendingDown,
+        tone: 'bad',
+        title: short.length === 1 ? short[0].text.replace(/ by [\d,.]+ because/, ' because') : `${short.length} items are short because ${line.name}'s money went elsewhere`,
+        text: short.map((d) => d.text).join(' '),
+        action: { label: 'See why', href: lineHref },
+      });
+    }
   }
   const over = expenses.filter((r) => !r.closed && r.actual > r.available + 0.5).sort((a, b) => b.actual - b.available - (a.actual - a.available));
   if (over[0]) {

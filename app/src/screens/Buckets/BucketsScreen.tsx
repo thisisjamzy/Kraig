@@ -136,7 +136,7 @@ export function BucketsScreen() {
   const v = useLogic();
   const router = useRouter();
   const archive = useArchiveBasket();
-  // ?unfunded=1 (from Budget's Funding): only baskets with no funding source this month.
+  // ?unfunded=1 (from Budget's Funding): the items not linked to an income this month, and their baskets.
   const params = useSearchParams();
   const funding = useFundingLines(v.month);
   const unfundedOnly = params.get('unfunded') === '1';
@@ -185,10 +185,23 @@ export function BucketsScreen() {
         ) : (
           <div role="tabpanel" aria-label={FLOW_LABEL[v.flow]}>
             {unfundedOnly && (
-              <p className={styles.filterNote}>
-                Baskets with no funding source in {v.monthText}. Set &quot;Funded by&quot; on each basket.{' '}
-                <Link href={`/baskets?month=${v.month}`}>Show all baskets</Link>
-              </p>
+              <div className={styles.filterNote}>
+                <p>
+                  Items not linked to an income in {v.monthText}. Open one and choose &quot;Paid from&quot;, or use{' '}
+                  <Link href="/settings/link-incomes">Link items to incomes</Link>.{' '}
+                  <Link href={`/baskets?month=${v.month}`}>Show all baskets</Link>
+                </p>
+                <ul>
+                  {funding.view.unfundedItems.map((i) => (
+                    <li key={`${i.bucketId}/${i.itemId}`}>
+                      <Link href={`/budget/item/${i.bucketId}/${i.itemId}?month=${v.month}`}>
+                        {i.bucketName}: {i.name}
+                      </Link>{' '}
+                      {Math.round(i.amount).toLocaleString('en-US')}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             <Database<BucketRow>
               key={v.flow}

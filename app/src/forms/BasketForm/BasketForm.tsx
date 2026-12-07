@@ -12,6 +12,7 @@
 
 import { useLogic, BASKET_TYPES, BASKET_TYPE_LABEL, CADENCE_OPTIONS, NOT_DECIDED } from '@/src/logic/createBucket/useLogic';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
+import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
 import { FieldCard, FieldRow, FormFrame, ImpactCard, MoreOptions, SegmentedField, SelectField, formFrameStyles as ff } from '@/src/widgets/FormFrame/FormFrame';
 import styles from './BasketForm.module.css';
 
@@ -41,6 +42,17 @@ export function BasketForm({ basketId = null }: { basketId?: string | null }) {
       }
     >
       <ScreenState loading={v.loading} />
+      {v.applyAsk && (
+        <ConfirmDialog
+          title="Link the items already in it?"
+          message={`${v.applyAsk.count} ${v.applyAsk.count === 1 ? 'item in this basket is' : 'items in this basket are'} not linked to an income yet. Items already linked keep their income.`}
+          confirmLabel={`Link ${v.applyAsk.count === 1 ? 'it' : 'them'} too`}
+          cancelLabel="Only new items"
+          tone="neutral"
+          onConfirm={() => void v.answerApply(true)}
+          onCancel={() => void v.answerApply(false)}
+        />
+      )}
       {!v.loading && (
         <>
           {v.managed && <p className={ff.hint}>Dreda keeps this basket up to date from your debts.</p>}
@@ -69,10 +81,10 @@ export function BasketForm({ basketId = null }: { basketId?: string | null }) {
             />
           )}
 
-          {/* Funded by: which planned income line pays for this basket (funding.ts). */}
+          {/* New items paid from: the income line new items start linked to (brief "income links"). */}
           {v.showPaidFrom && (
             <SelectField
-              label="Funded by"
+              label="New items paid from"
               value={v.fundingLineId}
               onChange={v.setFundingLineId}
               groups={[...v.fundingGroups, { label: ' ', options: [{ value: '', label: NOT_DECIDED }] }]}

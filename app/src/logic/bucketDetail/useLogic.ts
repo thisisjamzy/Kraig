@@ -57,6 +57,9 @@ import { isItemClosed } from '@/src/shared/budget/bucketProgress';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
 import { itemOccurrenceDetail, monthKeyOf } from '@/src/shared/budget/monthBudget';
 import { usePreferences } from '@/src/shared/firestore/preferences';
+import { storedFundingIn } from '@/src/shared/budget/funding';
+import { setItemFunding } from '@/src/shared/firestore/funding';
+import type { FundingEntry } from '@/src/shared/firestore/types';
 
 // Recurring bills/subscriptions/savings transfers don't make sense as
 // Once/Daily/Weekly — a Fixed bucket's own recurrence picker only offers the
@@ -286,6 +289,10 @@ export function useLogic(goalId: string, viewMonth?: string) {
   const [itemCustomFrequency, setItemCustomFrequency] = useState<Frequency>('Quarterly');
   const [itemInterval, setItemInterval] = useState(1);
   const [itemPaidFrom, setItemPaidFrom] = useState('');
+  // Paid from income (brief "income links", 7 Dec 2026): the item's links
+  // for formMonth, and what the form opened with (a change asks the scope).
+  const [itemFunding, setItemFunding_] = useState<FundingEntry[]>([]);
+  const [seededFunding, setSeededFunding] = useState<string>('[]');
   const [itemAutomationMode, setItemAutomationMode] = useState<ItemAutomation['mode']>('off');
   const [itemNotBefore, setItemNotBefore] = useState('');
   const [itemNeededBy, setItemNeededBy] = useState('');
@@ -393,6 +400,10 @@ export function useLogic(goalId: string, viewMonth?: string) {
     setItemCustomFrequency('Quarterly');
     setItemInterval(1);
     setItemPaidFrom(bucket?.defaultPaidFrom && bucket.defaultPaidFrom !== 'savings' ? bucket.defaultPaidFrom : '');
+    // New items start linked to the basket's "New items paid from" (or its 2 Dec 2026 link).
+    const startLine = bucketType === 'Income' ? null : (bucket?.defaultLineId ?? bucket?.fundingLineId ?? null);
+    setItemFunding_(startLine ? [{ lineId: startLine, amount: null }] : []);
+    setSeededFunding('[]');
     setItemAutomationMode(bucket?.automationDefault ?? prefs.automationDefault);
     setItemNotBefore('');
     setItemNeededBy('');
@@ -444,6 +455,9 @@ export function useLogic(goalId: string, viewMonth?: string) {
       });
     setItemKind(seededKind);
     setSeededPlan({ amount: plan.amount, dueDate: seededDue, kind: seededKind });
+    const links = storedFundingIn(lineItem, formMonth, bucket);
+    setItemFunding_(links);
+    setSeededFunding(JSON.stringify(links));
     setItemIncomeMode(lineItem.incomeMode ?? 'lump_sum');
     setItemConfidence(lineItem.confidence ?? '');
     setItemFundedBy(lineItem.fundedByGoalId ?? '');
@@ -507,7 +521,9 @@ export function useLogic(goalId: string, viewMonth?: string) {
     // Plan figures changed on a repeating item: ask which months first.
     const stored = editingItemId ? lineItemDocs.find((doc) => doc.id === editingItemId) : undefined;
     const planEdit = stored ? planEditOf(stored) : null;
-    if (planEdit && !scope) {
+    const fundingChanged = Boolean(stored) && !isIncomeItem && JSON.stringify(itemFunding) !== seededFunding;
+    const recurringNow = stored ? (itemOccurrenceDetail(stored, formMonth, bucket)?.recurring ?? false) : false;
+    if ((planEdit || (fundingChanged && recurringNow)) && !scope) {
       setScopeAsk({ month: formMonth, onDone });
       return;
     }
@@ -571,6 +587,7 @@ export function useLogic(goalId: string, viewMonth?: string) {
         } else {
           await updateBucketLineItem(uid, goalId, editingItemId, input);
         }
+        if (fundingChanged) await setItemFunding(uid, goalId, editingItemId, formMonth, itemFunding, scope ?? 'future', recurringNow);
         const paid = line && line.transactionIds.length === 1 && !line.transferIds.length ? monthBudget.transactionsById.get(line.transactionIds[0]) : undefined;
         const ctx = monthBudget.ctx;
         const newAmount = convert(amount, itemCurrency || (bucket?.currency ?? ctx.display), ctx.display, ctx.rates);
@@ -581,7 +598,7 @@ export function useLogic(goalId: string, viewMonth?: string) {
           return;
         }
       } else {
-        await createBucketLineItem(uid, goalId, bucket?.kind ?? 'Variable', { ...input, activeFrom: itemStartsIn || formMonth });
+        await createBucketLineItem(uid, goalId, bucket?.kind ?? 'Variable', { ...input, activeFrom: itemStartsIn || formMonth, ...(isIncomeItem ? {} : { funding: itemFunding }) });
       }
       setAddOpen(false);
       setEditingItemId(null);
@@ -873,6 +890,8 @@ export function useLogic(goalId: string, viewMonth?: string) {
     setItemInterval,
     itemPaidFrom,
     setItemPaidFrom,
+    itemFunding,
+    setItemFunding: setItemFunding_,
     itemAutomationMode,
     setItemAutomationMode,
     itemNotBefore,

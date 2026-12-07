@@ -33,6 +33,7 @@ import { BUDGET_TYPES, NotificationsLink } from '@/src/widgets/Notifications/Not
 import { SummaryCards } from './SummaryCards';
 import { FundingBlock } from '@/src/widgets/Funding/FundingBlock';
 import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
+import { useIncomeLedger } from '@/src/shared/hooks/useIncomeLedger';
 import { AttentionCard, PlanCards, attentionItems } from './PlanCards';
 import { TopBarControls } from '@/src/widgets/AppShell/TopBarSlot';
 import { useReadyToPay } from '@/src/shared/hooks/useReadyToPay';
@@ -92,7 +93,8 @@ export function BudgetMonthPage({ month, data, onMonth }: { month: string; data:
   const readyCount = v.isCurrent ? ready.entries.length : 0;
   const readyTotal = v.isCurrent ? ready.entries.reduce((sum, e) => sum + e.amount, 0) : 0;
   const funding = useFundingLines(month);
-  const attentionList = attentionItems({ month, monthName, expenses: v.rows.Expense, readyCount, readyTotal, reviewed: v.reviewed, past: v.phase !== 'future', funding: funding.view });
+  const { ledger } = useIncomeLedger(month);
+  const attentionList = attentionItems({ month, monthName, expenses: v.rows.Expense, readyCount, readyTotal, reviewed: v.reviewed, past: v.phase !== 'future', funding: funding.view, ledger });
   const peekLine = peek.row ? (v.rows[peek.row.type].find((r) => r.key === peek.row!.key) ?? peek.row) : null;
   const attention = (r: LineRow) => needsAttention(r, v.coverage.byKey);
 

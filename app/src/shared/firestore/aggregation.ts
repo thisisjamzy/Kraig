@@ -1171,13 +1171,15 @@ export interface BasketDefaults {
   targetAmount?: number | null;
   cadence?: BasketCadence | null;
   cadenceRule?: string | null;
-  // The income line that pays for the basket (funding.ts).
+  // Legacy (2 Dec 2026): the income line that paid for the whole basket.
   fundingLineId?: string | null;
+  // New items paid from (brief "income links", 7 Dec 2026).
+  defaultLineId?: string | null;
 }
 
 const basketDefaults = (input: BasketDefaults) =>
   Object.fromEntries(
-    (['categoryId', 'startMonth', 'repeats', 'defaultPaidFrom', 'automationDefault', 'targetAmount', 'cadence', 'cadenceRule', 'fundingLineId'] as const)
+    (['categoryId', 'startMonth', 'repeats', 'defaultPaidFrom', 'automationDefault', 'targetAmount', 'cadence', 'cadenceRule', 'fundingLineId', 'defaultLineId'] as const)
       .filter((k) => input[k] !== undefined)
       .map((k) => [k, input[k] ?? null])
   );

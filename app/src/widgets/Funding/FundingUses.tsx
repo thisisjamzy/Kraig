@@ -15,6 +15,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { X } from 'lucide-react';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
@@ -43,7 +44,8 @@ export function FundingUses({
   const { user } = useFirebaseUser();
   const f = useFundingLines(month);
   const { ledger } = useIncomeLedger(month);
-  const [tab, setTab] = useState<'plan' | 'actual'>('plan');
+  const search = useSearchParams();
+  const [tab, setTab] = useState<'plan' | 'actual'>(search?.get('tab') === 'actual' ? 'actual' : 'plan');
   const [adding, setAdding] = useState(false);
   const [unlinking, setUnlinking] = useState<{ bucketId: string; itemId: string } | null>(null);
   const row = f.view.rows.find((r) => r.lineId === lineId) ?? null;
