@@ -296,3 +296,25 @@ test('a planned debt linked to two items in two existing baskets: no basket crea
     ['School', 'School fees', 150_000],
   ]);
 });
+
+// Link items helper ------------------------------------------------------
+
+test('Link items helper: one recurring income per wallet is proposed; several let the user choose; nothing linked twice', async () => {
+  const { linkHelperGroups } = await import('../app/src/viewmodels/plans/linkHelper');
+  const it = (itemId: string, accountId: string | null, linked = false) => ({ bucketId: 'b', bucketName: 'Home', itemId, name: itemId, planned: 1, accountId, linked, recurring: true });
+  const { groups, noWallet, noIncome } = linkHelperGroups(
+    [it('rent', 'bank'), it('power', 'bank', true), it('food', 'momo'), it('car', 'cash'), it('gift', null)],
+    [
+      { lineId: 'salary', name: 'Salary', accountId: 'bank', recurring: true },
+      { lineId: 'side', name: 'Side', accountId: 'momo', recurring: true },
+      { lineId: 'fees', name: 'Fees', accountId: 'momo', recurring: true },
+      { lineId: 'bonus', name: 'Bonus', accountId: 'cash', recurring: false },
+    ]
+  );
+  assert.deepEqual(groups.map((g) => [g.walletId, g.proposed, g.items.map((i) => i.itemId)]), [
+    ['bank', 'salary', ['rent']],
+    ['momo', null, ['food']],
+  ]);
+  assert.equal(noWallet, 1);
+  assert.equal(noIncome, 1, 'a one-off bonus is not proposed');
+});
