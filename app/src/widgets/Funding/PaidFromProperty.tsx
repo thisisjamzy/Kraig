@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
 import { useIncomeLedger } from '@/src/shared/hooks/useIncomeLedger';
-import { storedFundingIn, type LinkScope } from '@/src/shared/budget/funding';
+import { fundingOverLine, storedFundingIn, type LinkScope } from '@/src/shared/budget/funding';
 import { isItemActiveIn } from '@/src/shared/budget/itemLife';
 import { setItemFunding } from '@/src/shared/firestore/funding';
 import { formatAmountValue } from '@/src/widgets/Database/format';
@@ -67,7 +67,7 @@ export function PaidFromSummary({ line }: { line: { bucketId: string; itemId: st
 /** The editor under the properties: the picker, then the scope question. */
 export function PaidFromEditor({ line, recurring, accountId, onClose }: { line: { bucketId: string; itemId: string; month: string; planned: number }; recurring: boolean; accountId: string | null; onClose: () => void }) {
   const { user } = useFirebaseUser();
-  const { f } = usePaidFrom(line);
+  const { f, entry } = usePaidFrom(line);
   const raw = f.itemsById.get(line.itemId);
   const [value, setValue] = useState<FundingEntry[]>(() => (raw ? storedFundingIn(raw, line.month, f.bucketsById.get(line.bucketId)) : []));
   const [busy, setBusy] = useState(false);
@@ -87,21 +87,24 @@ export function PaidFromEditor({ line, recurring, accountId, onClose }: { line: 
   }
 
   if (f.loading) return null;
+  const current = entry?.funding ?? [];
+  const exempt = Boolean(entry?.remainderOf);
+  const over = exempt ? null : fundingOverLine(value, line.planned, f.lines, current);
   return (
     <div className={styles.section}>
-      <PaidFromField value={value} onChange={setValue} lines={f.lines} groups={f.groups} walletName={f.walletName} accountId={accountId} planned={line.planned} />
+      <PaidFromField value={value} onChange={setValue} lines={f.lines} walletName={f.walletName} accountId={accountId} planned={line.planned} current={current} exempt={exempt} />
       <div className={styles.actionsRow}>
         {recurring ? (
           <>
-            <button type="button" className={styles.button} data-primary disabled={busy} onClick={() => void save('future')}>
+            <button type="button" className={styles.button} data-primary disabled={busy || Boolean(over)} onClick={() => void save('future')}>
               From {monthTitle(line.month)} onwards
             </button>
-            <button type="button" className={styles.button} disabled={busy} onClick={() => void save('month')}>
+            <button type="button" className={styles.button} disabled={busy || Boolean(over)} onClick={() => void save('month')}>
               Just {monthTitle(line.month)}
             </button>
           </>
         ) : (
-          <button type="button" className={styles.button} data-primary disabled={busy} onClick={() => void save('future')}>
+          <button type="button" className={styles.button} data-primary disabled={busy || Boolean(over)} onClick={() => void save('future')}>
             Save
           </button>
         )}

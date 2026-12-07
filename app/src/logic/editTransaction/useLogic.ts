@@ -216,6 +216,7 @@ export function useLogic(transactionId: string) {
   }
 
   const canSave =
+    !paidFrom.problem &&
     categoryId.length > 0 &&
     accountId.length > 0 &&
     !(isUnaccountedWallet(accountId) && type !== 'Expense') &&

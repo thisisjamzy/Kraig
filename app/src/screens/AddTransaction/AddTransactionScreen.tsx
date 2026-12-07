@@ -16,6 +16,7 @@
 // then the impact and "Save expense" (income, transfer, savings).
 // There is no Time row: a transaction is recorded on a date (useLogic).
 
+import { IncomePicker } from '@/src/widgets/Funding/IncomePicker';
 import { useState } from 'react';
 import { useLayout } from '@/src/shared/hooks/useLayout';
 import { Modal } from '@/src/widgets/Modal/Modal';
@@ -213,18 +214,19 @@ export function AddTransactionScreen() {
             {v.linkedItemNote && <RowNote>{v.linkedItemNote}</RowNote>}
             {/* Paid from income (brief "income links", 7 Dec 2026): prefilled, always changeable. */}
             {v.paidFrom.enabled && !v.paidFrom.loading && (
-              <SelectRow
-                long
+              <IncomePicker
+                variant="row"
                 icon={<ArrowDownLeft />}
                 label="Paid from income"
                 value={v.paidFrom.value}
+                display={v.paidFrom.display}
+                choices={v.paidFrom.choices}
                 onChange={v.paidFrom.setValue}
-                groups={v.paidFrom.options}
-                display={v.paidFrom.suggested ? `${v.paidFrom.options.flatMap((g) => g.options).find((o) => o.value === v.paidFrom.value)?.label.split(' · ')[0] ?? ''} · Suggested` : undefined}
                 placeholder="Not from a planned income"
               />
             )}
-            {v.paidFrom.enabled && v.paidFrom.note && <RowNote>{v.paidFrom.note}</RowNote>}
+            {v.paidFrom.enabled && v.paidFrom.problem && <RowNote tone="error">{v.paidFrom.problem}</RowNote>}
+            {v.paidFrom.enabled && !v.paidFrom.problem && v.paidFrom.note && <RowNote>{v.paidFrom.note}</RowNote>}
             {showCategory && !v.linkedBucketItem && !v.isTransferLike && (
               <CategoryRow
                 icon={<Tag />}

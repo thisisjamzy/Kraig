@@ -110,12 +110,12 @@ export function PlanDebtForm() {
             <legend className={styles.legend}>What will this pay for?</legend>
             {v.purpose === 'link' ? (
               <>
-                <p className={ff.hint}>Tick the items this money pays for in {monthTitle(v.month)}, in any basket. They are linked to it for that month only.</p>
+                <p className={ff.hint}>Tick the items this money pays for in {monthTitle(v.month)}, in any basket. They are linked to it for that month only. {Math.round(Math.max(0, v.leftUnplanned)).toLocaleString('en-US')} left unplanned.</p>
                 {v.pickable.map((p, idx) => (
                   <div key={p.key}>
                     {(idx === 0 || v.pickable[idx - 1].bucketName !== p.bucketName) && <p className={styles.legend}>{p.bucketName}</p>}
                     <label className={styles.basket}>
-                      <input type="checkbox" checked={v.tied.includes(p.key)} onChange={() => v.toggleTied(p.key)} />
+                      <input type="checkbox" checked={v.tied.includes(p.key)} disabled={!v.tied.includes(p.key) && p.amount > v.leftUnplanned + 0.5} onChange={() => v.toggleTied(p.key)} />
                       <span>
                         {p.name} · {Math.round(p.amount).toLocaleString('en-US')}
                         {p.linkedTo.length > 0 && <span className={ff.hint}> · Paid from {p.linkedTo.map((id) => v.lineNames.get(id) ?? 'an income').join(' and ')}, moves here</span>}

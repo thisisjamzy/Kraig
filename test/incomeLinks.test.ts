@@ -318,3 +318,17 @@ test('Link items helper: one recurring income per wallet is proposed; several le
   assert.equal(noWallet, 1);
   assert.equal(noIncome, 1, 'a one-off bonus is not proposed');
 });
+
+test('an item can never take more from an income than it has left unplanned', async () => {
+  const { fundingOverLine, lineRoom } = await import('../app/src/shared/budget/funding');
+  const lines = [
+    { lineId: 'salary', name: 'Salary', free: 20_000, active: true },
+    { lineId: 'bonus', name: 'Bonus', free: 50_000, active: false },
+  ];
+  assert.equal(fundingOverLine([{ lineId: 'salary', amount: null }], 20_000, lines), null);
+  assert.deepEqual(fundingOverLine([{ lineId: 'salary', amount: null }], 30_000, lines), { lineId: 'salary', name: 'Salary', room: 20_000, asked: 30_000 });
+  // Already linked: its own share is part of what is planned, so it counts as room.
+  assert.equal(fundingOverLine([{ lineId: 'salary', amount: null }], 30_000, lines, [{ lineId: 'salary', amount: 25_000 }]), null);
+  assert.equal(fundingOverLine([{ lineId: 'bonus', amount: null }], 1, lines)?.room, 0, 'a line with nothing this month has no room');
+  assert.equal(lineRoom(-5_000, 0), 0, 'an over-planned line has none left');
+});

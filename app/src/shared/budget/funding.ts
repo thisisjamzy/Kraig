@@ -345,3 +345,34 @@ export function withLine(entries: FundingEntry[], lineId: string, how: 'link' | 
   const others = entries.filter((e) => e.lineId !== lineId);
   return [...others, { lineId, amount }];
 }
+
+// ---------------------------------------------------------------------------
+// What is left unplanned on a line, and whether a link fits in it (owner,
+// 7 Dec 2026): an expense can never be linked to an income for more than
+// what that income still has unplanned.
+
+/** Room on a line for one item: its money not yet planned, plus what this item already takes from it. */
+export function lineRoom(free: number, alreadyOnLine: number): number {
+  return r2(Math.max(0, free) + Math.max(0, alreadyOnLine));
+}
+
+/**
+ * The first line a set of links asks more of than it has left, or null
+ * when they all fit. `lines` gives each line's free amount this month
+ * (expected less planned; a line with nothing this month has none);
+ * `current` is what the item takes from each line now (its own share
+ * already counts in `free`).
+ */
+export function fundingOverLine(
+  entries: FundingEntry[],
+  planned: number,
+  lines: { lineId: string; name: string; free: number; active: boolean }[],
+  current: FundingShare[] = []
+): { lineId: string; name: string; room: number; asked: number } | null {
+  for (const s of fillShares(entries, planned)) {
+    const line = lines.find((l) => l.lineId === s.lineId);
+    const room = line && line.active ? lineRoom(line.free, current.find((c) => c.lineId === s.lineId)?.amount ?? 0) : 0;
+    if (s.amount > room + 0.5) return { lineId: s.lineId, name: line?.name ?? 'This income', room, asked: s.amount };
+  }
+  return null;
+}
