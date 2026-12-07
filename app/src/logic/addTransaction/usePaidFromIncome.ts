@@ -36,6 +36,7 @@ export function usePaidFromIncome(input: {
   const [userPick, setUserPick] = useState<string | null>(() => (input.initial && input.initial.source === 'user' ? (input.initial.lineId ?? NOT_FROM_INCOME) : null));
   const fmt = (n: number) => formatAmountValue(n);
 
+  const dateKey = input.date.getTime();
   const auto = useMemo((): { lineId: string | null; source: FundingSource; note: string | null } | null => {
     if (!input.enabled) return null;
     const entry = input.itemId ? f.data.budget.items.find((i) => i.itemId === input.itemId) : undefined;
@@ -69,7 +70,7 @@ export function usePaidFromIncome(input: {
     const uses = (l?.plannedUses ?? []).map((u) => ({ name: u.name, unspent: Math.max(0, u.planned - u.spent) }));
     return { lineId: s.lineId, source: 'suggested', note: input.amount > 0 ? takesFromText(input.amount, f.nameOf(s.lineId) ?? 'This income', free, uses, fmt) : null };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input.enabled, input.itemId, input.amount, input.accountId, input.date.getTime(), input.transactionId, f.data.budget, f.view, ledger]);
+  }, [input.enabled, input.itemId, input.amount, input.accountId, dateKey, input.transactionId, f.data.budget, f.view, ledger]);
 
   // An edit of a transaction recorded with a link keeps it until something is changed.
   const keepInitial = input.initial && input.initial.source && input.initial.source !== 'user' && userPick === null ? input.initial : null;

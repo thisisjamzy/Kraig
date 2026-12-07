@@ -355,18 +355,16 @@ export function AddUses({
     }
   }
 
-  let lastBasket = '';
   return (
     <div className={styles.section}>
       <p className={styles.basketHead}>Choose what {lineName} pays for in {monthTitle(month)}</p>
       <div className={styles.pickList}>
         {candidates.length === 0 && <p className={styles.muted}>Every item this month is already paid from it.</p>}
-        {candidates.map((i) => {
+        {candidates.map((i, idx) => {
           const k = key(i);
           const t = ticked[k];
           const other = i.funding.length ? i.funding.map((s) => f.nameOf(s.lineId)).join(' and ') : null;
-          const head = i.bucketName !== lastBasket ? i.bucketName : null;
-          lastBasket = i.bucketName;
+          const head = idx === 0 || candidates[idx - 1].bucketName !== i.bucketName ? i.bucketName : null;
           const pct = t?.how === 'split' ? percentToAmount(t.text, expected) : null;
           return (
             <div key={k}>

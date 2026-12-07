@@ -19,7 +19,7 @@ import { useAccounts } from '@/src/shared/firestore/queries';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
 import { changePlannedDebtDate, markPlannedDebtNotHappened, resolveFunded, type FundedChoice } from '@/src/shared/firestore/plannedDebt';
-import { CONFIDENCE_LABEL, coveredByPartial } from '@/src/viewmodels/plannedDebt';
+import { CONFIDENCE_LABEL, coveredByPartial, linkedItemsOf } from '@/src/viewmodels/plannedDebt';
 import type { FirestoreDebt, PlannedDebtConfidence } from '@/src/shared/firestore/types';
 import { FundingUses } from '@/src/widgets/Funding/FundingUses';
 import { Modal } from '@/src/widgets/Modal/Modal';
@@ -33,7 +33,6 @@ const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padS
 const longDay = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const money = (n: number) => Math.round(n).toLocaleString('en-US');
-const PRIORITY = { Urgent: 0, High: 1, Medium: 2, Low: 3 } as Record<string, number>;
 
 function laterMonths(from: string, n: number) {
   const [y, m] = from.split('-').map(Number);
@@ -56,15 +55,9 @@ export function PlannedDebtView({ debtId }: { debtId: string }) {
   // What the money pays for this month, in Priorities order.
   const funded: Funded[] = useMemo(
     () =>
-      f.data.budget.items
-        .filter((i) => lineId && i.fundingLineId === lineId && i.type !== 'Income')
-        .sort(
-          (a, b) =>
-            Number(b.necessity === 'MustHave') - Number(a.necessity === 'MustHave') ||
-            (a.due?.getTime() ?? Infinity) - (b.due?.getTime() ?? Infinity) ||
-            (PRIORITY[a.priority ?? 'Medium'] ?? 2) - (PRIORITY[b.priority ?? 'Medium'] ?? 2)
-        )
-        .map((i) => ({ bucketId: i.bucketId, itemId: i.itemId, name: i.name, bucketName: i.bucketName, amount: i.planned, due: i.due, recurring: i.recurring })),
+      lineId
+        ? linkedItemsOf(lineId, f.data.budget.items).map((i) => ({ bucketId: i.bucketId, itemId: i.itemId, name: i.name, bucketName: i.bucketName, amount: i.amount, due: i.due, recurring: i.recurring }))
+        : [],
     [f.data.budget.items, lineId]
   );
 
@@ -136,7 +129,7 @@ export function PlannedDebtView({ debtId }: { debtId: string }) {
         </div>
       </dl>
 
-      {lineId && <FundingUses lineId={lineId} month={month} title="What this money is for" words={{ lead: 'Planned uses' }} />}
+      {lineId && <FundingUses lineId={lineId} month={month} title="What this money is for" />}
       {!planned && funded.length > 0 && (
         <p className={styles.warning}>
           {funded.length} {funded.length === 1 ? 'item depended' : 'items depended'} on {debt.name} and {funded.length === 1 ? 'is' : 'are'} unfunded now.{' '}
