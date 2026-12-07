@@ -70,6 +70,9 @@ export const BASKET_ITEMS_SHEET: SheetDef = {
     { key: 'kind', header: 'Kind', list: 'Item kind', width: 11 },
     { key: 'appliesFrom', header: 'Applies from', type: 'month', text: true, width: 12, note: 'yyyy-mm. Amount, Due day and Kind change from this month; earlier months keep what they had. Retire: the first month without the item.' },
     { key: 'note', header: 'Note', width: 24 },
+    { key: 'paidFromLineId', header: 'Paid from line ID', width: 13, note: 'The income line that pays for this item: the ID of an item in an Income basket. Applies from the month in Applies from.' },
+    { key: 'paidFromLine', header: 'Paid from line', width: 20 },
+    { key: 'split', header: 'Split', readOnly: true, width: 7, note: 'Yes: paid by more than one income. Change its links in Dreda.' },
     { key: 'activeFrom', header: 'Active from', readOnly: true, text: true, width: 11 },
     { key: 'retiredAfter', header: 'Retired after', readOnly: true, text: true, width: 12 },
     money('planned', 'Planned this month', true),
@@ -101,6 +104,8 @@ export const TRANSACTIONS_SHEET: SheetDef = {
     { key: 'categoryId', header: 'Category ID', width: 13 },
     { key: 'category', header: 'Category', width: 18 },
     { key: 'description', header: 'Description', width: 28 },
+    { key: 'paidFromLineId', header: 'Paid from line ID', readOnly: true, width: 13, note: 'Expenses and transfers out: the income line whose money paid for it. Change it in Dreda.' },
+    { key: 'paidFromLine', header: 'Paid from line', readOnly: true, width: 20 },
     { key: 'debtId', header: 'Debt ID', readOnly: true, width: 13 },
     { key: 'unplanned', header: 'Unplanned', readOnly: true, width: 10 },
     { key: 'month', header: 'Month', readOnly: true, text: true, width: 9 },
@@ -191,5 +196,7 @@ Plans
 - Amount, Due day and Kind on Basket items are plan figures. A change applies from the month in
   Applies from (${v.appliesFrom} unless you change it); earlier months keep what they had.
 - Item names, categories and notes are labels and change everywhere.
-- Retire stops an item from the month in Applies from. Delete only works for an item with no payments.`;
+- Retire stops an item from the month in Applies from. Delete only works for an item with no payments.
+- Link each basket item to the income line that pays for it, using the line's ID from the Basket items of the Income baskets.
+  The link applies from the month in Applies from. Items marked Split are changed in Dreda.`;
 }

@@ -13,6 +13,7 @@
 
 import type { FirestoreAccount, FirestoreBucket, FirestoreBucketLineItem, FirestoreCategory, FirestoreDebt, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
 import { planFor } from '@/src/shared/budget/itemLife';
+import { storedFundingIn } from '@/src/shared/budget/funding';
 import { dateText, dateTimeText, isoWeekOf, localParts } from './dateTime';
 import { BASKET_ITEMS_SHEET, BASKETS_SHEET, CATEGORIES_SHEET, DEBTS_SHEET, DEBT_STATUS_WORDS, DIRECTION_WORDS, ITEM_KIND_WORDS, MONEY_LISTS, MONEY_SCHEMA, moneyInstructions, TRANSACTIONS_SHEET, WALLETS_SHEET } from './schema/money';
 import type { BuiltSheet, BuiltWorkbook, CellValue } from './schema/types';
@@ -106,6 +107,12 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
   }));
 
   // ---- Basket items -------------------------------------------------------
+  // Paid from: the line, and Split (read only) when more than one income pays for it.
+  const paidFrom = (entries: { lineId: string; amount: number | null }[]) => {
+    const split = entries.length > 1 || (entries.length === 1 && entries[0].amount !== null);
+    const line = entries[0] ? itemById.get(entries[0].lineId) : undefined;
+    return { paidFromLineId: split ? '' : (line?.ref ?? ''), paidFromLine: split ? entries.map((e) => itemById.get(e.lineId)?.name ?? '').filter(Boolean).join(', ') : (line?.name ?? ''), split: split ? 'Yes' : '' };
+  };
   const liveBuckets = new Set(buckets.map((b) => b.id));
   const items = input.items
     .filter((i) => liveBuckets.has(i.goalId) && !(i.retiredAfter && i.retiredAfter < input.from))
@@ -126,6 +133,7 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
         kind: plan.kind ? (ITEM_KIND_WORDS[plan.kind] ?? '') : '',
         appliesFrom: input.appliesFrom,
         note: i.notes ?? '',
+        ...paidFrom(storedFundingIn(i, input.appliesFrom, bucketById.get(i.goalId))),
         activeFrom: i.activeFrom ?? '',
         retiredAfter: i.retiredAfter ?? '',
         planned: fig ? r2(fig.planned) : '',
@@ -135,6 +143,12 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
         action: '',
       } as Record<string, CellValue>;
     });
+
+  // ---- Paid from (brief "income links", 7 Dec 2026, Part 8) -----------------
+  function lineCells(lineId: string | null | undefined) {
+    const line = lineId ? itemById.get(lineId) : undefined;
+    return { paidFromLineId: line?.ref ?? '', paidFromLine: line?.name ?? '' };
+  }
 
   // ---- Transactions and transfers ----------------------------------------
   const when = (t: { date: { toDate(): Date }; occurredAt?: { toDate(): Date } | null }) => localParts((t.occurredAt ?? t.date).toDate(), tz);
@@ -166,6 +180,7 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
         categoryId: cat?.ref ?? '',
         category: cat?.name ?? '',
         description: t.description ?? '',
+        ...lineCells(t.fundingLineId),
         debtId: t.linkedDebtId ? (input.debts.find((d) => d.id === t.linkedDebtId)?.ref ?? '') : '',
         unplanned: t.type === 'Expense' ? (t.bucketItem ? 'No' : 'Yes') : '',
         month,
@@ -195,6 +210,7 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
         categoryId: '',
         category: '',
         description: t.description ?? '',
+        ...lineCells(t.fundingLineId),
         debtId: '',
         unplanned: '',
         month,

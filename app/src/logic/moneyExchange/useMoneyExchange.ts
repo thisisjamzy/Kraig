@@ -354,7 +354,7 @@ export function useMoneyImport() {
       const [y, m] = month.split('-').map(Number);
       return new Date(y, m - 1, Math.min(day, new Date(y, m, 0).getDate()));
     };
-    const deletes = (patch: Record<string, unknown>) => Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v === null && /^(changesFrom|monthOverrides)\./.test(k) ? deleteField() : v]));
+    const deletes = (patch: Record<string, unknown>) => Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v === null && /^(changesFrom|monthOverrides|fundingOverrides)\./.test(k) ? deleteField() : v]));
     const txInput = async (mode: 'create' | 'update', txId: string, t: ResolvedTx) => {
       const minutes = toMinutes(t.time);
       let time;
