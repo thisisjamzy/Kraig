@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMonthBudget, type MonthBudgetInput } from '../app/src/shared/budget/monthBudget';
-import { fundingFor, fundingOrigin, fundingSentence, fundingView } from '../app/src/shared/budget/funding';
+import { fundingSentence, fundingView, legacyLine, storedFundingIn } from '../app/src/shared/budget/funding';
 import { atRiskDebts, countsInScenario, coveredByPartial, isRealDebt } from '../app/src/viewmodels/plannedDebt';
 
 const ts = (iso: string) => ({ toDate: () => new Date(`${iso}T00:00:00`) }) as never;
@@ -47,37 +47,34 @@ function setup(rentLine: string | null = null) {
     toDisplay: (n) => n,
   };
   const budget = buildMonthBudget(input);
-  const itemsById = new Map(Object.values(itemsByBucket).flat().map((i) => [i.id, i]));
-  const bucketsById = new Map(buckets.map((b) => [b.id, b]));
-  return { budget, view: fundingView(budget, itemsById, bucketsById) };
+  return { budget, view: fundingView(budget) };
 }
 
-test('a basket funded by Salary: its items say "from the basket" and count as assigned', () => {
+test('a basket funded by Salary (2 Dec 2026 data): its items count as linked to Salary', () => {
   const { budget, view } = setup();
   assert.equal(budget.itemsByKey.get('Rent@2026-12')!.fundingLineId, 'Salary');
-  assert.equal(fundingOrigin({}, { fundingLineId: 'Salary' }), 'basket');
   const salary = view.rows.find((r) => r.lineId === 'Salary')!;
   assert.equal(salary.expected, 600_000);
   assert.equal(salary.assigned, 520_000);
-  assert.equal(fundingSentence(salary, (n) => n.toLocaleString('en-US')).text, 'Salary: 600,000 expected. 520,000 assigned. 80,000 not yet assigned.');
+  assert.equal(fundingSentence(salary, (n) => n.toLocaleString('en-US')).text, '600,000 expected. 520,000 planned. 80,000 not yet planned.');
   assert.equal(view.unfunded, 0);
 });
 
-test('moving one item to another line moves it in the totals; the basket keeps the rest', () => {
+test('an item moved to another line (2 Dec 2026 data) moves in the totals; the basket keeps the rest', () => {
   const { view } = setup('Side');
   assert.equal(view.rows.find((r) => r.lineId === 'Salary')!.assigned, 70_000);
   const side = view.rows.find((r) => r.lineId === 'Side')!;
   assert.equal(side.assigned, 450_000);
   assert.equal(side.over, true);
-  assert.equal(fundingSentence(side, (n) => n.toLocaleString('en-US')).warning, 'Assigned 350,000 more than this line brings in.');
+  assert.equal(fundingSentence(side, (n) => n.toLocaleString('en-US')).warning, 'Planned 350,000 more than this brings in');
   assert.deepEqual(side.uses.map((u) => [u.itemId, u.name]), [['Rent', 'Rent']]);
 });
 
 test('older data still counts: an item waiting for one income line, a basket paid from one', () => {
-  assert.equal(fundingFor({ automation: { trigger: 'income', incomeItemId: 'Salary' } }, null), 'Salary');
-  assert.equal(fundingFor({}, { defaultPaidFrom: 'income:Side' }), 'Side');
-  assert.equal(fundingFor({ fundingLineId: 'Side' }, { fundingLineId: 'Salary' }), 'Side');
-  assert.equal(fundingFor({ fundingLineId: 'Side' }, { type: 'Income' }), null, 'an Income basket is never funded');
+  assert.equal(legacyLine({ automation: { trigger: 'income', incomeItemId: 'Salary' } }, null), 'Salary');
+  assert.equal(legacyLine({}, { defaultPaidFrom: 'income:Side' }), 'Side');
+  assert.equal(legacyLine({ fundingLineId: 'Side' }, { fundingLineId: 'Salary' }), 'Side');
+  assert.deepEqual(storedFundingIn({ fundingLineId: 'Side' }, '2026-12', { type: 'Income' }), [], 'an Income basket is never funded');
 });
 
 test('a planned debt counts in the scenarios its confidence allows', () => {

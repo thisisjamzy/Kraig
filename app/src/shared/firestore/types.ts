@@ -192,7 +192,24 @@ export interface FirestoreTransaction {
   occurredAt?: Timestamp;
   // 'user' when a time was picked, 'recorded' when it came from the save time.
   timeSource?: 'user' | 'recorded';
+  // Expenses and other outflows (brief "income links", 7 Dec 2026): the
+  // income line whose money paid for it. Absent or null: not from a
+  // planned income (tracked against the wallet), or recorded before income
+  // tracking. Income transactions keep their link to their line through
+  // bucketItem instead. fundingSource says how it was chosen: from the
+  // item's link, suggested (suggestFunding), or by the user.
+  fundingLineId?: string | null;
+  fundingSource?: FundingSource | null;
   updatedAt?: Timestamp;
+}
+
+export type FundingSource = 'item' | 'suggested' | 'user';
+
+/** One link from a basket item to an income line (brief "income links", 7 Dec 2026). */
+export interface FundingEntry {
+  lineId: string;
+  /** null: the whole planned amount (or what the other entries leave). */
+  amount: number | null;
 }
 
 /** False for an excluded transaction: it stays listed under "Show excluded" only. */
@@ -242,8 +259,10 @@ export interface FirestoreTransfer {
   // bucket item's own occurrence this transfer settles.
   bucketItem?: BucketItemLink | null;
   // Recorded from a planned transfer: the income line it moves money for
-  // (viewmodels/plans/plannedTransfers.ts).
+  // (viewmodels/plans/plannedTransfers.ts). Also set on any transfer out
+  // the user ties to an income (brief "income links", 7 Dec 2026).
   fundingLineId?: string | null;
+  fundingSource?: FundingSource | null;
 }
 
 /** See FirestoreTransaction.bucketItem. `bucketId` is the buckets/{id} doc id
@@ -587,8 +606,14 @@ export interface FirestoreBucket {
   automationDefault?: 'off' | 'remind' | 'prepare' | null;
   // Funded by (brief "funding and planned debt", 2 Dec 2026): the planned
   // income line (an item of an Income basket) that pays for this basket.
-  // Never set on an Income basket. Read through funding.ts's fundingFor.
+  // Never set on an Income basket. Legacy since 7 Dec 2026: still read as
+  // its items' link when they have none of their own (funding.ts), never
+  // written; editing the basket's default turns it into item links.
   fundingLineId?: string | null;
+  // New items paid from (brief "income links", 7 Dec 2026): items added to
+  // the basket start linked to this income line. It never changes items
+  // already there. Absent: new items start not linked.
+  defaultLineId?: string | null;
   // Savings baskets: the amount to reach (by `deadline`).
   targetAmount?: number | null;
   // When its items apply (src/shared/budget/cadence.ts). Items without a
@@ -774,10 +799,26 @@ export interface FirestoreBucketLineItem {
   // months keep what they had. Read through monthBudget.ts's itemOccurrence.
   // `itemKind` changes how the money is used (Payment, Allowance, Set
   // aside) from that month on. Read through planFor (itemLife.ts).
-  changesFrom?: Record<string, { amount?: number; dueDay?: number; itemKind?: ItemKind }>;
-  // Funded by another income line than its basket's (funding.ts's
-  // fundingFor). Absent or null: the basket's.
+  // `funding` changes which income lines pay for it from that month on
+  // (brief "income links", 7 Dec 2026; funding.ts's fundingFor).
+  changesFrom?: Record<string, { amount?: number; dueDay?: number; itemKind?: ItemKind; funding?: FundingEntry[] | null }>;
+  // Paid from (brief "income links", 7 Dec 2026): the income lines that pay
+  // for it. One entry with amount null is the normal case (the whole plan
+  // from one line); several with amounts split it. Expense, Savings and
+  // Transfer items only. Absent: not linked yet (or the legacy link
+  // below); empty: not linked on purpose. Read through funding.ts's
+  // fundingFor, never directly.
+  funding?: FundingEntry[] | null;
+  // "Just <month>" changes to `funding`. A month present with an empty
+  // list is "not linked" for that month only.
+  fundingOverrides?: Record<string, FundingEntry[] | null>;
+  // Legacy (2 Dec 2026): funded by another income line than its basket's.
+  // Still read when `funding` is absent; no longer written.
   fundingLineId?: string | null;
+  // Income lines only (brief "income links", 7 Dec 2026): the one item
+  // that gets whatever the line leaves after everything else linked to it
+  // (typically a savings item). Absent: none.
+  remainderItemId?: string | null;
   // The first month (yyyy-MM) the item applies in (brief 2 Dec 2026). Absent:
   // since the basket started. Read through itemLife.ts's isItemActiveIn.
   activeFrom?: string | null;

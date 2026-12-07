@@ -1387,6 +1387,8 @@ export interface CreateBucketLineItemInput {
   // New items: the first month (yyyy-MM) they apply in (brief 2 Dec 2026).
   // Left out: since the basket started.
   activeFrom?: string | null;
+  // Paid from (brief "income links", 7 Dec 2026): the item's income lines.
+  funding?: { lineId: string; amount: number | null }[] | null;
 }
 
 /**
@@ -1520,6 +1522,7 @@ function lineItemExtras(input: CreateBucketLineItemInput) {
   if (input.currency !== undefined) out.currency = input.currency || null;
   if (input.targetDate !== undefined) out.targetDate = input.targetDate ? Timestamp.fromDate(input.targetDate) : null;
   if (input.activeFrom !== undefined) out.activeFrom = input.activeFrom || null;
+  if (input.funding !== undefined) out.funding = input.funding;
   return out;
 }
 

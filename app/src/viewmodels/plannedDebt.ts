@@ -87,3 +87,39 @@ export function atRiskDebts(
   }
   return out;
 }
+
+/**
+ * "What will this pay for?" (brief "income links", 7 Dec 2026, Part 5): the
+ * Add uses picker links existing items to the debt's line; a new basket is
+ * only made when chosen; "Decide later" does neither.
+ */
+export type DebtPurpose = { kind: 'link'; items: { bucketId: string; itemId: string }[] } | { kind: 'create' } | { kind: 'later' };
+
+export function planDebtPurpose(purpose: DebtPurpose): { createBasket: boolean; links: { bucketId: string; itemId: string }[] } {
+  if (purpose.kind === 'link') return { createBasket: false, links: purpose.items.map((i) => ({ bucketId: i.bucketId, itemId: i.itemId })) };
+  return { createBasket: purpose.kind === 'create', links: [] };
+}
+
+const PRIORITY_RANK: Record<string, number> = { Urgent: 0, High: 1, Medium: 2, Low: 3 };
+
+/**
+ * The items linked to a line in a month, wherever they are, in Priorities
+ * order (Must have first, then due date, then priority), with the share
+ * each takes from the line. "It came in partly" and "It did not happen"
+ * work on these.
+ */
+export function linkedItemsOf<
+  T extends { itemId: string; bucketId: string; bucketName: string; name: string; type: string; planned: number; funding: { lineId: string; amount: number }[]; due: Date | null; recurring: boolean; necessity: string | null; priority: string | null },
+>(lineId: string, items: T[]): (T & { id: string; amount: number })[] {
+  return items
+    .filter((i) => i.type !== 'Income' && i.funding.some((f) => f.lineId === lineId))
+    .map((i) => ({ ...i, id: `${i.bucketId}/${i.itemId}`, amount: i.funding.filter((f) => f.lineId === lineId).reduce((s, f) => s + f.amount, 0) }))
+    .sort(
+      (a, b) =>
+        Number(b.necessity === 'MustHave') - Number(a.necessity === 'MustHave') ||
+        (a.due?.getTime() ?? Infinity) - (b.due?.getTime() ?? Infinity) ||
+        (PRIORITY_RANK[a.priority ?? 'Medium'] ?? 2) - (PRIORITY_RANK[b.priority ?? 'Medium'] ?? 2) ||
+        a.bucketName.localeCompare(b.bucketName) ||
+        a.name.localeCompare(b.name)
+    );
+}
