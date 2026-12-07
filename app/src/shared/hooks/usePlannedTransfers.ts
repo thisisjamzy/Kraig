@@ -30,15 +30,22 @@ export function usePlannedTransfers(month: string) {
     // Transfer items move money themselves: they need no transfer first.
     const items = budget.items
       .filter((i) => (i.type === 'Expense' || i.type === 'Savings') && !i.closed)
-      .map((i) => ({
-        itemId: i.itemId,
-        name: i.name,
-        bucketName: i.bucketName,
-        fundingLineId: i.fundingLineId,
-        walletId: i.automation.accountId ?? i.accountId ?? basketWallet.get(i.bucketId) ?? null,
-        amount: Math.max(0, Math.round((i.available - i.actual) * 100) / 100),
-        due: i.due,
-      }));
+      // A split item needs a move per income, each for its share of what is still to pay.
+      .flatMap((i) => {
+        const left = Math.max(0, Math.round((i.available - i.actual) * 100) / 100);
+        const walletId = i.automation.accountId ?? i.accountId ?? basketWallet.get(i.bucketId) ?? null;
+        const shares = i.funding.length ? i.funding : [{ lineId: null as string | null, amount: i.planned }];
+        const total = shares.reduce((sum, sh) => sum + sh.amount, 0) || 1;
+        return shares.map((sh) => ({
+          itemId: i.itemId,
+          name: i.name,
+          bucketName: i.bucketName,
+          fundingLineId: sh.lineId,
+          walletId,
+          amount: shares.length === 1 ? left : Math.round(((left * sh.amount) / total) * 100) / 100,
+          due: i.due,
+        }));
+      });
     const recorded = [...transfersById.values()].map((t) => ({
       id: t.id,
       fromAccountId: t.fromAccountId,
