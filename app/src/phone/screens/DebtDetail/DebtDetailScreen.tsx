@@ -34,7 +34,7 @@ const TREND_COLOR: Record<string, string> = {
 export function DebtDetailScreen({ debtId }: { debtId: string }) {
   const strings = useStrings();
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const { debt, currency, percent, nextPaymentDate, remaining, repayments, trend, archiveDebt, goBack, loading, error } =
+  const { debt, nextAndPlan, currency, percent, nextPaymentDate, remaining, repayments, trend, archiveDebt, goBack, loading, error } =
     useLogic(debtId);
   const settle = useSettleDebt(debt ?? null);
 
@@ -141,7 +141,20 @@ export function DebtDetailScreen({ debtId }: { debtId: string }) {
                 )}
               </>
             ) : (
-              <p className={styles.emptyText}>{strings.debtDetail.noPaymentPlan}</p>
+              <>
+                <div className={styles.planRow}>
+                  <span>{strings.debtDetail.paymentPlanLabel}</span>
+                  <span className={styles.amountValue}>{nextAndPlan?.planText ?? 'Not set'}</span>
+                </div>
+                {nextAndPlan?.next && (
+                  <div className={styles.planRow}>
+                    <span>{strings.debtDetail.nextPaymentPrefix}</span>
+                    <span className={styles.amountValue}>
+                      {formatAmount(nextAndPlan.next.amount)} {currency}, {nextAndPlan.next.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </span>
+                  </div>
+                )}
+              </>
             )}
           </div>
 

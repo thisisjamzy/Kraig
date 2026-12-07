@@ -7,6 +7,7 @@
 // screen (src/logic/debtDetail).
 
 import { isRealDebt } from '@/src/viewmodels/plannedDebt';
+import { debtNextAndPlan } from '@/src/viewmodels/debtSchedule';
 import { useEffect, useMemo, useState } from 'react';
 import { onSnapshot, query, where } from 'firebase/firestore';
 import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
@@ -57,8 +58,15 @@ export function useLogic() {
           const principal = round2(toDisplay(ctx, debt.principalAmount, ctx.base));
           const balance = round2(toDisplay(ctx, debt.currentBalance, ctx.base));
           const repaid = round2(toDisplay(ctx, debt.totalRepaid, ctx.base));
-          const nextDue =
-            debt.paymentPlan.type === 'recurring' && debt.paymentPlan.recurring ? debt.paymentPlan.recurring.nextPaymentDate.toDate() : null;
+          // Next payment and plan from the repeating plan AND the dated
+          // repayments (owner, 7 Dec 2026), in the debt's own currency.
+          const r = debt.paymentPlan.type === 'recurring' ? debt.paymentPlan.recurring : undefined;
+          const plan = r
+            ? { amount: r.amount, interval: r.interval, nextPaymentDate: r.nextPaymentDate.toDate(), isActive: r.isActive, nextOverride: r.nextOverride ? { amount: r.nextOverride.amount, date: r.nextOverride.date.toDate() } : null }
+            : null;
+          const scheduled = (debt.paymentPlan.scheduled ?? []).map((x) => ({ id: x.id, date: x.date.toDate(), amountMode: x.amountMode, amount: x.amount, recorded: Boolean(x.repaymentId) }));
+          const np = debtNextAndPlan(debt.currentBalance, plan, scheduled, plan && plan.isActive ? `${Math.round(plan.amount).toLocaleString('en-US')} ${plan.interval}` : null);
+          const nextDue = np.next?.date ?? null;
           const status = debt.status ?? 'active';
           const settled = status === 'forgiven' || status === 'cancelled';
           return {
@@ -75,16 +83,9 @@ export function useLogic() {
             balance,
             repaid,
             percent: principal > 0 ? Math.min(100, Math.round((repaid / principal) * 100)) : 0,
-            nextPaymentDate:
-              debt.paymentPlan.type === 'recurring' && debt.paymentPlan.recurring
-                ? debt.paymentPlan.recurring.nextPaymentDate.toDate()
-                : null,
-            nextPaymentAmount:
-              debt.paymentPlan.type === 'recurring' && debt.paymentPlan.recurring ? round2(toDisplay(ctx, debt.paymentPlan.recurring.amount, debt.currency)) : null,
-            planText:
-              debt.paymentPlan.type === 'recurring' && debt.paymentPlan.recurring
-                ? `${Math.round(debt.paymentPlan.recurring.amount).toLocaleString('en-US')} ${debt.paymentPlan.recurring.interval}`
-                : null,
+            nextPaymentDate: nextDue,
+            nextPaymentAmount: np.next ? round2(toDisplay(ctx, np.next.amount, debt.currency)) : null,
+            planText: np.planText,
             startDate: debt.startDate.toDate(),
           };
         })
