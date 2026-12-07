@@ -418,6 +418,9 @@ export interface ExplainHistoricEntryInput {
   // "frozen, never moved" directly contradicts; callers don't offer both
   // at once).
   isFrozenSavings?: boolean;
+  // Paid from income (brief "income links", 7 Dec 2026).
+  fundingLineId?: string | null;
+  fundingSource?: 'item' | 'suggested' | 'user' | null;
 }
 
 async function recordHistoricEntryWrite(
