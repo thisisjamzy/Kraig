@@ -1,5 +1,6 @@
 'use client';
 
+import { debtNextAndPlan } from '@/src/viewmodels/debtSchedule';
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { query, orderBy } from 'firebase/firestore';
@@ -29,10 +30,17 @@ export function useLogic(debtId: string) {
   const currency = debt?.currency ?? '';
   const percent =
     debt && debt.principalAmount > 0 ? Math.min(100, Math.round((debt.totalRepaid / debt.principalAmount) * 100)) : 0;
-  const nextPaymentDate =
-    debt?.paymentPlan.type === 'recurring' && debt.paymentPlan.recurring
-      ? debt.paymentPlan.recurring.nextPaymentDate.toDate()
-      : null;
+  // Next payment and plan from the repeating plan and the dated repayments (owner, 7 Dec 2026).
+  const r = debt?.paymentPlan.type === 'recurring' ? debt.paymentPlan.recurring : undefined;
+  const nextAndPlan = debt
+    ? debtNextAndPlan(
+        debt.currentBalance,
+        r ? { amount: r.amount, interval: r.interval, nextPaymentDate: r.nextPaymentDate.toDate(), isActive: r.isActive, nextOverride: r.nextOverride ? { amount: r.nextOverride.amount, date: r.nextOverride.date.toDate() } : null } : null,
+        (debt.paymentPlan.scheduled ?? []).map((x) => ({ id: x.id, date: x.date.toDate(), amountMode: x.amountMode, amount: x.amount, recorded: Boolean(x.repaymentId) })),
+        r && r.isActive ? 'repeating' : null
+      )
+    : null;
+  const nextPaymentDate = nextAndPlan?.next?.date ?? null;
 
   const repayments = repaymentDocs.map((repayment) => ({
     ...repayment,
@@ -81,6 +89,7 @@ export function useLogic(debtId: string) {
 
   return {
     debt,
+    nextAndPlan,
     currency,
     percent,
     nextPaymentDate,

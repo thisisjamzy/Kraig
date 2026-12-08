@@ -1092,6 +1092,8 @@ export function useLogic() {
   const canSave =
     !submitting &&
     basketDone &&
+    // Never more than the chosen income has left unplanned (owner, 7 Dec 2026).
+    !paidFrom.problem &&
     // A basket item with no category records without one.
     (category.length > 0 || Boolean(linkedBucketItem)) &&
     description.trim().length > 0 &&

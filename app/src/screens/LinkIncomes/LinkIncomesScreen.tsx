@@ -41,8 +41,28 @@ export function LinkIncomesScreen() {
   // Per item: the line chosen ('' = leave it). One-income wallets start ticked.
   const [choice, setChoice] = useState<Record<string, string>>({});
   const key = (i: { bucketId: string; itemId: string }) => `${i.bucketId}/${i.itemId}`;
-  const chosen = (g: (typeof groups)[number], i: (typeof groups)[number]['items'][number]) => choice[key(i)] ?? g.proposed ?? '';
+  // Never more than a line has left unplanned (owner, 7 Dec 2026): the
+  // proposed ticks stop once the line is used up, and a tick that does not fit is refused.
+  const freeOf = (lineId: string) => Math.max(0, f.lines.find((l) => l.lineId === lineId)?.free ?? 0);
+  const defaults = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const g of groups) {
+      if (!g.proposed) continue;
+      let left = Math.max(0, f.lines.find((l) => l.lineId === g.proposed)?.free ?? 0);
+      for (const i of g.items) {
+        if (i.planned <= left + 0.5) {
+          out[key(i)] = g.proposed;
+          left -= i.planned;
+        }
+      }
+    }
+    return out;
+  }, [groups, f.lines]);
+  const chosen = (_g: (typeof groups)[number], i: (typeof groups)[number]['items'][number]) => choice[key(i)] ?? defaults[key(i)] ?? '';
   const picks = groups.flatMap((g) => g.items.filter((i) => chosen(g, i)).map((i) => ({ item: i, lineId: chosen(g, i) })));
+  const usedOn = (lineId: string) => picks.filter((p) => p.lineId === lineId).reduce((sum, p) => sum + p.item.planned, 0);
+  const fits = (lineId: string, amount: number) => usedOn(lineId) + amount <= freeOf(lineId) + 0.5;
+  const overLine = [...new Set(picks.map((p) => p.lineId))].find((id) => usedOn(id) > freeOf(id) + 0.5);
   const [busy, setBusy] = useState(false);
   const fmt = (n: number) => formatAmountValue(n);
 
@@ -109,13 +129,13 @@ export function LinkIncomesScreen() {
                   {g.items.map((i) => (
                     <div key={key(i)} className={styles.pickRow}>
                       {g.proposed ? (
-                        <input type="checkbox" checked={Boolean(chosen(g, i))} onChange={(e) => setChoice((c) => ({ ...c, [key(i)]: e.target.checked ? g.proposed! : '' }))} aria-label={`Link ${i.name} to ${g.lines[0].name}`} />
+                        <input type="checkbox" checked={Boolean(chosen(g, i))} disabled={!chosen(g, i) && !fits(g.proposed!, i.planned)} onChange={(e) => setChoice((c) => ({ ...c, [key(i)]: e.target.checked ? g.proposed! : '' }))} aria-label={`Link ${i.name} to ${g.lines[0].name}`} />
                       ) : (
                         <select className={styles.select} value={chosen(g, i)} onChange={(e) => setChoice((c) => ({ ...c, [key(i)]: e.target.value }))} aria-label={`Income for ${i.name}`}>
                           <option value="">Leave it</option>
                           {g.lines.map((l) => (
-                            <option key={l.lineId} value={l.lineId}>
-                              {l.name}
+                            <option key={l.lineId} value={l.lineId} disabled={chosen(g, i) !== l.lineId && !fits(l.lineId, i.planned)}>
+                              {l.name} · {fmt(Math.max(0, freeOf(l.lineId) - usedOn(l.lineId)))} left
                             </option>
                           ))}
                         </select>
@@ -136,8 +156,9 @@ export function LinkIncomesScreen() {
                 Link those from each item&apos;s Paid from.
               </p>
             )}
+            {overLine && <p className={styles.fieldError}>More is ticked for {f.nameOf(overLine)} than it has left unplanned. Untick some items.</p>}
             <div className={styles.actionsRow}>
-              <button type="button" className={styles.button} data-primary disabled={busy || !picks.length} onClick={() => void confirm()}>
+              <button type="button" className={styles.button} data-primary disabled={busy || !picks.length || Boolean(overLine)} onClick={() => void confirm()}>
                 {busy ? 'Linking…' : `Link ${picks.length} ${picks.length === 1 ? 'item' : 'items'}`}
               </button>
               <button type="button" className={styles.button} disabled={busy} onClick={() => back('/settings/tools')}>

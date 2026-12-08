@@ -72,3 +72,30 @@ describe('scheduled repayments', () => {
     ]);
   });
 });
+
+test('next payment and plan words: any planned repayment counts, not only a repeating plan', async () => {
+  const { debtNextAndPlan } = await import('../app/src/viewmodels/debtSchedule');
+  const d = (y: number, m: number, day: number) => new Date(y, m - 1, day);
+  // One dated repayment of everything left: a next payment, and the plan says it pays off.
+  const full = debtNextAndPlan(80_000, null, [{ id: 's1', date: d(2027, 1, 12), amountMode: 'everything', amount: null, recorded: false }], null);
+  assert.deepEqual(full.next, { amount: 80_000, date: d(2027, 1, 12) });
+  assert.equal(full.planText, 'Paid off in full on 12 Jan 2027');
+  // Several set amounts that clear it.
+  const parts = debtNextAndPlan(90_000, null, [
+    { id: 'a', date: d(2027, 1, 5), amountMode: 'set', amount: 30_000, recorded: false },
+    { id: 'b', date: d(2027, 2, 5), amountMode: 'set', amount: 30_000, recorded: false },
+    { id: 'c', date: d(2027, 3, 5), amountMode: 'set', amount: 30_000, recorded: false },
+  ], null);
+  assert.equal(parts.next?.amount, 30_000);
+  assert.equal(parts.planText, 'Paid off by 5 Mar 2027, in 3 repayments');
+  // A dated repayment that does not clear it: a next payment, plan Not set.
+  const some = debtNextAndPlan(90_000, null, [{ id: 'a', date: d(2027, 1, 5), amountMode: 'set', amount: 10_000, recorded: false }], null);
+  assert.equal(some.next?.amount, 10_000);
+  assert.equal(some.planText, 'Not set');
+  // Nothing planned; a recorded one does not count.
+  assert.deepEqual(debtNextAndPlan(90_000, null, [{ id: 'a', date: d(2027, 1, 5), amountMode: 'set', amount: 10_000, recorded: true }], null), { next: null, planText: 'Not set', paysOff: false });
+  // A repeating plan keeps its sentence; an earlier dated repayment is the next one.
+  const both = debtNextAndPlan(90_000, { amount: 20_000, interval: 'monthly', nextPaymentDate: d(2027, 1, 20), isActive: true }, [{ id: 'a', date: d(2027, 1, 5), amountMode: 'set', amount: 5_000, recorded: false }], '20,000 a month');
+  assert.deepEqual(both.next, { amount: 5_000, date: d(2027, 1, 5) });
+  assert.equal(both.planText, '20,000 a month');
+});

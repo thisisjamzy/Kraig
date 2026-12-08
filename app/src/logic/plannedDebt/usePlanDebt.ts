@@ -130,6 +130,8 @@ export function usePlanDebt() {
     lineNames,
     month,
     tied,
+    // What the loan still has unplanned after the ticked items (never below what is ticked).
+    leftUnplanned: (Number(amount) || 0) - pickable.filter((p) => tied.includes(p.key)).reduce((sum, p) => sum + p.amount, 0),
     toggleTied: (id: string) => setTied((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id])),
     lineName,
     noCategory: !category && !loading,

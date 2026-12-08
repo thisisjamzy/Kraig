@@ -17,11 +17,12 @@ import { useDebtLedger } from '@/src/shared/hooks/useDebtLedger';
 import { useDebtForms } from '@/src/shared/navigation/useDebtForms';
 import { round2 } from '@/src/shared/firestore/currency';
 import { paidFromLabel, useIncomeLines, paidFromKey } from '@/src/logic/debtForm/planFields';
-import { daysLate, debtStateSentence, nextPayment, planSentence, projectPayments, type PlanLike } from '@/src/viewmodels/debt';
+import { daysLate, debtStateSentence, planSentence, projectPayments, type PlanLike } from '@/src/viewmodels/debt';
 import { formatMoney } from '@/src/widgets/Money/Money';
 import { showToast } from '@/src/widgets/Toast/Toast';
 import type { DebtPriority, FirestoreDebtActivity } from '@/src/shared/firestore/types';
 import { debtScheduleRows } from './schedule';
+import { debtNextAndPlan } from '@/src/viewmodels/debtSchedule';
 
 export interface RepaymentRow {
   id: string;
@@ -72,10 +73,13 @@ export function useLogic(debtId: string) {
       }
     : null;
   const balance = debt ? round2(debt.currentBalance) : 0;
-  const next = nextPayment(plan);
-  const late = next && balance > 0 ? daysLate(next.date, today) : 0;
+  // Next payment and plan from the repeating plan and the dated repayments (owner, 7 Dec 2026).
+  const scheduledLike = (debt?.paymentPlan.scheduled ?? []).map((x) => ({ id: x.id, date: x.date.toDate(), amountMode: x.amountMode, amount: x.amount, recorded: Boolean(x.repaymentId) }));
   const percent = debt && debt.principalAmount > 0 ? Math.min(1, debt.totalRepaid / debt.principalAmount) : 0;
   const paidFrom = recurring ? paidFromLabel(paidFromKey(recurring.paidFrom), accounts, incomeLines) : null;
+  const nextAndPlan = debtNextAndPlan(balance, plan, scheduledLike, plan && plan.isActive ? planSentence(plan, paidFrom, formatMoney) : null);
+  const next = nextAndPlan.next;
+  const late = next && balance > 0 ? daysLate(next.date, today) : 0;
   const borrowing = ledger.walletState?.borrowing ?? null;
 
   const txById = useMemo(() => new Map(linked.map((t) => [t.id, t])), [linked]);
@@ -172,7 +176,7 @@ export function useLogic(debtId: string) {
     next,
     late,
     plan,
-    planText: planSentence(plan, paidFrom, formatMoney),
+    planText: nextAndPlan.planText,
     receivedInto: debt?.accountId ? (accountName.get(debt.accountId) ?? 'An account') : null,
     borrowedOn: borrowing && !borrowing.excluded ? borrowing.date : (debt?.startDate.toDate() ?? null),
     sentence,

@@ -323,6 +323,16 @@ export function AddUses({
   const key = (i: { bucketId: string; itemId: string }) => `${i.bucketId}/${i.itemId}`;
   const picks = candidates.filter((i) => ticked[key(i)]);
   const fmt = (n: number) => formatAmountValue(n);
+  // Never more than the income has left unplanned (owner, 7 Dec 2026).
+  const takeOf = (i: (typeof candidates)[number]) => {
+    const t = ticked[key(i)];
+    if (t?.how !== 'split') return i.planned;
+    const pct = percentToAmount(t.text, expected);
+    return pct ? pct.amount : Number(t.text.replace(/[^0-9.]/g, '')) || 0;
+  };
+  const freeNow = onPicked ? expected : Math.max(0, f.lines.find((l) => l.lineId === lineId)?.free ?? 0);
+  const used = picks.reduce((sum, i) => sum + takeOf(i), 0);
+  const leftNow = freeNow - used;
 
   async function save(scope: LinkScope) {
     if (onPicked) {
@@ -357,7 +367,7 @@ export function AddUses({
 
   return (
     <div className={styles.section}>
-      <p className={styles.basketHead}>Choose what {lineName} pays for in {monthTitle(month)}</p>
+      <p className={styles.basketHead}>Choose what {lineName} pays for in {monthTitle(month)}. {fmt(Math.max(0, leftNow))} left unplanned.</p>
       <div className={styles.pickList}>
         {candidates.length === 0 && <p className={styles.muted}>Every item this month is already paid from it.</p>}
         {candidates.map((i, idx) => {
@@ -373,6 +383,7 @@ export function AddUses({
                 <input
                   type="checkbox"
                   checked={Boolean(t)}
+                  disabled={!t && i.planned > leftNow + 0.5 && !other}
                   onChange={(e) => setTicked((cur) => {
                     const next = { ...cur };
                     if (e.target.checked) next[k] = { how: other ? 'move' : 'link', text: '' };
@@ -386,6 +397,7 @@ export function AddUses({
                 </span>
                 <span className={styles.useAmount}>{fmt(i.planned)}</span>
               </label>
+              {!t && !other && i.planned > leftNow + 0.5 && <p className={styles.convert} style={{ paddingLeft: 28 }}>More than the {fmt(Math.max(0, leftNow))} left unplanned</p>}
               {t && other && !onPicked && (
                 <div className={styles.actionsRow} style={{ paddingLeft: 28 }}>
                   <select className={styles.select} value={t.how} onChange={(e) => setTicked((cur) => ({ ...cur, [k]: { ...t, how: e.target.value as 'move' | 'split' } }))} aria-label={`How ${i.name} is paid`}>
@@ -402,6 +414,7 @@ export function AddUses({
           );
         })}
       </div>
+      {used > freeNow + 0.5 && <p className={styles.fieldError}>That is {fmt(used - freeNow)} more than {lineName} has left unplanned. Untick an item or split it.</p>}
       <div className={styles.actionsRow}>
         {onPicked ? (
           <button type="button" className={styles.button} data-primary disabled={busy} onClick={() => void save('future')}>
@@ -409,10 +422,10 @@ export function AddUses({
           </button>
         ) : (
           <>
-            <button type="button" className={styles.button} data-primary disabled={busy || !picks.length} onClick={() => void save('future')}>
+            <button type="button" className={styles.button} data-primary disabled={busy || !picks.length || used > freeNow + 0.5} onClick={() => void save('future')}>
               Link from {monthTitle(month)} onwards
             </button>
-            <button type="button" className={styles.button} disabled={busy || !picks.length} onClick={() => void save('month')}>
+            <button type="button" className={styles.button} disabled={busy || !picks.length || used > freeNow + 0.5} onClick={() => void save('month')}>
               Just {monthTitle(month)}
             </button>
           </>

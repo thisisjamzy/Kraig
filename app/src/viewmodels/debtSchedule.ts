@@ -117,3 +117,36 @@ export function scheduledImpact(
   if (input.overBy > 0.005) warnings.push(`Your scheduled repayments add up to ${format(input.overBy)} more than what you owe.`);
   return { lines, warnings, tooMuch };
 }
+
+const shortDay = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/**
+ * A debt's next payment and its plan in words, from the repeating plan
+ * and the dated repayments together (owner, 7 Dec 2026): any planned
+ * repayment gives a next payment, not only a repeating plan.
+ *   - A repeating plan: its sentence (planSentence, passed in).
+ *   - No repeating plan, dated repayments that clear what is owed:
+ *     "Paid off in full on 12 Jan 2027" (one) or "Paid off by 12 Mar 2027,
+ *     in 3 repayments".
+ *   - Otherwise "Not set".
+ */
+export function debtNextAndPlan(
+  balance: number,
+  plan: PlanLike | null,
+  scheduled: ScheduledLike[],
+  repeatingSentence: string | null
+): { next: { amount: number; date: Date } | null; planText: string; paysOff: boolean } {
+  if (balance <= 0.005) return { next: null, planText: plan && plan.isActive && repeatingSentence ? repeatingSentence : 'Not set', paysOff: false };
+  const { events } = repaymentSchedule(balance, plan && plan.isActive ? plan : null, scheduled);
+  const first = events.find((e) => e.amount > 0.005) ?? null;
+  const next = first ? { amount: first.amount, date: first.date } : null;
+  if (plan && plan.isActive && repeatingSentence) return { next, planText: repeatingSentence, paysOff: false };
+  const dated = events.filter((e) => e.kind === 'scheduled' && e.amount > 0.005);
+  const clearedAt = events.findIndex((e) => e.balanceAfter <= 0.005);
+  if (dated.length && clearedAt >= 0) {
+    const last = events[clearedAt];
+    const count = events.slice(0, clearedAt + 1).filter((e) => e.amount > 0.005).length;
+    return { next, planText: count === 1 ? `Paid off in full on ${shortDay(last.date)}` : `Paid off by ${shortDay(last.date)}, in ${count} repayments`, paysOff: true };
+  }
+  return { next, planText: 'Not set', paysOff: false };
+}

@@ -11,8 +11,9 @@
 
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { FieldCard, SelectField, formFrameStyles as ff } from '@/src/widgets/FormFrame/FormFrame';
-import { percentToAmount, unlinkedPart, fillShares } from '@/src/shared/budget/funding';
+import { FieldCard, formFrameStyles as ff } from '@/src/widgets/FormFrame/FormFrame';
+import { percentToAmount, unlinkedPart, fillShares, fundingOverLine, lineRoom, type FundingShare } from '@/src/shared/budget/funding';
+import { IncomePicker, type IncomeChoice } from './IncomePicker';
 import type { FundingEntry } from '@/src/shared/firestore/types';
 import type { FundingLineOption } from '@/src/shared/hooks/useFundingLines';
 import styles from './Funding.module.css';
@@ -24,21 +25,27 @@ export function PaidFromField({
   value,
   onChange,
   lines,
-  groups,
   walletName,
   accountId,
   planned,
+  current = [],
+  exempt = false,
   label = 'Paid from',
 }: {
   value: FundingEntry[];
   onChange: (next: FundingEntry[]) => void;
   lines: FundingLineOption[];
-  groups: { label: string; options: { value: string; label: string }[] }[];
+  /** Unused since the picker lists lines without groups; kept for callers. */
+  groups?: { label: string; options: { value: string; label: string }[] }[];
   walletName: (id: string | null) => string | null;
   /** The item's wallet, for the transfer note. */
   accountId: string | null;
   /** The item's plan for the month, for a split's gap. */
   planned: number;
+  /** What the item takes from each line now (already counted as planned). */
+  current?: FundingShare[];
+  /** The line's "whatever is left" item: it always fits. */
+  exempt?: boolean;
   label?: string;
 }) {
   const [splitOpen, setSplitOpen] = useState(value.length > 1 || (value.length === 1 && value[0].amount !== null));
@@ -47,9 +54,21 @@ export function PaidFromField({
   const lineOf = (id: string) => lines.find((l) => l.lineId === id);
   const split = splitOpen;
   const selected = split ? SPLIT : (value[0]?.lineId ?? '');
-  // Lines picked earlier but not active this month still show.
-  const extra = value.filter((e) => !groups.some((g) => g.options.some((o) => o.value === e.lineId))).map((e) => ({ value: e.lineId, label: `${lineOf(e.lineId)?.name ?? 'An income line'} · nothing this month` }));
-  const allGroups = [...groups, ...(extra.length ? [{ label: 'Other months', options: extra }] : []), { label: ' ', options: [{ value: SPLIT, label: 'Split between incomes' }] }];
+  // Every income line active this month, by name, with what it still has unplanned.
+  const roomOf = (id: string) => {
+    const l = lineOf(id);
+    return l && l.active ? lineRoom(l.free, current.find((c) => c.lineId === id)?.amount ?? 0) : 0;
+  };
+  const lineChoices = (need: number): IncomeChoice[] =>
+    lines
+      .filter((l) => l.active || value.some((e) => e.lineId === l.lineId))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((l) => {
+        const left = roomOf(l.lineId);
+        return { value: l.lineId, name: l.name, left, disabledWhy: !exempt && need > left + 0.5 ? (left > 0.5 ? `Only ${money(left)} left unplanned` : 'Nothing left unplanned') : null };
+      });
+  const nameOf = (id: string) => lineOf(id)?.name ?? 'An income line';
+  const over = exempt ? null : fundingOverLine(value, planned, lines, current);
 
   function pick(next: string) {
     if (next === SPLIT) {
@@ -92,20 +111,21 @@ export function PaidFromField({
 
   return (
     <div className={styles.paidFrom}>
-      <SelectField label={label} value={selected} onChange={pick} groups={allGroups} placeholder="Not linked" />
+      <IncomePicker
+        label={label}
+        value={selected}
+        display={split ? 'Split between incomes' : value[0] ? nameOf(value[0].lineId) : null}
+        choices={[...lineChoices(planned), { value: SPLIT, name: 'Split between incomes' }, { value: '', name: 'Not linked' }]}
+        onChange={pick}
+        placeholder="Not linked"
+      />
       {split && (
         <div className={styles.splitRows}>
           {value.map((e, i) => {
             const pct = percentToAmount(texts[i] ?? '', lineOf(e.lineId)?.amount ?? 0);
             return (
               <div key={i} className={styles.splitRow}>
-                <SelectField
-                  label="Income"
-                  value={e.lineId}
-                  onChange={(lineId) => setRow(i, { lineId })}
-                  groups={[...groups, ...(extra.length ? [{ label: 'Other months', options: extra }] : [])]}
-                  placeholder="Choose an income"
-                />
+                <IncomePicker label="Income" value={e.lineId} display={e.lineId ? nameOf(e.lineId) : null} choices={lineChoices(0.01)} onChange={(lineId) => setRow(i, { lineId })} placeholder="Choose an income" />
                 <FieldCard label="Amount">
                   <input className={ff.input} inputMode="decimal" value={texts[i] ?? ''} placeholder={i === 0 ? 'The rest' : '0 or 5%'} onChange={(ev) => setRow(i, { text: ev.target.value.replace(/[^0-9.,%]/g, '') })} />
                   {pct && <span className={styles.convert}>{pct.note}</span>}
@@ -141,6 +161,7 @@ export function PaidFromField({
           {gap > 0.5 && <p className={styles.muted}>{money(gap)} not linked</p>}
         </div>
       )}
+      {over && <p className={styles.fieldError}>More than the {money(over.room)} left unplanned on {over.name}.</p>}
       {walletNote && <p className={styles.note}>{walletNote}</p>}
     </div>
   );

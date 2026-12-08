@@ -10,6 +10,7 @@
 // Time and Fees are not on this form: an edited transaction keeps its date
 // only and has no charges of its own (useLogic edits neither).
 
+import { IncomePicker } from '@/src/widgets/Funding/IncomePicker';
 import { ArrowDownLeft, CalendarDays, Clock, FileText, Tag, Target, Wallet } from 'lucide-react';
 import { useLogic } from '@/src/logic/editTransaction/useLogic';
 import { groupedItemOptions } from '@/src/shared/hooks/useBucketItemOptions';
@@ -112,18 +113,19 @@ export function EditTransactionScreen({ transactionId }: { transactionId: string
             {v.bucketItemNote && <RowNote>{v.bucketItemNote}</RowNote>}
             {/* Paid from income (brief "income links", 7 Dec 2026). */}
             {v.paidFrom.enabled && !v.paidFrom.loading && (
-              <SelectRow
-                long
+              <IncomePicker
+                variant="row"
                 icon={<ArrowDownLeft />}
                 label="Paid from income"
                 value={v.paidFrom.value}
+                display={v.paidFrom.display}
+                choices={v.paidFrom.choices}
                 onChange={v.paidFrom.setValue}
-                groups={v.paidFrom.options}
-                display={v.paidFrom.suggested ? `${v.paidFrom.options.flatMap((g) => g.options).find((o) => o.value === v.paidFrom.value)?.label.split(' · ')[0] ?? ''} · Suggested` : undefined}
                 placeholder="Not from a planned income"
               />
             )}
-            {v.paidFrom.enabled && v.paidFrom.note && <RowNote>{v.paidFrom.note}</RowNote>}
+            {v.paidFrom.enabled && v.paidFrom.problem && <RowNote tone="error">{v.paidFrom.problem}</RowNote>}
+            {v.paidFrom.enabled && !v.paidFrom.problem && v.paidFrom.note && <RowNote>{v.paidFrom.note}</RowNote>}
           </RowGroup>
           <RowGroup label="When">
             <DateTimeRows>

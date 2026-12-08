@@ -49,6 +49,7 @@ const AVAILABLE_DAY_OPTIONS = Array.from({ length: 28 }, (_, i) => ({ value: Str
 import styles from './BasketItemForm.module.css';
 import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
 import { PaidFromField } from '@/src/widgets/Funding/PaidFromField';
+import { fundingOverLine } from '@/src/shared/budget/funding';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -109,6 +110,10 @@ export function BasketItemForm({ goalId, itemId, month }: { goalId: string; item
   const router = useRouter();
   const v = useLogic(goalId, month);
   const funding = useFundingLines(v.formMonth);
+  // What this item already takes from each line this month (it counts as planned), and whether its links fit.
+  const fundingEntry = itemId ? funding.data.budget.items.find((i) => i.itemId === itemId) : undefined;
+  const fundingCurrent = fundingEntry?.funding ?? [];
+  const fundingOver = fundingEntry?.remainderOf || v.isIncomeItem ? null : fundingOverLine(v.itemFunding, Number(v.itemAmount) || 0, funding.lines, fundingCurrent);
   // The basket's page (the month view), not the older /baskets/<id> page.
   const basketHref = `/budget/basket/${goalId}${month ? `?month=${month}` : ''}`;
   const exits = useFormExits({ close: () => router.replace(basketHref) });
@@ -224,7 +229,7 @@ export function BasketItemForm({ goalId, itemId, month }: { goalId: string; item
       onClose={exits.close}
       phoneHeader="watermark"
       impact={impact}
-      primary={seeded ? { label: editing ? 'Save basket item' : 'Add basket item', disabled: !v.canSaveLineItem, busy: v.savingItem } : null}
+      primary={seeded ? { label: editing ? 'Save basket item' : 'Add basket item', disabled: !v.canSaveLineItem || Boolean(fundingOver), busy: v.savingItem } : null}
       onSubmit={() => v.handleAddLineItem(exits.inPeek ? exits.done : undefined)}
       error={v.itemError ?? deleteError}
       after={
@@ -460,8 +465,9 @@ export function BasketItemForm({ goalId, itemId, month }: { goalId: string; item
               value={v.itemFunding}
               onChange={v.setItemFunding}
               lines={funding.lines}
-              groups={funding.groups}
               walletName={funding.walletName}
+              current={fundingCurrent}
+              exempt={Boolean(fundingEntry?.remainderOf)}
               accountId={transfer ? v.itemAccountId || null : v.itemPaidFrom.startsWith('account:') ? v.itemPaidFrom.slice(8) : null}
               planned={Number(v.itemAmount) || 0}
             />
