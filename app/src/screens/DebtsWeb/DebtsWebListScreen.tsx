@@ -135,7 +135,10 @@ export function DebtsWebListView({
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<DebtsTab>(initialTab);
-  useBreadcrumb([{ label: 'Money', href: '/home' }, { label: 'Debts', href: '/debts' }]);
+  useBreadcrumb([
+    { label: 'Money', href: '/home' },
+    { label: 'Debts', href: '/debts' },
+  ]);
 
   const summary = useMemo(() => webSummary(figures, formatMoney), [figures]);
   const rows = useMemo(() => webRows(tab, figures, today, formatMoney), [tab, figures, today]);
@@ -148,7 +151,6 @@ export function DebtsWebListView({
       <TopBarTitle>
         <div>
           <h1>Debts</h1>
-          <p>What you owe, what you are owed and what you plan to borrow</p>
         </div>
       </TopBarTitle>
       <TopBarActions>

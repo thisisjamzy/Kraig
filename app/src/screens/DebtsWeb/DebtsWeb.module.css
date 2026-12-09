@@ -734,3 +734,24 @@ button.upRow {
   padding: 14px 20px 0;
   border-top: 1px solid var(--color-border-default);
 }
+
+/* Remove an item from a planned debt (W3). */
+.removeButton {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+}
+.removeButton:hover {
+  background: var(--color-bg-sunken);
+  color: var(--color-text-primary);
+}
+.removeButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

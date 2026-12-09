@@ -16,7 +16,7 @@ import Link from 'next/link';
 import { ChevronsRight, Eye, EyeOff, MoreHorizontal, Printer, Search } from 'lucide-react';
 import { useAmountsHidden } from '@/src/shared/hooks/usePrivacy';
 import { Popover } from '@/src/widgets/ListQuery/Popover';
-import { usePageExport, usePageMenuItems, usePageMeta } from './breadcrumb';
+import { usePageExport, usePageOptionsHidden, usePageMenuItems, usePageMeta } from './breadcrumb';
 import { PageMenuRows } from './PageMenuRows';
 import menu from './Sidebar.module.css';
 import styles from './TopBar.module.css';
@@ -55,7 +55,8 @@ export function TopBar({
   const pageItems = usePageMenuItems();
   const [options, setOptions] = useState<HTMLElement | null>(null);
   const [hidden, setHidden] = useAmountsHidden();
-  const hasOptions = pageExport || pageItems.length > 0;
+  const optionsHidden = usePageOptionsHidden();
+  const hasOptions = !optionsHidden && (pageExport || pageItems.length > 0);
 
   const action = mode === 'money' ? { href: formLink('transaction'), label: 'Add transaction' } : { href: taskPanel.hrefFor('new'), label: 'New task' };
 
