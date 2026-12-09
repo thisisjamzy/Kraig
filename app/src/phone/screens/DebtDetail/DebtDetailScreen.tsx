@@ -15,17 +15,19 @@ import { DebtRing } from '@/src/widgets/Debts/DebtRing';
 import { Modal } from '@/src/widgets/Modal/Modal';
 import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
-import { SettleDebtSheet, useSettleDebt } from '@/src/widgets/SettleDebt/SettleDebt';
+import { useSettleDebt } from '@/src/widgets/SettleDebt/SettleDebt';
+import { SettleSheet, WalletSheet } from '@/src/phone/screens/Debts/OutcomeSheets';
 import { formatMoney } from '@/src/widgets/Money/Money';
 import { MenuRow, TopBar, phoneStyles as styles } from '@/src/phone/screens/Debts/parts';
 import type { DetailPage } from '@/src/viewmodels/debtDetailPage';
 import type { DebtFormKind } from '@/src/shared/navigation/debtForms';
 
-export function DebtDetailScreen({ debtId }: { debtId: string }) {
+export function DebtDetailScreen({ debtId, initialWallet = false }: { debtId: string; /** /debts/[id]/wallet on a phone: D15 open. */ initialWallet?: boolean }) {
   const router = useRouter();
   const logic = useLogic(debtId);
   const { debt, page, loading, error, formHref } = logic;
   const settle = useSettleDebt(debt ?? null);
+  const [wallet, setWallet] = useState(initialWallet);
 
   if (loading || error || !debt || !page) {
     return (
@@ -47,8 +49,18 @@ export function DebtDetailScreen({ debtId }: { debtId: string }) {
         onSettle={settle.start}
         onReopen={logic.reopen}
         onArchive={logic.archive}
+        onWallet={() => setWallet(true)}
       />
-      <SettleDebtSheet s={settle} remaining={page.hero.headlineAmount ?? 0} currency={logic.currency} />
+      <SettleSheet s={settle} debtName={debt.name} amount={page.hero.headlineAmount ?? 0} />
+      {wallet && (
+        <WalletSheet
+          debtId={debtId}
+          onClose={() => {
+            setWallet(false);
+            if (initialWallet) router.replace(`/debts/${encodeURIComponent(debtId)}`);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -63,6 +75,7 @@ export function DebtDetailView({
   onSettle,
   onReopen,
   onArchive,
+  onWallet,
   initialDetails = false,
   initialMenu = false,
 }: {
@@ -74,6 +87,8 @@ export function DebtDetailView({
   onSettle: () => void;
   onReopen: () => Promise<void>;
   onArchive: () => Promise<void>;
+  /** D15 opens as a sheet; without it the row links to the wallet page. */
+  onWallet?: () => void;
   initialDetails?: boolean;
   initialMenu?: boolean;
 }) {
@@ -286,7 +301,17 @@ export function DebtDetailView({
         <Modal sheet title={debt.name} onClose={() => setMenu(false)}>
           <div className={styles.menu}>
             <MenuRow href={formHref('edit', debtId)} icon={<Pencil size={18} />} tone="purple" title="Edit debt" sub={page.owed ? 'Name, amount, interest, who, notes' : 'Name, amount, interest, lender, notes'} />
-            <MenuRow href={formHref('wallet', debtId)} icon={<ArrowLeftRight size={18} />} tone="blue" title="Change how it affects your wallets" sub={page.owed ? 'Left a wallet, or record only' : 'Came into a wallet, or record only'} />
+            <MenuRow
+              href={onWallet ? undefined : formHref('wallet', debtId)}
+              onClick={
+                onWallet
+                  ? () => {
+                      setMenu(false);
+                      onWallet();
+                    }
+                  : undefined
+              }
+              icon={<ArrowLeftRight size={18} />} tone="blue" title="Change how it affects your wallets" sub={page.owed ? 'Left a wallet, or record only' : 'Came into a wallet, or record only'} />
             {canSettle && (
               <MenuRow
                 icon={<X size={18} />}
@@ -319,7 +344,7 @@ export function DebtDetailView({
       {archiving && (
         <ConfirmDialog
           title={`Archive ${debt.name}?`}
-          message="It leaves your lists. Its history stays, and you can bring it back from Archived."
+          message="It leaves your lists. Its history stays in Insights, and you can bring it back from Archived."
           confirmLabel="Archive"
           cancelLabel="Cancel"
           tone="neutral"

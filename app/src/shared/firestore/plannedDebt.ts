@@ -9,7 +9,9 @@
 
 import { doc, getDoc, getDocs, query, serverTimestamp, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { bucketLineItemRef, bucketRef, debtRef, debtsRef, transactionRef, transactionsRef } from './refs';
-import { createBucketLineItemWrite, createBucketWrite, storedInterest, syncDebtInterest, type DebtInterestInput } from './aggregation';
+import { createBucketLineItemWrite, createBucketWrite, deleteBucketLineItem, recordBucketLineItemPayment, storedInterest, syncDebtInterest, type DebtInterestInput } from './aggregation';
+import { deleteDebt } from './debtWrites';
+import type { CurrencyContext } from './currency';
 import { retireItem, skipItemMonth } from './bucketBudget';
 import { saveScheduledRepayment } from './debtSchedule';
 import type { PlannedDebtConfidence } from './types';
@@ -269,4 +271,67 @@ export async function resolveFunded(
       }
     }
   }
+}
+
+/**
+ * "It came in" straight from the planned debt (D10, D11; 9 Dec 2026): the
+ * income is recorded on the debt's line as Debt financing, into the
+ * wallet, then the plan becomes the real debt (markPlannedDebtReceived).
+ */
+export async function recordPlannedDebtIncome(
+  uid: string,
+  debtId: string,
+  received: { amount: number; date: Date; accountId: string },
+  ctx: CurrencyContext
+): Promise<void> {
+  const debt = (await getDoc(debtRef(uid, debtId))).data();
+  if (!debt || debt.status !== 'planned') throw new Error('This plan has already been settled.');
+  const lineId = debt.incomeLineId ?? null;
+  const bucketId = debt.incomeBucketId ?? null;
+  if (!lineId || !bucketId) throw new Error('This plan has no income line. Record what came in from Add transaction.');
+  const line = (await getDoc(bucketLineItemRef(uid, bucketId, lineId))).data();
+  await recordBucketLineItemPayment(
+    uid,
+    bucketId,
+    lineId,
+    received.amount,
+    received.amount >= (debt.expectedAmount ?? 0) - 0.5,
+    {
+      accountId: received.accountId,
+      categoryId: line?.categoryId ?? null,
+      date: received.date,
+      description: debt.name,
+      categoryType: 'Income',
+      incomeSubtype: 'debt_financing',
+      occurrenceMonth: monthOf(debt.expectedDate?.toDate() ?? received.date),
+    },
+    ctx
+  );
+  await markPlannedDebtReceived(uid, debtId, { amount: received.amount, date: received.date, accountId: received.accountId, incomeLineId: lineId });
+}
+
+/** D09A: the picked items are paid by the debt's line in its month. */
+export async function linkPlannedItems(uid: string, lineId: string, month: string, picks: { bucketId: string; itemId: string; recurring: boolean }[]): Promise<void> {
+  await linkItems(
+    uid,
+    month,
+    picks.map((p) => ({ ...p, entries: [{ lineId, amount: null }] })),
+    'month'
+  );
+}
+
+/**
+ * D09M "Delete plan": the items it paid for are unlinked for its month,
+ * its income line is removed, then the debt.
+ */
+export async function deletePlannedDebt(uid: string, debtId: string, funded: { bucketId: string; itemId: string; recurring: boolean }[], ctx: CurrencyContext): Promise<void> {
+  const debt = (await getDoc(debtRef(uid, debtId))).data();
+  if (!debt) return;
+  const month = monthOf(debt.expectedDate?.toDate() ?? new Date());
+  if (funded.length) await linkItems(uid, month, funded.map((f) => ({ ...f, entries: [] })), 'month');
+  if (debt.incomeLineId && debt.incomeBucketId) {
+    const line = await getDoc(bucketLineItemRef(uid, debt.incomeBucketId, debt.incomeLineId));
+    if (line.exists()) await deleteBucketLineItem(uid, debt.incomeBucketId, debt.incomeLineId);
+  }
+  await deleteDebt(uid, debtId, ctx);
 }

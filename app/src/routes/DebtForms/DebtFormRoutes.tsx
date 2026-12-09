@@ -15,6 +15,7 @@ import { PlanDebtScreen } from '@/src/phone/screens/PlanDebt/PlanDebtScreen';
 import type { DebtDirection } from '@/src/shared/firestore/types';
 import { DebtRepayScreen } from '@/src/phone/screens/DebtRepay/DebtRepayScreen';
 import { DebtPlanScreen } from '@/src/phone/screens/DebtPlan/DebtPlanScreen';
+import { DebtDetailScreen as DebtDetailRoute } from '@/src/routes/DebtDetail/DebtDetailScreen';
 import { ScheduleFormScreen } from '@/src/screens/DebtForms/ScheduleFormScreen';
 
 // New debt, Edit debt and Plan a debt: the phone steps (brief "Debts
@@ -23,6 +24,7 @@ import { ScheduleFormScreen } from '@/src/screens/DebtForms/ScheduleFormScreen';
 const DebtFormScreen = dynamic(() => import('@/src/screens/DebtForms/DebtFormScreen').then((m) => m.DebtFormScreen), { ssr: false });
 const PlanFormScreen = dynamic(() => import('@/src/screens/DebtForms/PlanFormScreen').then((m) => m.PlanFormScreen), { ssr: false });
 const RepaymentFormScreen = dynamic(() => import('@/src/screens/DebtForms/RepaymentFormScreen').then((m) => m.RepaymentFormScreen), { ssr: false });
+const WalletEffectFormScreen = dynamic(() => import('@/src/screens/DebtForms/WalletEffectFormScreen').then((m) => m.WalletEffectFormScreen), { ssr: false });
 const PlanDebtForm = dynamic(() => import('@/src/forms/PlanDebtForm/PlanDebtForm').then((m) => m.PlanDebtForm), { ssr: false });
 
 export function NewDebtRoute({ direction = 'owe' }: { direction?: DebtDirection }) {
@@ -49,4 +51,10 @@ export function RepaymentRoute({ debtId, prefillAmount, scheduledId = null }: { 
 /** Plan a repayment: on one debt, or (from Payments) choosing the debt first. */
 export function ScheduleRoute({ debtId, scheduledId }: { debtId: string | null; scheduledId: string | null }) {
   return <ScheduleFormScreen debtId={debtId} scheduledId={scheduledId} />;
+}
+
+// Change how it affects your wallets: D15 as a sheet over the debt on a
+// phone (Phase 6); the stepped form from 768px up.
+export function WalletEffectRoute({ debtId, prefillTo }: { debtId: string; prefillTo: string | null }) {
+  return <DeviceSplit phone={<DebtDetailRoute debtId={debtId} initialWallet />} web={<WalletEffectFormScreen debtId={debtId} prefillTo={prefillTo} />} />;
 }

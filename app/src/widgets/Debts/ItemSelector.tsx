@@ -12,7 +12,9 @@
 // Cancel and the confirm. Esc and a click outside close without saving.
 // The rules are in src/viewmodels/itemSelector.ts.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+
+const noSubscribe = () => () => {};
 import { createPortal } from 'react-dom';
 import { Check, Search } from 'lucide-react';
 import { itemLabel, selectedWords, selectorView, toggleSelected, type SelectableItem } from '@/src/viewmodels/itemSelector';
@@ -52,6 +54,8 @@ export function ItemSelector({
   onConfirm: (ids: string[]) => void;
   onCancel: () => void;
 }) {
+  // Portals only in the browser, after hydration (no server mismatch).
+  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const [selected, setSelected] = useState<string[]>(initial);
   const [query, setQuery] = useState('');
   const view = useMemo(() => selectorView(items, { amount, selected, query, dueFrom }, format), [items, amount, selected, query, dueFrom, format]);
@@ -159,7 +163,7 @@ export function ItemSelector({
     </div>
   );
 
-  if (typeof document === 'undefined') return null;
+  if (!mounted) return null;
   if (presentation === 'popover') return createPortal(body, document.body);
   return createPortal(
     <div className={styles.scrim} data-sheet onClick={(e) => e.target === e.currentTarget && onCancel()}>
