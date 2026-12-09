@@ -6,10 +6,12 @@
 // Words per state come from src/viewmodels/debtDetailPage.ts through the
 // shared logic (src/logic/debtDetail/useLogic.ts).
 
+import { loadReceiptAssets } from '@/src/logic/planningBucket/receiptPdf';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Archive, ArrowLeftRight, ChevronDown, ChevronRight, MoreHorizontal, Pencil, X } from 'lucide-react';
+import { Archive, ArrowLeftRight, ChevronDown, ChevronRight, Download, MoreHorizontal, Pencil, X } from 'lucide-react';
+import { useDebtStatementExport } from '@/src/logic/debtStatement/exportPdf';
 import { useLogic } from '@/src/logic/debtDetail/useLogic';
 import { DebtRing } from '@/src/widgets/Debts/DebtRing';
 import { Modal } from '@/src/widgets/Modal/Modal';
@@ -28,6 +30,7 @@ export function DebtDetailScreen({ debtId, initialWallet = false }: { debtId: st
   const { debt, page, loading, error, formHref } = logic;
   const settle = useSettleDebt(debt ?? null);
   const [wallet, setWallet] = useState(initialWallet);
+  const statement = useDebtStatementExport(debtId, 'share');
 
   if (loading || error || !debt || !page) {
     return (
@@ -50,6 +53,7 @@ export function DebtDetailScreen({ debtId, initialWallet = false }: { debtId: st
         onReopen={logic.reopen}
         onArchive={logic.archive}
         onWallet={() => setWallet(true)}
+        onExport={statement.ready ? statement.exportPdf : undefined}
       />
       <SettleSheet s={settle} debtName={debt.name} amount={page.hero.headlineAmount ?? 0} />
       {wallet && (
@@ -76,6 +80,7 @@ export function DebtDetailView({
   onReopen,
   onArchive,
   onWallet,
+  onExport,
   initialDetails = false,
   initialMenu = false,
 }: {
@@ -89,6 +94,8 @@ export function DebtDetailView({
   onArchive: () => Promise<void>;
   /** D15 opens as a sheet; without it the row links to the wallet page. */
   onWallet?: () => void;
+  /** D03M Export as PDF (P1). */
+  onExport?: () => void;
   initialDetails?: boolean;
   initialMenu?: boolean;
 }) {
@@ -99,7 +106,16 @@ export function DebtDetailView({
   const debt = { name };
 
   const more = (
-    <button type="button" className={styles.circle} onClick={() => setMenu(true)} aria-label="More">
+    <button
+      type="button"
+      className={styles.circle}
+      onClick={() => {
+        setMenu(true);
+        // The PDF's fonts and logo, ahead of Export as PDF (the share sheet needs the tap).
+        void loadReceiptAssets().catch(() => undefined);
+      }}
+      aria-label="More"
+    >
       <MoreHorizontal size={20} />
     </button>
   );
@@ -321,6 +337,18 @@ export function DebtDetailView({
                 onClick={() => {
                   setMenu(false);
                   onSettle();
+                }}
+              />
+            )}
+            {onExport && (
+              <MenuRow
+                icon={<Download size={18} />}
+                tone="blue"
+                title="Export as PDF"
+                sub="Key figures, the schedule and repayments so far"
+                onClick={() => {
+                  setMenu(false);
+                  onExport();
                 }}
               />
             )}
