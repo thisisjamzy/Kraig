@@ -313,6 +313,11 @@
   transform: translateX(14px);
 }
 
+.toggleRow[data-sub] {
+  gap: var(--space-md);
+  padding: var(--space-md);
+}
+
 /* ---- Lines ---- */
 .info {
   margin: 0;

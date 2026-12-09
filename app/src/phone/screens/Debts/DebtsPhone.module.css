@@ -645,3 +645,30 @@ a.tile {
 .sheetDetails .detailRow:last-child {
   padding-bottom: var(--space-md);
 }
+
+/* D13: what is written off */
+.writtenOff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-sunken);
+}
+.writtenOff strong {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-2xl);
+  font-weight: 700;
+}
+
+/* D15: what changes */
+.whatChanges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border-radius: var(--radius-lg);
+  background: var(--label-amber-bg);
+  font-size: var(--font-size-sm);
+  color: var(--color-status-warning-fg);
+}

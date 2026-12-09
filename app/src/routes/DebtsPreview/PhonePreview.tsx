@@ -9,6 +9,9 @@ import { DebtDetailView } from '@/src/phone/screens/DebtDetail/DebtDetailScreen'
 import { DebtNewScreen } from '@/src/phone/screens/DebtNew/DebtNewScreen';
 import { PlanDebtScreen } from '@/src/phone/screens/PlanDebt/PlanDebtScreen';
 import { DebtScheduleView } from '@/src/phone/screens/DebtSchedule/DebtScheduleScreen';
+import { PlannedDebtView } from '@/src/phone/screens/PlannedDebt/PlannedDebtScreen';
+import { SettleSheet } from '@/src/phone/screens/Debts/OutcomeSheets';
+import { paysForView, plannedHero, plannedRepaymentRows } from '@/src/viewmodels/plannedDebtPage';
 import { DebtRepaymentsView } from '@/src/phone/screens/DebtRepayments/DebtRepaymentsScreen';
 import { advance, pay, replayDebt, startState, balanceOf, type InterestTerms } from '@/src/viewmodels/debtInterest';
 import { balanceOverTime, repaymentSchedule } from '@/src/viewmodels/debtSchedule';
@@ -103,6 +106,55 @@ function scheduleModel() {
 }
 const noop = async () => {};
 
+// D09 to D12: Loan from SGC, 500,000 expected on 10 Jan into SGC current
+// account; Shop stock (two orders) and Rent assigned, 50,000 not yet.
+function sgc() {
+  const expected = d(2027, 1, 10);
+  const funded = [
+    { bucketId: 'rent', bucketName: 'Rent', itemId: 'jan', name: 'January', amount: 150_000, due: d(2027, 1, 15), recurring: true },
+    { bucketId: 'shop', bucketName: 'Shop stock', itemId: 'o1', name: 'First order', amount: 150_000, due: d(2027, 1, 12), recurring: false },
+    { bucketId: 'shop', bucketName: 'Shop stock', itemId: 'o2', name: 'Second order', amount: 150_000, due: d(2027, 1, 26), recurring: false },
+  ];
+  const shown = [funded[1], funded[2], funded[0]].map((f) => (f.bucketId === 'rent' ? { ...f, name: 'January rent' } : f));
+  const terms = { rate: 12, ratePeriod: 'year' as const, method: 'compound' as const, compounding: 'monthly' as const, startDate: expected };
+  const repayments = Array.from({ length: 11 }, (_, i) => ({ date: d(2027, 2 + i, 10), amount: 48_000 }));
+  const ok = async () => true;
+  return {
+    debt: { id: 'sgc', name: 'Loan from SGC', lender: 'Société Générale', status: 'planned', confidence: 'likely', expectedAmount: 500_000, expectedWalletId: 'w1', currency: 'XAF', interest: null, notes: '' },
+    planned: true,
+    page: {
+      hero: plannedHero({ expectedDate: expected, amount: 500_000, lender: 'Société Générale', wallet: 'SGC current account', confidence: 'likely', terms, planned: true, today }, formatMoney),
+      paysFor: paysForView(shown, 500_000, formatMoney),
+      repayments: plannedRepaymentRows(repayments, formatMoney),
+    },
+    funded,
+    selectable: [
+      { id: 'u/e', bucketId: 'u', bucketName: 'Utilities', name: 'Electricity', dueDate: d(2027, 1, 20), amount: 25_000 },
+      { id: 'u/i', bucketId: 'u', bucketName: 'Utilities', name: 'Internet', dueDate: d(2027, 1, 22), amount: 20_000 },
+      { id: 'shop/s', bucketId: 'shop', bucketName: 'Shop stock', name: 'Shelving', dueDate: d(2027, 1, 28), amount: 80_000 },
+    ],
+    otherLines: [{ lineId: 'salary', name: 'Salary' }],
+    wallets: [{ id: 'w1', name: 'SGC current account' }],
+    walletId: 'w1',
+    wallet: 'SGC current account',
+    amount: 500_000,
+    expected,
+    currency: 'XAF',
+    busy: false,
+    loading: false,
+    error: null,
+    cameIn: ok,
+    cameInPartly: ok,
+    notHappened: ok,
+    resolveAll: ok,
+    changeDate: ok,
+    addItems: ok,
+    saveEdit: ok,
+    deletePlan: ok,
+  };
+}
+const PLANNED_SHEET: Record<string, string> = { D09A: 'items', D09D: 'date', D09M: 'menu', D10: 'cameIn', 'D11-1': 'partly', 'D12-1': 'not' };
+
 export function PhonePreview({ screen }: { screen: string }) {
   // The forms (Phase 4) on their own logic, signed out: empty fields.
   const form = /^D04(P?)-([1-4])$/.exec(screen);
@@ -114,6 +166,24 @@ export function PhonePreview({ screen }: { screen: string }) {
   if (screen.startsWith('D01')) {
     const tab = screen === 'D01c' ? 'owed' : screen === 'D01d' ? 'planned' : 'owe';
     return <DebtsListView page={debtsPage(debts, today, formatMoney)} initialTab={tab} />;
+  }
+  if (screen === 'D09' || screen in PLANNED_SHEET || screen === 'D11-2' || screen === 'D12-2') {
+    return (
+      <PlannedDebtView
+        v={sgc() as never}
+        initialSheet={(PLANNED_SHEET[screen] ?? null) as never}
+        initialStep={screen === 'D11-2' ? 'cover' : screen === 'D12-2' ? 'unfunded' : null}
+      />
+    );
+  }
+  if (screen === 'D13') {
+    const s = { kind: 'cancelled', open: true, busy: false, error: null, close: () => {}, confirm: async () => true, reopen: noop };
+    return (
+      <>
+        <DebtDetailView debtId="bank" name="Bank loan, Afriland" page={debtDetailPage(bank, today, formatMoney)} formHref={href} canSettle onSettle={() => {}} onReopen={noop} onArchive={noop} />
+        <SettleSheet s={s as never} debtName="Bank loan, Afriland" amount={640_000} />
+      </>
+    );
   }
   if (screen === 'D07') {
     const model = scheduleModel();

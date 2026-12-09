@@ -204,10 +204,17 @@ export function Choice({ checked, title, sub, onClick }: { checked: boolean; tit
   );
 }
 
-export function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+export function Toggle({ label, sub, on, onChange }: { label: string; /** A line under the label (D09D). */ sub?: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button type="button" role="switch" aria-checked={on} className={styles.toggleRow} onClick={() => onChange(!on)}>
-      <span>{label}</span>
+    <button type="button" role="switch" aria-checked={on} className={styles.toggleRow} data-sub={sub ? true : undefined} onClick={() => onChange(!on)}>
+      {sub ? (
+        <span className={styles.choiceText}>
+          <strong>{label}</strong>
+          <span>{sub}</span>
+        </span>
+      ) : (
+        <span>{label}</span>
+      )}
       <span className={styles.switch} aria-hidden />
     </button>
   );

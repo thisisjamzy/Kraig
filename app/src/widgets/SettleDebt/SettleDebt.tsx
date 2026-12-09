@@ -26,15 +26,18 @@ export function useSettleDebt(debt: Pick<FirestoreDebt, 'id' | 'direction' | 'st
   const [error, setError] = useState<string | null>(null);
   const kind: 'forgiven' | 'cancelled' = debt?.direction === 'owed' ? 'forgiven' : 'cancelled';
   const settled = debt?.status === 'forgiven' || debt?.status === 'cancelled';
-  async function confirm(date: Date, note: string) {
-    if (!user || !debt || busy) return;
+  /** True once saved (the phone sheet then shows a toast with Undo). */
+  async function confirm(date: Date, note: string): Promise<boolean> {
+    if (!user || !debt || busy) return false;
     setBusy(true);
     setError(null);
     try {
       await settleDebt(user.uid, debt.id, { kind, date, note });
       setOpen(false);
+      return true;
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not settle this debt.');
+      setError(caught instanceof Error && caught.message && !/network|offline|unavailable/i.test(caught.message) ? caught.message : 'Could not save. Check your connection and try again.');
+      return false;
     } finally {
       setBusy(false);
     }

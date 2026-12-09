@@ -261,7 +261,10 @@ export function useLogic(debtId: string) {
       if (!uid) return;
       await guard(async () => {
         await setDebtArchived(uid, debtId, true);
-        showToast(`${debt?.name ?? 'Debt'} archived`);
+        showToast(`${debt?.name ?? 'Debt'} archived`, {
+          duration: 10_000,
+          action: { label: 'Undo', onClick: () => void setDebtArchived(uid, debtId, false).then(() => showToast('Back in your debts')) },
+        });
         router.replace('/debts');
       }, 'Could not archive this debt.');
     },
