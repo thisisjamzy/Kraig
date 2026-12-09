@@ -623,3 +623,25 @@ a.tile {
   margin-top: var(--space-md);
   composes: tonal;
 }
+
+/* D07R: the payment's details in a sunken box. */
+.sheetDetails {
+  margin: 0;
+  padding: 0 var(--space-md);
+  border: none;
+  background: var(--color-bg-sunken);
+}
+.sheetDetails .detailRow > span:first-child {
+  width: 96px;
+}
+.sheetDetails .detailRow > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.sheetDetails .detailRow:first-of-type {
+  margin-top: 0;
+  border-top: none;
+}
+.sheetDetails .detailRow:last-child {
+  padding-bottom: var(--space-md);
+}

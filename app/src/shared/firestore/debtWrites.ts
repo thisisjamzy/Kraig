@@ -288,3 +288,49 @@ export async function setDebtDirection(uid: string, debtId: string, direction: '
     tx.update(debtRef(uid, debtId), { direction, updatedAt: serverTimestamp() });
   });
 }
+
+/**
+ * "Skip this one" (D07R): the next repeating payment does not happen; the
+ * plan carries on from the one after. Returns what it replaced, for Undo.
+ */
+export async function skipNextPayment(uid: string, debtId: string): Promise<{ nextPaymentDate: Timestamp; nextOverride: { amount: number; date: Timestamp } | null }> {
+  const { addInterval } = await import('./aggregation');
+  return runTransaction(getFirebaseFirestore(), async (tx) => {
+    const snap = await tx.get(debtRef(uid, debtId));
+    const debt = snap.data() as Omit<FirestoreDebt, 'id'> | undefined;
+    const current = debt?.paymentPlan.type === 'recurring' ? debt.paymentPlan.recurring : undefined;
+    if (!debt || !current || !current.isActive) throw new Error('This debt has no repeating payment to skip.');
+    const before = { nextPaymentDate: current.nextPaymentDate, nextOverride: current.nextOverride ?? null };
+    const skipped = current.nextOverride ? current.nextOverride.date.toDate() : current.nextPaymentDate.toDate();
+    const next = addInterval(current.nextPaymentDate.toDate(), current.interval);
+    tx.update(debtRef(uid, debtId), {
+      paymentPlan: { type: 'recurring', recurring: { ...current, nextPaymentDate: Timestamp.fromDate(next), nextOverride: null } },
+      updatedAt: serverTimestamp(),
+    });
+    const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    writeDebtActivity(tx, uid, debtId, { kind: 'plan', title: 'Payment skipped', lines: [`The payment on ${day(skipped)} was skipped. Next one on ${day(next)}.`] });
+    return before;
+  }).then(async (before) => {
+    await (await import('./debtSchedule')).syncScheduledLines(uid, debtId).catch(() => undefined);
+    return before;
+  });
+}
+
+/** Undo for "Skip this one": the next payment back as it was. */
+export async function restoreNextPayment(uid: string, debtId: string, before: { nextPaymentDate: Timestamp; nextOverride: { amount: number; date: Timestamp } | null }): Promise<void> {
+  await runTransaction(getFirebaseFirestore(), async (tx) => {
+    const snap = await tx.get(debtRef(uid, debtId));
+    const debt = snap.data() as Omit<FirestoreDebt, 'id'> | undefined;
+    const current = debt?.paymentPlan.type === 'recurring' ? debt.paymentPlan.recurring : undefined;
+    if (!debt || !current) throw new Error('The repeating payment has changed since.');
+    tx.update(debtRef(uid, debtId), { paymentPlan: { type: 'recurring', recurring: { ...current, ...before } }, updatedAt: serverTimestamp() });
+    writeDebtActivity(tx, uid, debtId, { kind: 'plan', title: 'Skip undone' });
+  });
+  await (await import('./debtSchedule')).syncScheduledLines(uid, debtId).catch(() => undefined);
+}
+
+/** A repayment's note (D08R, "Edit note"). */
+export async function updateRepaymentNote(uid: string, debtId: string, repaymentId: string, note: string): Promise<void> {
+  const { updateDoc } = await import('firebase/firestore');
+  await updateDoc(doc(repaymentsRef(uid, debtId), repaymentId), { notes: note.trim() });
+}

@@ -588,3 +588,97 @@
     padding: 20px;
   }
 }
+
+/* ---- Balance over time ---- */
+.chart {
+  position: relative;
+  margin: 0;
+  padding-top: var(--space-sm);
+}
+.chartPlot {
+  position: relative;
+  height: 120px;
+}
+.chartSvg {
+  display: block;
+  width: 100%;
+  height: 120px;
+  overflow: visible;
+}
+.chartGrid {
+  stroke: var(--color-border-default);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.chartPast,
+.chartPlan {
+  fill: none;
+  stroke: var(--color-brand-default);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.chartPlan {
+  stroke-dasharray: 6 5;
+}
+.chartTop {
+  position: absolute;
+  top: calc(-1 * var(--space-sm));
+  right: 0;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+.chartDot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: var(--radius-full);
+  background: var(--color-brand-default);
+}
+.chartToday {
+  position: absolute;
+  margin: calc(-1 * var(--space-lg)) 0 0 var(--space-xs);
+  padding: 0 var(--space-xs);
+  background: var(--color-bg-surface);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+}
+.chartAxis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--space-sm);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+.chartLegend {
+  display: flex;
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+.trendPill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.trendPill[data-trend='shrinking'] {
+  background: var(--color-status-success-bg);
+  color: var(--color-status-success-fg);
+}
+.trendPill[data-trend='growing'] {
+  background: var(--label-amber-bg);
+  color: var(--color-status-warning-fg);
+}
+.trendPill[data-trend='flat'] {
+  background: var(--label-grey-bg);
+  color: var(--label-grey-fg);
+}

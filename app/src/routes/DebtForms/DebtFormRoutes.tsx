@@ -13,14 +13,16 @@ import { DebtNewScreen } from '@/src/phone/screens/DebtNew/DebtNewScreen';
 import { DebtEditScreen } from '@/src/phone/screens/DebtEdit/DebtEditScreen';
 import { PlanDebtScreen } from '@/src/phone/screens/PlanDebt/PlanDebtScreen';
 import type { DebtDirection } from '@/src/shared/firestore/types';
-import { PlanFormScreen } from '@/src/screens/DebtForms/PlanFormScreen';
-import { RepaymentFormScreen } from '@/src/screens/DebtForms/RepaymentFormScreen';
+import { DebtRepayScreen } from '@/src/phone/screens/DebtRepay/DebtRepayScreen';
+import { DebtPlanScreen } from '@/src/phone/screens/DebtPlan/DebtPlanScreen';
 import { ScheduleFormScreen } from '@/src/screens/DebtForms/ScheduleFormScreen';
 
 // New debt, Edit debt and Plan a debt: the phone steps (brief "Debts
 // rebuild", Phase 4) under 768px; the web forms from 768px up until the
 // web rebuild (Phase 8).
 const DebtFormScreen = dynamic(() => import('@/src/screens/DebtForms/DebtFormScreen').then((m) => m.DebtFormScreen), { ssr: false });
+const PlanFormScreen = dynamic(() => import('@/src/screens/DebtForms/PlanFormScreen').then((m) => m.PlanFormScreen), { ssr: false });
+const RepaymentFormScreen = dynamic(() => import('@/src/screens/DebtForms/RepaymentFormScreen').then((m) => m.RepaymentFormScreen), { ssr: false });
 const PlanDebtForm = dynamic(() => import('@/src/forms/PlanDebtForm/PlanDebtForm').then((m) => m.PlanDebtForm), { ssr: false });
 
 export function NewDebtRoute({ direction = 'owe' }: { direction?: DebtDirection }) {
@@ -35,12 +37,13 @@ export function PlanDebtRoute() {
   return <DeviceSplit phone={<PlanDebtScreen />} web={<PlanDebtForm />} />;
 }
 
-export function DebtPlanRoute({ debtId }: { debtId: string }) {
-  return <PlanFormScreen debtId={debtId} />;
+// Payment plan and Record a repayment: the phone screens (Phase 5) under 768px.
+export function DebtPlanRoute({ debtId, openNext = false }: { debtId: string; openNext?: boolean }) {
+  return <DeviceSplit phone={<DebtPlanScreen debtId={debtId} openNext={openNext} />} web={<PlanFormScreen debtId={debtId} />} />;
 }
 
 export function RepaymentRoute({ debtId, prefillAmount, scheduledId = null }: { debtId: string; prefillAmount: string | null; scheduledId?: string | null }) {
-  return <RepaymentFormScreen debtId={debtId} prefillAmount={prefillAmount} scheduledId={scheduledId} />;
+  return <DeviceSplit phone={<DebtRepayScreen debtId={debtId} prefillAmount={prefillAmount} scheduledId={scheduledId} />} web={<RepaymentFormScreen debtId={debtId} prefillAmount={prefillAmount} scheduledId={scheduledId} />} />;
 }
 
 /** Plan a repayment: on one debt, or (from Payments) choosing the debt first. */

@@ -8,6 +8,11 @@ import { DebtsListView } from '@/src/phone/screens/DebtsList/DebtsListScreen';
 import { DebtDetailView } from '@/src/phone/screens/DebtDetail/DebtDetailScreen';
 import { DebtNewScreen } from '@/src/phone/screens/DebtNew/DebtNewScreen';
 import { PlanDebtScreen } from '@/src/phone/screens/PlanDebt/PlanDebtScreen';
+import { DebtScheduleView } from '@/src/phone/screens/DebtSchedule/DebtScheduleScreen';
+import { DebtRepaymentsView } from '@/src/phone/screens/DebtRepayments/DebtRepaymentsScreen';
+import { advance, pay, replayDebt, startState, balanceOf, type InterestTerms } from '@/src/viewmodels/debtInterest';
+import { balanceOverTime, repaymentSchedule } from '@/src/viewmodels/debtSchedule';
+import { monthlyDrop, repaymentWords, repaymentsPage, schedulePage, upcomingWords, type RepaymentLike } from '@/src/viewmodels/debtRepayments';
 import { debtsPage, type DebtFigures } from '@/src/viewmodels/debtsPage';
 import { debtDetailPage, type DetailInput } from '@/src/viewmodels/debtDetailPage';
 import { formatMoney } from '@/src/widgets/Money/Money';
@@ -71,6 +76,31 @@ const DETAIL: Record<string, DetailInput> = {
 };
 
 const href = () => '#';
+
+// D07 and D08: the Afriland loan replayed (1,000,000 on 28 May at 12% a
+// year compounded monthly; 30,000 then 75,000 a month).
+const terms: InterestTerms = { rate: 12, ratePeriod: 'year', method: 'compound', compounding: 'monthly', startDate: d(2026, 5, 28) };
+const paid = [30_000, 75_000, 75_000, 75_000, 75_000, 75_000].map((amount, i) => ({ id: `r${i + 1}`, amount, date: d(2026, 6 + i, 28) }));
+function afriland() {
+  let s = startState(1_000_000, d(2026, 5, 28), terms);
+  const list: RepaymentLike[] = [];
+  const wallets = ['MTN MoMo', null, null, null, 'Afriland current account', 'Afriland current account'];
+  paid.forEach((r, i) => {
+    const p = pay(advance(s, r.date), r.amount);
+    s = p.state;
+    list.push({ id: r.id, date: r.date, amount: r.amount, toInterest: p.split.toInterest, toPrincipal: p.split.toPrincipal, wallet: wallets[i], transactionId: wallets[i] ? `t${i}` : null, note: '' });
+  });
+  return { state: advance(s, today), list };
+}
+function scheduleModel() {
+  const { state } = afriland();
+  const left = balanceOf(state);
+  const plan = { amount: 75_000, interval: 'monthly' as const, nextPaymentDate: d(2026, 12, 28), isActive: true };
+  const schedule = repaymentSchedule(left, plan, [], 600, state);
+  const past = replayDebt({ principalAmount: 1_000_000, startDate: d(2026, 5, 28), interest: terms }, paid, today).points;
+  const chart = balanceOverTime(past, today, left, schedule, true);
+  return { state, left, schedule, chart, page: schedulePage(schedule, today, chart.trend, monthlyDrop(left, today, schedule.paidOffOn), formatMoney), principal: 1_000_000 };
+}
 const noop = async () => {};
 
 export function PhonePreview({ screen }: { screen: string }) {
@@ -84,6 +114,21 @@ export function PhonePreview({ screen }: { screen: string }) {
   if (screen.startsWith('D01')) {
     const tab = screen === 'D01c' ? 'owed' : screen === 'D01d' ? 'planned' : 'owe';
     return <DebtsListView page={debtsPage(debts, today, formatMoney)} initialTab={tab} />;
+  }
+  if (screen === 'D07') {
+    const model = scheduleModel();
+    const details = (e: Parameters<typeof upcomingWords>[1]) => ({ ...upcomingWords('Bank loan, Afriland', e, formatMoney), paidFrom: 'Afriland current account', budget: { label: 'Debt repayments, Dec', href: '#' }, reminder: 'On the day', oneOff: false, scheduled: null });
+    return <DebtScheduleView debtId="bank" model={model} details={details as never} skip={noop as never} removeOneOff={noop as never} />;
+  }
+  if (screen === 'D08') {
+    const { list } = afriland();
+    const byId = new Map(list.map((r) => [r.id, r]));
+    return (
+      <DebtRepaymentsView
+        debtId="bank"
+        v={{ owed: false, page: repaymentsPage(list, false, today, formatMoney), find: (id) => byId.get(id) ?? null, words: (r) => repaymentWords(r, false, formatMoney), remove: async () => true, saveNote: noop }}
+      />
+    );
   }
   const input = DETAIL[screen] ?? bank;
   return (

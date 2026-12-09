@@ -265,7 +265,7 @@ service cloud.firestore {
           allow create: if activeUser() && request.auth.uid == uid
             && request.resource.data.amount is number;
           allow update: if activeUser() && request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['transactionId', 'toInterest', 'toPrincipal']);
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['transactionId', 'toInterest', 'toPrincipal', 'notes']);
           allow delete: if activeUser() && request.auth.uid == uid;
         }
 

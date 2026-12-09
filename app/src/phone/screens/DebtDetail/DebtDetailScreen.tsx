@@ -133,9 +133,9 @@ export function DebtDetailView({
             </Link>
           )}
           {actions.primary?.action === 'repayments' && (
-            <button type="button" className={styles.primary} onClick={() => document.getElementById('recent')?.scrollIntoView({ behavior: 'smooth' })}>
+            <Link href={`/debts/${encodeURIComponent(debtId)}/repayments`} className={styles.primary}>
               {actions.primary.label}
-            </button>
+            </Link>
           )}
           {actions.secondary.action === 'plan' && (
             <Link href={formHref('plan', debtId)} className={styles.tonal}>
@@ -210,12 +210,15 @@ export function DebtDetailView({
         <section aria-label="Coming up">
           <div className={styles.sectionHead}>
             <h2 className={styles.sectionTitle}>Coming up</h2>
+            <Link href={`/debts/${encodeURIComponent(debtId)}/full-schedule`} className={styles.link}>
+              Full schedule
+            </Link>
           </div>
           <div className={styles.band} style={{ marginTop: 'var(--space-md)' }}>
             {comingUp.map((c) => (
               <Link
                 key={c.key}
-                href={c.scheduledId ? formHref('schedule', debtId, { scheduled: c.scheduledId }) : c.late ? formHref('repay', debtId, { amount: String(c.amount) }) : formHref('plan', debtId)}
+                href={c.late ? formHref('repay', debtId, { amount: String(c.amount), ...(c.scheduledId ? { scheduled: c.scheduledId } : {}) }) : `/debts/${encodeURIComponent(debtId)}/full-schedule`}
                 className={styles.row}
               >
                 <span className={styles.rowText}>
@@ -238,16 +241,20 @@ export function DebtDetailView({
         <section id="recent" aria-label="Recent repayments">
           <div className={styles.sectionHead}>
             <h2 className={styles.sectionTitle}>{page.owed ? 'Recent money received' : 'Recent repayments'}</h2>
+            <Link href={`/debts/${encodeURIComponent(debtId)}/repayments`} className={styles.link}>
+              {page.owed ? 'All of it' : 'All repayments'}
+            </Link>
           </div>
           <div className={styles.band} style={{ marginTop: 'var(--space-md)' }}>
             {recent.map((r) => (
-              <div key={r.id} className={styles.row}>
+              <Link key={r.id} href={`/debts/${encodeURIComponent(debtId)}/repayments?open=${encodeURIComponent(r.id)}`} className={styles.row}>
                 <span className={styles.rowText}>
                   <span className={styles.rowName}>{r.date}</span>
                   <span className={styles.rowLine}>{r.line}</span>
                 </span>
                 <span className={styles.rowAmount}>{formatMoney(r.amount)}</span>
-              </div>
+                <ChevronRight size={18} className={styles.chevron} />
+              </Link>
             ))}
           </div>
         </section>

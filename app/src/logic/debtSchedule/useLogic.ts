@@ -19,6 +19,7 @@ import { balanceBefore, repaymentSchedule, scheduledImpact } from '@/src/viewmod
 import { formatMoney } from '@/src/widgets/Money/Money';
 import { showToast } from '@/src/widgets/Toast/Toast';
 import { paidFromKey, paidFromLabel, paidFromOf, useIncomeLines, type AutomationMode } from '@/src/logic/debtForm/planFields';
+import { standingStateOf } from '@/src/shared/debt/interest';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -30,7 +31,7 @@ const fromIso = (iso: string) => {
 export function useLogic(initialDebtId: string | null, scheduledId: string | null, onSaved: (debtId: string) => void) {
   const [debtId, setDebtId] = useState<string | null>(initialDebtId);
   const ledger = useDebtLedger(debtId ?? '');
-  const { uid, debt, accounts } = ledger;
+  const { uid, debt, accounts, repayments } = ledger;
   const list = useDebtsList();
   const incomeLines = useIncomeLines();
 
@@ -79,6 +80,18 @@ export function useLogic(initialDebtId: string | null, scheduledId: string | nul
     return repaymentSchedule(balance, plan, [...others, mine]).overBy;
   }, [scheduled, scheduledId, when, amountMode, value, balance, plan]);
 
+  // When it is paid off with and without this repayment, interest included
+  // (D07A: "Pays it off about 1 month sooner").
+  const [paidOffWithout, paidOffWith] = useMemo(() => {
+    if (!debt) return [null, null];
+    const state = standingStateOf(debt, repayments, new Date());
+    const interest = state.terms ? state : null;
+    const others = scheduled.filter((s) => s.id !== scheduledId);
+    const mine = { id: scheduledId ?? 'new', date: when, amountMode, amount: amountMode === 'set' ? value : null, recorded: false };
+    const active = plan && plan.isActive ? plan : null;
+    return [repaymentSchedule(balance, active, others, 600, interest).paidOffOn, repaymentSchedule(balance, active, [...others, mine], 600, interest).paidOffOn];
+  }, [debt, repayments, scheduled, scheduledId, when, amountMode, value, balance, plan]);
+
   const fromName = paidFromLabel(paidFrom, accounts, incomeLines);
   const impact = scheduledImpact({ amount: value, date: when, from: fromName, expected, overBy, everything: amountMode === 'everything' }, formatMoney);
   const recordOnly = debt?.debtType === 'existing' && !paidFrom;
@@ -118,6 +131,8 @@ export function useLogic(initialDebtId: string | null, scheduledId: string | nul
   }
 
   return {
+    paidOffWithout,
+    paidOffWith,
     debtId,
     setDebtId,
     debts: list.debts,
