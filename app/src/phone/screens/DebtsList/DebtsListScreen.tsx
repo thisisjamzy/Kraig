@@ -1,254 +1,173 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+// The phone Debts list (docs/screens/debts/phone D01, D01b, D01c, D01d,
+// D02): the summary card, the closed rows, Your debts in three tabs (up
+// to 5 rows, then See all) and the Add a debt sheet. Words and order come
+// from src/viewmodels/debtsPage.ts through src/logic/debtsList.
+
+import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, MoreHorizontal, Plus } from 'lucide-react';
 import { useLogic } from '@/src/logic/debtsList/useLogic';
-import { CONFIDENCE_LABEL } from '@/src/viewmodels/plannedDebt';
-import { useStrings } from '@/src/strings/useStrings';
+import { DebtRing } from '@/src/widgets/Debts/DebtRing';
+import { ListTabs } from '@/src/widgets/Debts/Tabs';
+import { Modal } from '@/src/widgets/Modal/Modal';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
-import { TrendChart } from '@/src/widgets/TrendChart/TrendChart';
-import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
-import { ActionMenu } from '@/src/widgets/ActionMenu/ActionMenu';
-import { ScreenHeader } from '@/src/widgets/ScreenHeader/ScreenHeader';
-import { formatAmount } from '@/src/phone/screens/Buckets/BucketsScreen';
-import styles from '@/src/phone/screens/DebtsList/DebtsListScreen.module.css';
-import { useGoBack } from '@/src/shared/navigation/useGoBack';
+import { formatMoney } from '@/src/widgets/Money/Money';
+import type { DebtsPage, DebtsTab } from '@/src/viewmodels/debtsPage';
+import { DebtRowLink, MenuRow, TopBar, phoneStyles as styles } from '@/src/phone/screens/Debts/parts';
 
-const VIEW_KEY = 'dreda.debts.view';
-type DebtRow = ReturnType<typeof useLogic>['debts'][number];
+const TABS: { value: DebtsTab; label: string }[] = [
+  { value: 'owe', label: 'Owe' },
+  { value: 'owed', label: 'Owed' },
+  { value: 'planned', label: 'Planned' },
+];
+const UNIT: Record<string, string> = { left: 'left', 'to come': 'to come', expected: 'expected' };
+const short = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).replace('Sept', 'Sep');
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('') || '?';
-
-/** One debt, the same content in both views: who, direction, due date, what is left and how much is repaid. */
-function DebtItem({ debt, view, currency, onOpen, onArchive }: { debt: DebtRow; view: 'list' | 'cards'; currency: string; onOpen: () => void; onArchive: () => void }) {
-  const who = debt.lender || debt.name;
-  const due = debt.settled
-    ? debt.status === 'forgiven'
-      ? 'Forgiven'
-      : 'Cancelled'
-    : debt.nextPaymentDate
-      ? `${debt.overdue ? 'Overdue since' : 'Due'} ${debt.nextPaymentDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
-      : 'No due date';
+export function AddDebtSheet({ onClose }: { onClose: () => void }) {
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      className={view === 'list' ? styles.row : styles.card}
-      onClick={onOpen}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onOpen();
-        }
-      }}
-    >
-      <div className={styles.rowTop}>
-        <span className={styles.avatar} aria-hidden>
-          {initials(who)}
-        </span>
-        <span className={styles.rowText}>
-          <span className={styles.rowName}>
-            {who}
-            <span className={styles.tag} data-direction={debt.direction}>
-              {debt.direction === 'owed' ? 'Owes you' : 'You owe'}
-            </span>
-          </span>
-          <span className={styles.rowDue} data-overdue={debt.overdue || undefined}>
-            {debt.lender && debt.lender !== debt.name ? `${debt.name} · ` : ''}
-            {due}
-          </span>
-        </span>
-        <span className={styles.rowAmount}>
-          {formatAmount(debt.balance)}
-          <span> {currency}</span>
-        </span>
-        <span onClick={(event) => event.stopPropagation()}>
-          <ActionMenu
-            title={debt.name}
-            ariaLabel={`Actions for ${debt.name}`}
-            items={[{ key: 'archive', label: 'Archive', icon: <Trash2 size={16} strokeWidth={1.75} />, onSelect: onArchive, danger: true }]}
-          />
-        </span>
+    <Modal sheet title="Add a debt" onClose={onClose}>
+      <div className={styles.menu}>
+        <MenuRow href="/debts/new" icon={<ArrowDown size={18} />} tone="purple" title="I owe money" sub="A loan you took or a bill you are paying off" />
+        <MenuRow href="/debts/new?direction=owed" icon={<ArrowUp size={18} />} tone="green" title="Someone owes me" sub="Money you lent to a person or business" />
+        <MenuRow href="/debts/plan-new" icon={<MoreHorizontal size={18} />} tone="blue" title="Plan a debt" sub="A loan you expect but have not received yet" />
+        <button type="button" className={styles.cancel} onClick={onClose}>
+          Cancel
+        </button>
       </div>
-      <div className={styles.thinTrack} role="progressbar" aria-label={`${debt.percent}% repaid`} aria-valuenow={debt.percent} aria-valuemin={0} aria-valuemax={100}>
-        <div className={styles.thinFill} style={{ width: `${debt.percent}%` }} />
-      </div>
-      {view === 'cards' && (
-        <div className={styles.amountRow}>
-          <span className={styles.amountMuted}>
-            {formatAmount(debt.repaid)} of {formatAmount(debt.principal)} repaid
-          </span>
-          <span className={styles.amountMuted}>{debt.percent}%</span>
-        </div>
-      )}
-    </div>
+    </Modal>
   );
 }
 
 export function DebtsListScreen() {
   const router = useRouter();
-  const navigateBack = useGoBack();
-  const strings = useStrings();
-  const { currency, debts, debtSummary, totalDebtTrend, archiveDebt, loading, error, planned, notHappened } = useLogic();
-
-  const [confirmDebtId, setConfirmDebtId] = useState<string | null>(null);
-  // Cards or List, remembered on this device; List by default (owner, 23 Nov 2026).
-  const [view, setViewState] = useState<'list' | 'cards'>('list');
-  useEffect(() => {
-    try {
-      // Read after mount, so the server render and the first client render agree.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (window.localStorage.getItem(VIEW_KEY) === 'cards') setViewState('cards');
-    } catch {
-      // No storage: List.
-    }
-  }, []);
-  function setView(next: 'list' | 'cards') {
-    setViewState(next);
-    try {
-      window.localStorage.setItem(VIEW_KEY, next);
-    } catch {
-      // Private mode: the choice lasts for this visit.
-    }
+  const { page, loading, error } = useLogic();
+  if (loading || error) {
+    return (
+      <div className={styles.page}>
+        <TopBar big title="Debts" fallback="/home" />
+        <ScreenState loading={loading} error={error ? 'Could not load your debts.' : null} onRetry={() => router.refresh()} />
+      </div>
+    );
   }
-  const [filter, setFilter] = useState<'open' | 'settled'>('open');
-  const settledCount = debts.filter((d) => d.settled).length;
-  const shown = debts.filter((d) => (filter === 'settled' ? d.settled : !d.settled));
-  const groups = (
-    [
-      { key: 'owe', label: 'You owe', rows: shown.filter((d) => d.direction !== 'owed') },
-      { key: 'owed', label: 'Owed to you', rows: shown.filter((d) => d.direction === 'owed') },
-    ] as const
-  ).filter((g) => g.rows.length > 0);
+  return <DebtsListView page={page} />;
+}
+
+/** The list itself, from its page model (also on /dev/debts with sample data). */
+export function DebtsListView({ page, initialTab = 'owe' }: { page: DebtsPage; initialTab?: DebtsTab }) {
+  const [tab, setTab] = useState<DebtsTab>(initialTab);
+  const [adding, setAdding] = useState(false);
+
+  const add = (
+    <button type="button" className={styles.add} onClick={() => setAdding(true)} aria-label="Add a debt">
+      <Plus size={22} strokeWidth={2.25} />
+    </button>
+  );
+
+  if (page.empty) {
+    return (
+      <div className={styles.page}>
+        <TopBar big title="Debts" fallback="/home" right={add} />
+        <div className={styles.empty}>
+          <span className={styles.emptyCircle} aria-hidden />
+          <h2 className={styles.emptyTitle}>Nothing owed either way</h2>
+          <p className={styles.emptyText}>Record money you owe or money someone owes you, and Dreda shows how close you are to clearing it.</p>
+          <div className={styles.stack}>
+            <button type="button" className={styles.primary} onClick={() => setAdding(true)}>
+              Record a debt
+            </button>
+            <Link href="/debts/plan-new" className={styles.tonal}>
+              Plan a debt
+            </Link>
+          </div>
+        </div>
+        {adding && <AddDebtSheet onClose={() => setAdding(false)} />}
+      </div>
+    );
+  }
+
+  const { summary, closed } = page;
+  const rows = page.tabs[tab];
+  const closedRows = [
+    { kind: 'paid', label: 'Paid off', count: closed.paidOff },
+    { kind: 'settled', label: 'Forgiven or cancelled', count: closed.settled },
+    { kind: 'not_happened', label: 'Did not happen', count: closed.notHappened },
+  ].filter((r) => r.count > 0);
 
   return (
     <div className={styles.page}>
-      <ScreenHeader
-        left={
-          <button type="button" className={styles.backButton} onClick={() => navigateBack('/home')} aria-label="Back">
-            <ChevronLeft size={18} strokeWidth={2} />
-          </button>
-        }
-        title={strings.buckets.tabDebt}
-      />
+      <TopBar big title="Debts" fallback="/home" right={add} />
 
-      <ScreenState loading={loading} error={error} />
-
-      {!loading && !error && (
-        <>
-          <section className={styles.oweCard} aria-label="Summary">
-            <div>
-              <span className={styles.oweLabel}>You owe · {debtSummary.oweCount}</span>
-              <strong className={styles.oweValue}>
-                {formatAmount(debtSummary.owe)} <span>{currency}</span>
-              </strong>
-            </div>
-            <div>
-              <span className={styles.oweLabel}>Owed to you · {debtSummary.owedCount}</span>
-              <strong className={styles.oweValue}>
-                {formatAmount(debtSummary.owed)} <span>{currency}</span>
-              </strong>
-            </div>
-          </section>
-
-          <div className={styles.toolbar}>
-            <div className={styles.seg} role="tablist" aria-label="Which debts">
-              {(['open', 'settled'] as const).map((f) => (
-                <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}>
-                  {f === 'open' ? 'Open' : `Settled${settledCount ? ` · ${settledCount}` : ''}`}
-                </button>
-              ))}
-            </div>
-            <div className={styles.seg} role="group" aria-label="View">
-              {(['list', 'cards'] as const).map((m) => (
-                <button key={m} type="button" aria-pressed={view === m} onClick={() => setView(m)}>
-                  {m === 'list' ? 'List' : 'Cards'}
-                </button>
-              ))}
-            </div>
-            <button type="button" className={styles.addIcon} onClick={() => router.push('/debts/new')} aria-label={strings.buckets.addDebt}>
-              <Plus size={18} strokeWidth={2.25} />
-            </button>
+      <section className={styles.card} aria-label="What you owe">
+        <div className={styles.summaryTop}>
+          <DebtRing size={76} share={summary.share} state="active" label={`${summary.percent}% paid`}>
+            <span className={styles.ringPercent}>{summary.percent}%</span>
+          </DebtRing>
+          <div>
+            <p className={styles.label}>You owe</p>
+            <p className={styles.bigAmount}>{formatMoney(summary.owe)}</p>
+            <p className={styles.label}>
+              Paid {formatMoney(summary.paid)} of {formatMoney(summary.total)}
+            </p>
           </div>
-          <button type="button" className={styles.planLink} onClick={() => router.push('/debts/plan-new')}>
-            Plan a debt you have not received yet
+        </div>
+        {summary.next && (
+          <Link href="/debts/upcoming" className={styles.summaryLine}>
+            <span>Next</span>
+            <span>
+              {formatMoney(summary.next.amount)} to {summary.next.to} on {short(summary.next.date)}
+            </span>
+            <ChevronRight size={18} className={styles.chevron} />
+          </Link>
+        )}
+        {summary.owed.amount > 0 && (
+          <button type="button" className={styles.summaryLine} onClick={() => setTab('owed')}>
+            <span>Owed to you</span>
+            <span>
+              {formatMoney(summary.owed.amount)} from {summary.owed.people} {summary.owed.people === 1 ? 'person' : 'people'}
+            </span>
+            <ChevronRight size={18} className={styles.chevron} />
           </button>
+        )}
+      </section>
 
-          {/* Planned debts (not received yet), and the ones that did not happen. */}
-          {[
-            { key: 'planned', label: 'Planned', rows: planned },
-            { key: 'not', label: 'Did not happen', rows: notHappened },
-          ]
-            .filter((g) => g.rows.length > 0 && (g.key === 'planned' ? filter === 'open' : filter === 'settled'))
-            .map((g) => (
-              <section key={g.key} className={styles.group} aria-label={g.label}>
-                <h2 className={styles.groupHead}>
-                  {g.label} <span>{g.rows.length}</span>
-                </h2>
-                <div className={styles.rows}>
-                  {g.rows.map((d) => (
-                    <button key={d.id} type="button" className={styles.plannedRow} onClick={() => router.push(`/debts/${d.id}`)}>
-                      <span>
-                        <strong>{d.name}</strong>
-                        <small>
-                          {d.date ? `${g.key === 'planned' ? 'Expected' : 'Was expected'} ${d.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''} · {CONFIDENCE_LABEL[d.confidence]}
-                        </small>
-                      </span>
-                      <span className={styles.plannedAmount}>
-                        {Math.round(d.amount).toLocaleString('en-US')} {currency}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ))}
-
-          {shown.length === 0 ? (
-            <p className={styles.emptyText}>{filter === 'settled' ? 'No forgiven or cancelled debts.' : strings.buckets.emptyDebt}</p>
-          ) : (
-            groups.map((g) => (
-              <section key={g.key} className={styles.group} aria-label={g.label}>
-                <h2 className={styles.groupHead}>
-                  {g.label} <span>{g.rows.length}</span>
-                </h2>
-                <div className={view === 'list' ? styles.rows : styles.list}>
-                  {g.rows.map((debt) => (
-                    <DebtItem key={debt.id} debt={debt} view={view} currency={currency} onOpen={() => router.push(`/debts/${debt.id}`)} onArchive={() => setConfirmDebtId(debt.id)} />
-                  ))}
-                </div>
-              </section>
-            ))
-          )}
-
-          {totalDebtTrend.length > 0 && filter === 'open' && (
-            <div className={styles.chartCard}>
-              <p className={styles.chartTitle}>{strings.buckets.totalDebtTrendTitle}</p>
-              <TrendChart points={totalDebtTrend.map((point) => ({ label: point.label, value: point.total }))} color="var(--color-danger)" />
-            </div>
-          )}
-        </>
+      {closedRows.length > 0 && (
+        <nav className={styles.cardFlush} aria-label="Closed debts">
+          {closedRows.map((r) => (
+            <Link key={r.kind} href={`/debts/closed?kind=${r.kind}`} className={styles.cardRow}>
+              <span>{r.label}</span>
+              <span className={styles.count}>{r.count}</span>
+              <ChevronRight size={16} className={styles.chevron} />
+            </Link>
+          ))}
+        </nav>
       )}
 
-      {confirmDebtId && (
-        <ConfirmDialog
-          title={strings.buckets.archiveDebtConfirmTitle}
-          message={strings.buckets.archiveDebtConfirmMessage}
-          confirmLabel={strings.buckets.archiveAction}
-          cancelLabel={strings.common.cancel}
-          onConfirm={() => {
-            archiveDebt(confirmDebtId);
-            setConfirmDebtId(null);
-          }}
-          onCancel={() => setConfirmDebtId(null)}
-        />
-      )}
+      <div>
+        <div className={styles.sectionHead}>
+          <h2 className={styles.sectionTitle}>Your debts</h2>
+          <ListTabs options={TABS} value={tab} onChange={setTab} variant="phone" label="Your debts" />
+        </div>
+        <div className={styles.band} style={{ marginTop: 'var(--space-md)' }}>
+          {rows.length === 0 && (
+            <p className={styles.rowLine} style={{ padding: 'var(--space-lg) 0' }}>
+              {tab === 'owe' ? 'Nothing you owe right now.' : tab === 'owed' ? 'Nobody owes you money right now.' : 'No planned debts.'}
+            </p>
+          )}
+          {rows.slice(0, 5).map((r) => (
+            <DebtRowLink key={r.id} row={{ ...r, unit: UNIT[r.unit] }} />
+          ))}
+          {rows.length > 0 && (
+            <Link href={`/debts/list?tab=${tab}`} className={styles.seeAll}>
+              See all
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {adding && <AddDebtSheet onClose={() => setAdding(false)} />}
     </div>
   );
 }

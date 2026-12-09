@@ -16,6 +16,7 @@ export function Modal({
   children,
   sheet = false,
   titleHidden = false,
+  centred = false,
 }: {
   title?: string;
   /** Sheet: the title only names the dialog for screen readers. */
@@ -23,6 +24,8 @@ export function Modal({
   onClose: () => void;
   children: ReactNode;
   sheet?: boolean;
+  /** In the middle of the screen at every width (confirmations, owner 9 Dec 2026). */
+  centred?: boolean;
 }) {
   useEffect(() => {
     if (!sheet) return;
@@ -44,7 +47,7 @@ export function Modal({
   }
 
   return (
-    <div className={styles.backdrop} onClick={onClose}>
+    <div className={styles.backdrop} data-centred={centred || undefined} onClick={onClose}>
       <div className={styles.sheet} onClick={(event) => event.stopPropagation()}>
         <div className={styles.header}>
           <h2 className={styles.title}>{title}</h2>

@@ -72,10 +72,13 @@ import type {
   BucketLineItemSubItem,
   BucketItemLink,
   FirestoreTransaction,
+  FirestoreRepayment,
+  FirestoreDebtInterest,
   IncomeSubtype,
   ItemAutomation,
 } from './types';
 import { guardWrite } from './writeGuard';
+import { debtFigures, splitChanged } from '../debt/interest';
 import { markRefDeleted, setDocWithRef, stampOrRestoreRef, stampRef, runRefTransaction } from '@/src/shared/refs/registry';
 
 /**
@@ -1917,14 +1920,40 @@ export interface CreateDebtInput {
     paidFrom?: DebtPaidFrom | null;
     automation?: 'off' | 'remind' | 'prepare';
   } | null;
+  // Interest (9 Dec 2026): null or absent for none. startDate defaults to
+  // the debt's own.
+  interest?: DebtInterestInput | null;
   // The "Loan received" income credit, when it comes from recording debt
   // financing as income (Add Transaction): its id, category and the
   // income line it's received against.
   credit?: { transactionId?: string; categoryId?: string | null; description?: string; bucketItem?: BucketItemLink | null } | null;
 }
 
+export interface DebtInterestInput {
+  rate: number;
+  ratePeriod: FirestoreDebtInterest['ratePeriod'];
+  method: FirestoreDebtInterest['method'];
+  compounding: FirestoreDebtInterest['compounding'];
+  startDate?: Date | null;
+}
+
+/** The stored interest terms, or null for none (no input, or a rate of 0). */
+export function storedInterest(input: DebtInterestInput | null | undefined, debtStart: Date): FirestoreDebtInterest | null {
+  if (!input || !(input.rate > 0)) return null;
+  return {
+    rate: input.rate,
+    ratePeriod: input.ratePeriod,
+    method: input.method,
+    compounding: input.method === 'compound' ? (input.compounding ?? 'monthly') : null,
+    startDate: Timestamp.fromDate(input.startDate ?? debtStart),
+  };
+}
+
 async function createDebtWrite(uid: string, input: CreateDebtInput, ctx: CurrencyContext): Promise<string> {
   const id = crypto.randomUUID();
+  const interest = storedInterest(input.interest, input.startDate);
+  // A debt taken in the past already carries the interest added since.
+  const opening = debtFigures({ principalAmount: input.principalAmount, startDate: input.startDate, interest }, [], new Date()).figures;
   const paymentPlan: FirestoreDebtPaymentPlan = input.recurring
     ? {
         type: 'recurring',
@@ -1947,8 +1976,13 @@ async function createDebtWrite(uid: string, input: CreateDebtInput, ctx: Currenc
     debtType: input.debtType,
     accountId: input.accountId,
     principalAmount: input.principalAmount,
-    currentBalance: input.principalAmount,
+    currentBalance: opening.currentBalance,
     totalRepaid: 0,
+    interest,
+    interestAccrued: opening.interestAccrued,
+    interestPaid: 0,
+    principalRepaid: 0,
+    interestAsOf: Timestamp.now(),
     currency: input.currency,
     priority: input.priority,
     startDate: Timestamp.fromDate(input.startDate),
@@ -2106,6 +2140,22 @@ async function recordRepaymentWrite(
         ctx
       );
     }
+    // Every repayment with this one, replayed from the start: what is left
+    // with interest to today, and each one's split, interest first
+    // (src/shared/debt/interest.ts). With no interest this is the amount
+    // borrowed less everything repaid, as before.
+    const existing = repaymentSnaps.filter((snap) => snap.exists()).map((snap) => ({ ...(snap.data() as FirestoreRepayment), id: snap.id }));
+    const now = new Date();
+    const { figures, splits } = debtFigures(
+      current,
+      [...existing.map((r) => ({ id: r.id, amount: r.amount, date: r.date, createdAt: r.createdAt })), { id: repaymentId, amount: input.amount, date: input.date, createdAt: now }],
+      input.date > now ? input.date : now
+    );
+    const settled = current.status === 'forgiven' || current.status === 'cancelled';
+    const totalRepaid = figures.totalRepaid;
+    const currentBalance = settled ? 0 : figures.currentBalance;
+    const split = splits.get(repaymentId) ?? { toInterest: 0, toPrincipal: input.amount };
+    const recurringBefore = current.paymentPlan.type === 'recurring' ? current.paymentPlan.recurring : undefined;
     tx.set(repaymentRef(uid, debt.id, repaymentId), {
       debtId: debt.id,
       amount: input.amount,
@@ -2113,11 +2163,19 @@ async function recordRepaymentWrite(
       method: input.method,
       notes: input.notes,
       transactionId,
+      toInterest: split.toInterest,
+      toPrincipal: split.toPrincipal,
+      planBefore:
+        !input.scheduledId && recurringBefore?.isActive
+          ? { nextPaymentDate: recurringBefore.nextPaymentDate, nextOverride: recurringBefore.nextOverride ?? null, isActive: true }
+          : null,
       createdAt: serverTimestamp(),
     });
+    // A repayment dated before others changes how the later ones split.
+    for (const r of existing) {
+      if (splitChanged(r, splits.get(r.id))) tx.update(repaymentRef(uid, debt.id, r.id), { ...splits.get(r.id)! });
+    }
 
-    const totalRepaid = round2(repaymentSnaps.reduce((sum, snap) => sum + (Number(snap.data()?.amount) || 0), 0) + input.amount);
-    const currentBalance = Math.max(0, round2(current.principalAmount - totalRepaid));
     let paymentPlan = current.paymentPlan;
     const recurring = paymentPlan.type === 'recurring' ? paymentPlan.recurring : undefined;
     if (input.scheduledId) {
@@ -2143,6 +2201,10 @@ async function recordRepaymentWrite(
     tx.update(debtRef(uid, debt.id), {
       totalRepaid,
       currentBalance,
+      interestAccrued: figures.interestAccrued,
+      interestPaid: figures.interestPaid,
+      principalRepaid: figures.principalRepaid,
+      interestAsOf: Timestamp.now(),
       paymentPlan,
       paidOffAt: currentBalance <= 0 ? serverTimestamp() : null,
       updatedAt: serverTimestamp(),
@@ -2160,6 +2222,118 @@ async function recordRepaymentWrite(
   // new balance (dynamic import: debtSchedule.ts imports this file).
   if (!input.scheduledId) await (await import('./debtSchedule')).syncScheduledLines(uid, debt.id).catch(() => undefined);
   return { repaymentId, transactionId: linkedTransactionId };
+}
+
+/**
+ * Deletes a repayment, and the wallet transaction that paid it: Undo after
+ * recording one, and Delete repayment (D08x). What is left, the interest
+ * figures and the other repayments' splits are worked out again without
+ * it, in the same transaction. A scheduled repayment it recorded is
+ * scheduled again; the repeating plan goes back to where it was when this
+ * was the last repayment that moved it on.
+ */
+async function deleteRepaymentWrite(uid: string, debtId: string, repaymentId: string, ctx: CurrencyContext): Promise<{ amount: number }> {
+  const db = getFirebaseFirestore();
+  const repaymentSnap = await getDoc(repaymentRef(uid, debtId, repaymentId));
+  const repayment = repaymentSnap.data() as FirestoreRepayment | undefined;
+  if (!repayment) throw new Error('This repayment no longer exists.');
+  if (repayment.transactionId) {
+    const txSnap = await getDoc(transactionRef(uid, repayment.transactionId));
+    if (txSnap.exists()) await deleteTransactionWithAggregation(uid, repayment.transactionId, ctx);
+  }
+  const otherIds = (await getDocs(repaymentsRef(uid, debtId))).docs.map((d) => d.id).filter((id) => id !== repaymentId);
+
+  await runRefTransaction(db, async (tx) => {
+    const debtSnap = await tx.get(debtRef(uid, debtId));
+    const current = debtSnap.data();
+    if (!current) throw new Error('This debt no longer exists.');
+    const others = (await Promise.all(otherIds.map((id) => tx.get(repaymentRef(uid, debtId, id)))))
+      .filter((snap) => snap.exists())
+      .map((snap) => ({ ...(snap.data() as FirestoreRepayment), id: snap.id }));
+    const { figures, splits } = debtFigures(current, others.map((r) => ({ id: r.id, amount: r.amount, date: r.date, createdAt: r.createdAt })), new Date());
+    const settled = current.status === 'forgiven' || current.status === 'cancelled';
+    const currentBalance = settled ? 0 : figures.currentBalance;
+
+    let paymentPlan = current.paymentPlan;
+    const scheduled = (paymentPlan.scheduled ?? []).find((sch) => sch.repaymentId === repaymentId);
+    if (scheduled) {
+      paymentPlan = { ...paymentPlan, scheduled: (paymentPlan.scheduled ?? []).map((sch) => (sch.repaymentId === repaymentId ? { ...sch, repaymentId: null } : sch)) };
+    } else if (repayment.planBefore && paymentPlan.type === 'recurring' && paymentPlan.recurring) {
+      const madeAt = repayment.createdAt?.toMillis?.() ?? 0;
+      const laterMoved = others.some((r) => r.planBefore && (r.createdAt?.toMillis?.() ?? 0) > madeAt);
+      if (!laterMoved) {
+        paymentPlan = {
+          ...paymentPlan,
+          recurring: {
+            ...paymentPlan.recurring,
+            nextPaymentDate: repayment.planBefore.nextPaymentDate,
+            nextOverride: repayment.planBefore.nextOverride ?? null,
+            isActive: repayment.planBefore.isActive,
+          },
+        };
+      }
+    }
+
+    tx.delete(repaymentRef(uid, debtId, repaymentId));
+    for (const r of others) {
+      if (splitChanged(r, splits.get(r.id))) tx.update(repaymentRef(uid, debtId, r.id), { ...splits.get(r.id)! });
+    }
+    tx.update(debtRef(uid, debtId), {
+      totalRepaid: figures.totalRepaid,
+      currentBalance,
+      interestAccrued: figures.interestAccrued,
+      interestPaid: figures.interestPaid,
+      principalRepaid: figures.principalRepaid,
+      interestAsOf: Timestamp.now(),
+      paymentPlan,
+      paidOffAt: currentBalance <= 0 && !settled ? (current.paidOffAt ?? serverTimestamp()) : null,
+      updatedAt: serverTimestamp(),
+    });
+    const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+    writeDebtActivity(tx, uid, debtId, {
+      kind: 'repayment_deleted',
+      title: 'Repayment deleted',
+      changes: [{ label: 'Balance owed', from: fmt(current.currentBalance), to: fmt(currentBalance) }],
+      lines: [`${fmt(repayment.amount)} on ${repayment.date.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.`],
+    });
+  });
+
+  await (await import('./debtSchedule')).syncScheduledLines(uid, debtId).catch(() => undefined);
+  return { amount: repayment.amount };
+}
+
+/**
+ * Works a debt's interest out again from its repayments and stores it:
+ * after its interest terms, amount or start date change. Does nothing
+ * more than recordRepayment would for a debt with no interest.
+ */
+export async function syncDebtInterest(uid: string, debtId: string): Promise<void> {
+  const db = getFirebaseFirestore();
+  const ids = (await getDocs(repaymentsRef(uid, debtId))).docs.map((d) => d.id);
+  await runRefTransaction(db, async (tx) => {
+    const debtSnap = await tx.get(debtRef(uid, debtId));
+    const current = debtSnap.data();
+    if (!current || current.status === 'planned' || current.status === 'not_happened') return;
+    const list = (await Promise.all(ids.map((id) => tx.get(repaymentRef(uid, debtId, id)))))
+      .filter((snap) => snap.exists())
+      .map((snap) => ({ ...(snap.data() as FirestoreRepayment), id: snap.id }));
+    const { figures, splits } = debtFigures(current, list.map((r) => ({ id: r.id, amount: r.amount, date: r.date, createdAt: r.createdAt })), new Date());
+    for (const r of list) {
+      if (splitChanged(r, splits.get(r.id))) tx.update(repaymentRef(uid, debtId, r.id), { ...splits.get(r.id)! });
+    }
+    const settled = current.status === 'forgiven' || current.status === 'cancelled';
+    const currentBalance = settled ? 0 : figures.currentBalance;
+    tx.update(debtRef(uid, debtId), {
+      totalRepaid: figures.totalRepaid,
+      currentBalance,
+      interestAccrued: figures.interestAccrued,
+      interestPaid: figures.interestPaid,
+      principalRepaid: figures.principalRepaid,
+      interestAsOf: Timestamp.now(),
+      paidOffAt: currentBalance <= 0 && !settled ? (current.paidOffAt ?? serverTimestamp()) : null,
+      updatedAt: serverTimestamp(),
+    });
+  });
 }
 
 /**
@@ -2199,6 +2373,7 @@ export const createDebt = guardWrite('createDebt', createDebtWrite);
 export const createDebtImportWrite = createDebtWrite;
 export const recordBucketLineItemPayment = guardWrite('recordBucketLineItemPayment', recordBucketLineItemPaymentWrite);
 export const recordRepayment = guardWrite('recordRepayment', recordRepaymentWrite);
+export const deleteRepayment = guardWrite('deleteRepayment', deleteRepaymentWrite);
 export const createTransactionWithAggregation = guardWrite('createTransactionWithAggregation', createTransactionWithAggregationWrite);
 export const createTransferWithAggregation = guardWrite('createTransferWithAggregation', createTransferWithAggregationWrite);
 export const recordTransactionExplainingUnjustifiedBalance = guardWrite('recordTransactionExplainingUnjustifiedBalance', recordTransactionExplainingUnjustifiedBalanceWrite);

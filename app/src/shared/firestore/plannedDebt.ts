@@ -9,7 +9,7 @@
 
 import { doc, getDoc, getDocs, query, serverTimestamp, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { bucketLineItemRef, bucketRef, debtRef, debtsRef, transactionRef, transactionsRef } from './refs';
-import { createBucketLineItemWrite, createBucketWrite } from './aggregation';
+import { createBucketLineItemWrite, createBucketWrite, storedInterest, syncDebtInterest, type DebtInterestInput } from './aggregation';
 import { retireItem, skipItemMonth } from './bucketBudget';
 import { saveScheduledRepayment } from './debtSchedule';
 import type { PlannedDebtConfidence } from './types';
@@ -45,6 +45,8 @@ export interface PlannedDebtInput {
   categoryId: string;
   plannedRepayments: { date: Date; amount: number }[];
   purpose: PlannedPurpose;
+  /** Interest once it comes in (9 Dec 2026); it starts on the day it arrives. */
+  interest?: DebtInterestInput | null;
 }
 
 /**
@@ -80,6 +82,10 @@ export async function createPlannedDebt(uid: string, input: PlannedDebtInput): P
     confidence: input.confidence,
     incomeBucketId: input.incomeBucketId,
     plannedRepayments: input.plannedRepayments.length ? input.plannedRepayments.map((r) => ({ date: Timestamp.fromDate(r.date), amount: r.amount })) : null,
+    interest: storedInterest(input.interest, input.expectedDate),
+    interestAccrued: 0,
+    interestPaid: 0,
+    principalRepaid: 0,
     outcome: null,
     archivedAt: null,
     createdAt: serverTimestamp(),
@@ -164,16 +170,21 @@ export async function markPlannedDebtReceived(
     }
   }
   const repaid = debt.totalRepaid ?? 0;
+  // Interest planned with it starts on the day it came in.
+  const interest = debt.interest && debt.interest.rate > 0 ? { ...debt.interest, startDate: Timestamp.fromDate(received.date) } : null;
   await updateDoc(debtRef(uid, debtId), {
     status: 'active',
     principalAmount: received.amount,
     currentBalance: Math.max(0, received.amount - repaid),
+    interest,
     startDate: Timestamp.fromDate(received.date),
     accountId: received.accountId ?? debt.accountId ?? null,
     borrowingTransactionId: transactionId,
     outcome: { receivedAmount: received.amount, receivedAt: Timestamp.fromDate(received.date), transactionId },
     updatedAt: serverTimestamp(),
   });
+  // Came in on a past day: the interest since then.
+  if (interest) await syncDebtInterest(uid, debtId);
   const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
   for (const r of debt.plannedRepayments ?? []) {
     await saveScheduledRepayment(

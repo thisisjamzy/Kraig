@@ -22,7 +22,12 @@ import { formatMoney } from '@/src/widgets/Money/Money';
 import { showToast } from '@/src/widgets/Toast/Toast';
 import type { DebtPriority, FirestoreDebtActivity } from '@/src/shared/firestore/types';
 import { debtScheduleRows } from './schedule';
-import { debtNextAndPlan } from '@/src/viewmodels/debtSchedule';
+import { debtNextAndPlan, repaymentSchedule } from '@/src/viewmodels/debtSchedule';
+import { interestTermsOf, standingStateOf } from '@/src/shared/debt/interest';
+import { planLikeOf, scheduledLikeOf } from '@/src/shared/firestore/debtSchedule';
+import { balanceOf, interestWords } from '@/src/viewmodels/debtInterest';
+import { debtDetailPage } from '@/src/viewmodels/debtDetailPage';
+import { reopenDebt } from '@/src/shared/firestore/debtWrites';
 
 export interface RepaymentRow {
   id: string;
@@ -155,6 +160,48 @@ export function useLogic(debtId: string) {
     [debt, accounts, incomeLines]
   );
 
+  // The phone page (brief "Debts rebuild", Phase 3): where it stands
+  // today with interest, the schedule with its splits, then each part's
+  // words (src/viewmodels/debtDetailPage.ts).
+  const page = useMemo(() => {
+    if (!debt) return null;
+    const state = standingStateOf(debt, repayments, today);
+    const left = balanceOf(state);
+    const terms = interestTermsOf(debt);
+    const words = interestWords(terms);
+    const repeating = planLikeOf(debt);
+    const status = debt.status === 'forgiven' || debt.status === 'cancelled' ? debt.status : 'active';
+    const schedule = status === 'active' && left > 0.005 ? repaymentSchedule(left, repeating && repeating.isActive ? repeating : null, scheduledLikeOf(debt.paymentPlan.scheduled), 600, state) : null;
+    const events = schedule?.events ?? [];
+    return debtDetailPage(
+      {
+        name: debt.name,
+        lender: debt.lender ?? '',
+        direction: debt.direction ?? 'owe',
+        status,
+        principal: debt.principalAmount,
+        startDate: debt.startDate.toDate(),
+        interest: terms ? { rate: words.rate, method: words.method, startDate: terms.startDate } : null,
+        standing: { left, interestAccrued: state.interestAccrued, interestPaid: state.interestPaid, principalRepaid: state.principalRepaid, totalRepaid: debt.totalRepaid ?? 0 },
+        hasPlan: events.length > 0,
+        events: events.map((e) => ({ key: e.key, date: e.date, amount: e.amount, toInterest: e.toInterest, toPrincipal: e.toPrincipal, everything: e.everything, scheduledId: e.scheduledId })),
+        paidOffOn: schedule?.paidOffOn ?? null,
+        paidOffAt: debt.paidOffAt?.toDate() ?? null,
+        settled: debt.settledEvent ? { kind: debt.settledEvent.kind, amount: debt.settledEvent.amount, date: debt.settledEvent.date.toDate() } : null,
+        repayments: repayments.map((r) => {
+          const tx = r.transactionId ? txById.get(r.transactionId) : undefined;
+          return { id: r.id, date: r.date.toDate(), amount: r.amount, wallet: tx && !tx.excluded ? (accountName.get(tx.accountId) ?? null) : null, transactionId: r.transactionId };
+        }),
+        walletName: debt.accountId ? (accountName.get(debt.accountId) ?? null) : null,
+        priority: debt.priority ?? 'medium',
+        notes: debt.notes ?? '',
+        reference: debt.ref ?? null,
+      },
+      today,
+      formatMoney
+    );
+  }, [debt, repayments, today, txById, accountName]);
+
   const sentence = debt ? debtStateSentence(balance, plan, today, formatMoney) : '';
   const latestUndoable = activity.find((a) => a.id === debt?.lastChangeId && a.plan && !a.undoneAt) ?? null;
 
@@ -168,6 +215,7 @@ export function useLogic(debtId: string) {
 
   return {
     debt,
+    page,
     loading: ledger.loading,
     error: ledger.error,
     currency: debt?.currency || ledger.ctx.base,
@@ -224,6 +272,13 @@ export function useLogic(debtId: string) {
         showToast(`${debt?.name ?? 'Debt'} deleted`);
         router.replace('/debts');
       }, 'Could not delete this debt.');
+    },
+    async reopen() {
+      if (!uid) return;
+      await guard(async () => {
+        await reopenDebt(uid, debtId);
+        showToast(`${debt?.name ?? 'Debt'} reopened`);
+      }, 'Could not save. Check your connection and try again.');
     },
     canDelete: repayments.length === 0,
   };
