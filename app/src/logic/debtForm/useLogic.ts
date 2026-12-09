@@ -24,6 +24,10 @@ import { formatMoney } from '@/src/widgets/Money/Money';
 import { showToast } from '@/src/widgets/Toast/Toast';
 import type { DebtDirection, DebtPriority, FirestoreDebt } from '@/src/shared/firestore/types';
 import { paidFromKey, usePlanFields } from './planFields';
+import { useInterestFields } from './interestFields';
+import { updateDebtInterest } from '@/src/shared/firestore/debtWrites';
+import { interestTermsOf } from '@/src/shared/debt/interest';
+import { interestPreview, newDebtErrors, planPreview, sameInterest, walletLine } from '@/src/viewmodels/debtFormWords';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -34,15 +38,19 @@ const fromIso = (iso: string) => {
 
 export const DEBT_PRIORITIES: DebtPriority[] = ['high', 'medium', 'low'];
 
-export function useLogic(debtId: string | null, callbacks: { onSaved: (debtId: string) => void; onSwitchType: (to: DebtKind) => void }) {
+export function useLogic(
+  debtId: string | null,
+  callbacks: { onSaved: (debtId: string) => void; onSwitchType: (to: DebtKind) => void },
+  opts: { direction?: DebtDirection } = {}
+) {
   const isEditing = Boolean(debtId);
   const ledger = useDebtLedger(debtId);
   const { uid, debt, accounts, ctx, walletState } = ledger;
 
-  const [debtType, setDebtType] = useState<DebtKind>('cash');
+  const [debtType, setDebtType] = useState<DebtKind>(opts.direction === 'owed' ? 'existing' : 'cash');
   // Who owes whom (owner, 23 Nov 2026). Money owed to you is recorded only:
-  // it never moves a wallet here.
-  const [direction, setDirectionState] = useState<DebtDirection>('owe');
+  // it never moves a wallet here. "Someone owes me" on Add a debt starts here.
+  const [direction, setDirectionState] = useState<DebtDirection>(opts.direction ?? 'owe');
   function setDirection(next: DebtDirection) {
     setDirectionState(next);
     if (next === 'owed') setDebtType('existing');
@@ -55,6 +63,7 @@ export function useLogic(debtId: string | null, callbacks: { onSaved: (debtId: s
   const [priority, setPriority] = useState<DebtPriority>('medium');
   const [notes, setNotes] = useState('');
   const plan = usePlanFields();
+  const interest = useInterestFields();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -73,6 +82,7 @@ export function useLogic(debtId: string | null, callbacks: { onSaved: (debtId: s
     setPriority(debt.priority);
     setNotes(debt.notes ?? '');
     plan.seed(debt.paymentPlan.type === 'recurring' ? debt.paymentPlan.recurring : null);
+    interest.seed(debt.interest);
   }
 
   // Received into: the choice, else the first account.
@@ -117,6 +127,24 @@ export function useLogic(debtId: string | null, callbacks: { onSaved: (debtId: s
 
   const valid = Boolean(name.trim()) && amountValue > 0 && (!isCash || Boolean(accountId)) && plan.valid && !impact.error;
 
+  // The phone steps' live lines and checks (src/viewmodels/debtFormWords.ts).
+  const start = fromIso(borrowedOn);
+  const terms = interest.terms(start);
+  const storedTerms = debt ? interestTermsOf(debt) : null;
+  const interestChanged = isEditing && !sameInterest(storedTerms, terms);
+  const planNow = plan.value();
+  const lines = {
+    wallet: isCash && !isEditing ? walletLine(amountValue, accountName, start, formatMoney) : null,
+    interest: interestPreview(amountValue, terms, 'taken', formatMoney),
+    plan: planNow ? planPreview(amountValue, start, terms, { amount: planNow.amount, interval: planNow.interval, nextPaymentDate: planNow.firstPayment, isActive: true }, formatMoney) : null,
+  };
+  const errorsFor = (step: 1 | 2 | 3 | 4) =>
+    newDebtErrors(step, { name, amount, cash: isCash, walletId: accountId, interestOn: interest.on, rate: interest.rate, planOn: plan.hasPlan, planAmount: plan.amount });
+  /** Anything typed in (closing asks "Discard this debt?"). */
+  const dirty = !isEditing ? Boolean(name || lender || amount || interest.filled || plan.hasPlan || notes) : Boolean(debt) && (name !== debt?.name || lender !== (debt?.lender ?? '') || amountValue !== debt?.principalAmount || notes !== (debt?.notes ?? '') || priority !== debt?.priority || interestChanged);
+  /** Edit: a changed amount or interest works the balance and schedule out again. */
+  const recalculates = isEditing && Boolean(debt) && (amountValue !== debt?.principalAmount || interestChanged);
+
   function chooseType(next: DebtKind) {
     // An existing debt switches through Change wallet effect, which asks
     // about past repayments and shows every change first.
@@ -144,6 +172,7 @@ export function useLogic(debtId: string | null, callbacks: { onSaved: (debtId: s
             startDate: fromIso(borrowedOn),
             notes: notes.trim(),
             lender: lender.trim(),
+            interest: interest.value(fromIso(borrowedOn)),
             recurring: planValue
               ? { amount: planValue.amount, interval: planValue.interval, nextPaymentDate: planValue.firstPayment, paidFrom: planValue.paidFrom, automation: planValue.automation }
               : null,
@@ -151,7 +180,7 @@ export function useLogic(debtId: string | null, callbacks: { onSaved: (debtId: s
           ctx
         );
         if (direction === 'owed') await setDebtDirection(uid, id, 'owed');
-        showToast(`${name.trim()} added`);
+        showToast('Debt saved');
         callbacks.onSaved(id);
         return;
       }
@@ -162,6 +191,8 @@ export function useLogic(debtId: string | null, callbacks: { onSaved: (debtId: s
         if (result.applied) changeId = result.changeId;
       }
       await updateDebtDetails(uid, debtId, { name: name.trim(), lender: lender.trim(), priority, notes: notes.trim() });
+      // Interest changed: store the new terms and work the balance out again.
+      if (interestChanged) await updateDebtInterest(uid, debtId, interest.value(fromIso(borrowedOn)));
       const current = debt.paymentPlan.type === 'recurring' ? debt.paymentPlan.recurring : undefined;
       const planChanged =
         Boolean(planValue) !== Boolean(current?.isActive) ||
@@ -175,13 +206,13 @@ export function useLogic(debtId: string | null, callbacks: { onSaved: (debtId: s
       if (planChanged) await updateDebtPlan(uid, debtId, planValue, 'future', formatMoney);
       if (changeId) {
         const id = changeId;
-        showToast('Debt saved', { duration: 10_000, action: { label: 'Undo', onClick: () => void undoDebtChange(uid, debtId, id).then(() => showToast('Change undone')).catch((e) => showToast(e instanceof Error ? e.message : 'Could not undo that.')) } });
+        showToast('Changes saved', { duration: 10_000, action: { label: 'Undo', onClick: () => void undoDebtChange(uid, debtId, id).then(() => showToast('Change undone')).catch((e) => showToast(e instanceof Error ? e.message : 'Could not undo that.')) } });
       } else {
-        showToast('Debt saved');
+        showToast('Changes saved');
       }
       callbacks.onSaved(debtId);
     } catch (caught) {
-      setSaveError(caught instanceof Error ? caught.message : 'Could not save this debt.');
+      setSaveError(caught instanceof Error && caught.message && !/network|offline|unavailable/i.test(caught.message) ? caught.message : 'Could not save. Check your connection and try again.');
       setSaving(false);
     }
   }
@@ -213,6 +244,11 @@ export function useLogic(debtId: string | null, callbacks: { onSaved: (debtId: s
     notes,
     setNotes,
     plan,
+    interest,
+    lines,
+    errorsFor,
+    dirty,
+    recalculates,
     impact,
     valid,
     saving,

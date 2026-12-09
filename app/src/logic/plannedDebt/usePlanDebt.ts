@@ -15,6 +15,11 @@ import { createBucket } from '@/src/shared/firestore/aggregation';
 import { createPlannedDebt, type PlannedPurpose } from '@/src/shared/firestore/plannedDebt';
 import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
 import type { FirestoreBucket, PlannedDebtConfidence } from '@/src/shared/firestore/types';
+import { useInterestFields } from '@/src/logic/debtForm/interestFields';
+import { interestPreview, planDebtErrors } from '@/src/viewmodels/debtFormWords';
+import { formatMoney } from '@/src/widgets/Money/Money';
+import { showToast } from '@/src/widgets/Toast/Toast';
+import type { SelectableItem } from '@/src/viewmodels/itemSelector';
 
 export type PurposeKind = PlannedPurpose['kind'];
 
@@ -43,6 +48,8 @@ export function usePlanDebt() {
   // the items picker first; nothing is created unless chosen.
   const [purpose, setPurpose] = useState<PurposeKind>('link');
   const [tied, setTied] = useState<string[]>([]); // "bucketId/itemId"
+  // Interest once it comes in (9 Dec 2026): it starts the day it arrives.
+  const interest = useInterestFields();
   const month = date.slice(0, 7) || isoDay(nextMonth).slice(0, 7);
   const monthData = useMonthBudget(month);
   const pickable = useMemo(
@@ -50,7 +57,7 @@ export function usePlanDebt() {
       monthData.budget.items
         .filter((i) => i.type !== 'Income' && !i.archived)
         .sort((a, b) => a.bucketName.localeCompare(b.bucketName) || a.name.localeCompare(b.name))
-        .map((i) => ({ key: `${i.bucketId}/${i.itemId}`, bucketId: i.bucketId, itemId: i.itemId, bucketName: i.bucketName, name: i.name, amount: i.planned, linkedTo: i.funding.map((f) => f.lineId) })),
+        .map((i) => ({ key: `${i.bucketId}/${i.itemId}`, bucketId: i.bucketId, itemId: i.itemId, bucketName: i.bucketName, name: i.name, amount: i.planned, due: i.due, linkedTo: i.funding.map((f) => f.lineId) })),
     [monthData.budget.items]
   );
   const lineNames = useMemo(() => new Map(monthData.budget.items.filter((i) => i.type === 'Income').map((i) => [i.itemId, i.name])), [monthData.budget.items]);
@@ -68,8 +75,11 @@ export function usePlanDebt() {
 
   const canSave = Number(amount) > 0 && Boolean(date) && Boolean(lineName) && Boolean(category) && true;
 
-  async function save() {
+  // Plan a debt on a phone (D04P-4) links items or decides later; it never
+  // creates a basket (review change 11, 8 Dec 2026).
+  async function save(override?: PurposeKind) {
     if (!uid || saving || !canSave || !category) return;
+    const chosen = override ?? purpose;
     setSaving(true);
     setError(null);
     try {
@@ -89,18 +99,28 @@ export function usePlanDebt() {
         incomeBucketId: bucketId,
         categoryId: category.id,
         plannedRepayments: repayments.filter((r) => r.date && Number(r.amount) > 0).map((r) => ({ date: new Date(`${r.date}T00:00:00`), amount: Number(r.amount) })),
-        purpose: purpose === 'link' ? { kind: 'link', items: pickable.filter((p) => tied.includes(p.key)).map((p) => ({ bucketId: p.bucketId, itemId: p.itemId })) } : { kind: purpose },
+        purpose: chosen === 'link' ? { kind: 'link', items: pickable.filter((p) => tied.includes(p.key)).map((p) => ({ bucketId: p.bucketId, itemId: p.itemId })) } : { kind: chosen },
+        interest: interest.value(new Date(`${date}T00:00:00`)),
       });
+      showToast('Planned debt saved');
       // A new basket for it opens, ready for its items; otherwise the debt.
       router.replace(result.bucketId ? `/budget/basket/${result.bucketId}?month=${date.slice(0, 7)}` : `/debts/${result.debtId}`);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not plan this debt.');
+      setError(caught instanceof Error && caught.message && !/network|offline|unavailable/i.test(caught.message) ? caught.message : 'Could not save. Check your connection and try again.');
       setSaving(false);
     }
   }
 
+  const expected = new Date(`${date}T00:00:00`);
   return {
     loading,
+    interest,
+    interestLine: interestPreview(Number(amount) || 0, interest.terms(expected), 'planned', formatMoney),
+    errorsFor: (step: 1 | 2 | 3 | 4) => planDebtErrors(step, { name: lineName, amount, date, interestOn: interest.on, rate: interest.rate }),
+    dirty: Boolean(name || lender || amount || notes || interest.filled || tied.length),
+    /** The items for the selector (D04P-4). */
+    selectable: pickable.map((p): SelectableItem => ({ id: p.key, bucketId: p.bucketId, bucketName: p.bucketName, name: p.name, dueDate: p.due, amount: p.amount })),
+    setTied,
     name,
     setName,
     lender,
