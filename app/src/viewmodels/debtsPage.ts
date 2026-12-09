@@ -13,6 +13,7 @@
 //   - overdue only turns the ring amber, never the text;
 //   - lists are "next payment first", up to 5 rows on D01.
 
+import type { InterestTerms } from './debtInterest';
 import type { DebtRingState } from '@/src/widgets/Debts/DebtRing';
 
 export interface DebtFigures {
@@ -29,13 +30,19 @@ export interface DebtFigures {
   /** The next payment (the first one of the schedule), overdue or not. */
   next: { amount: number; date: Date } | null;
   /** The payments to come, for Upcoming repayments: date, amount, where from, whether it is the last. */
-  upcoming: { date: Date; amount: number; from: string | null; last: boolean }[];
+  upcoming: { date: Date; amount: number; from: string | null; last: boolean; toInterest?: number }[];
   paidOffAt: Date | null;
   settledAt: Date | null;
   /** Planned: what is expected and when, and how many baskets it pays for. */
   expectedAmount: number;
   expectedDate: Date | null;
   paysForBaskets: number;
+  /** For the web table (W1): taken on, the interest terms, interest so far, how sure, planned on. */
+  startDate?: Date;
+  terms?: InterestTerms | null;
+  interestAccrued?: number;
+  confidence?: 'confirmed' | 'likely' | 'uncertain';
+  createdAt?: Date | null;
 }
 
 export type DebtsTab = 'owe' | 'owed' | 'planned';

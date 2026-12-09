@@ -1,6 +1,6 @@
 'use client';
 
-// New debt and Edit debt — one form (src/screens/DebtForms/DebtFormScreen).
+// New debt and Edit debt — one form (src/phone/screens/DebtNew, DebtEdit; on web in the dialog and side sheet).
 // Type (cash debt or record only), name, lender, amount, borrowed on and
 // received into, priority, payment plan, notes; a live Impact card above
 // the button.

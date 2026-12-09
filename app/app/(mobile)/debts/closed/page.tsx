@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 
 export default async function DebtsClosedPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { kind } = await searchParams;
-  return <DebtsClosedRoute kind={kind === 'settled' || kind === 'not_happened' ? kind : 'paid'} />;
+  return <DebtsClosedRoute kind={kind === 'paid' || kind === 'settled' || kind === 'not_happened' ? kind : null} />;
 }

@@ -5,7 +5,8 @@ export const metadata: Metadata = {
   title: 'Debt · Dreda',
 };
 
-export default async function DebtDetailPage({ params }: PageProps<'/debts/[id]'>) {
+export default async function DebtDetailPage({ params, searchParams }: PageProps<'/debts/[id]'>) {
   const { id } = await params;
-  return <DebtDetailScreen debtId={decodeURIComponent(id)} />;
+  const { tab } = await searchParams;
+  return <DebtDetailScreen debtId={decodeURIComponent(id)} tab={tab === 'schedule' || tab === 'repayments' ? tab : 'overview'} />;
 }

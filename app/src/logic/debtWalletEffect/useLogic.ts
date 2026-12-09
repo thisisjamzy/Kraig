@@ -1,6 +1,6 @@
 'use client';
 
-// Change wallet effect (src/screens/DebtForms/WalletEffectFormScreen):
+// Change wallet effect (the wallet sheet, src/phone/screens/Debts/OutcomeSheets):
 // switching a debt between a cash debt (counts in my balances) and record
 // only, in three steps.
 //   1. Which one.

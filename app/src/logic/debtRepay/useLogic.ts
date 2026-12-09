@@ -1,6 +1,6 @@
 'use client';
 
-// Record repayment (src/screens/DebtForms/RepaymentFormScreen). Amount
+// Record repayment (src/phone/screens/DebtRepay; on web in the side sheet). Amount
 // (prefilled from the plan's next payment, or the link's `amount`), date
 // (today), paid from (required for a cash debt and prefilled from the plan;
 // a toggle for record only), method (Planned when it matches the plan,

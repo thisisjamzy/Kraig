@@ -1,6 +1,6 @@
 'use client';
 
-// A debt's page (src/screens/DebtDetail): the debt with its repayments,
+// A debt's page (src/phone/screens/DebtDetail, src/screens/DebtsWeb): the debt with its repayments,
 // linked transactions (the borrowing and each repayment, excluded ones
 // behind "Show excluded") and activity log; the balance owed by month with
 // the plan's projection; the callout sentence; and the page's actions.

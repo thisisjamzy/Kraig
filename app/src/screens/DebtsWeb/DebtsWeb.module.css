@@ -1,0 +1,736 @@
+/* The Debts pages on web and tablet (docs/screens/debts/web, tablet;
+   brief "Debts rebuild", Phase 8). Semantic tokens only. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-bottom: 48px;
+}
+
+/* ---- Header buttons (top bar) ---- */
+.outline,
+.primary {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-family-body);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+.outline {
+  border: 1px solid var(--color-border-default);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+.outline:hover {
+  background: var(--color-bg-sunken);
+}
+.primary {
+  border: none;
+  background: var(--color-brand-default);
+  color: var(--color-brand-on);
+}
+.primary:disabled,
+.outline:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.iconButton {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+/* ---- Title block (detail pages draw their own) ---- */
+.titleBlock h1 {
+  margin: 0;
+  font-family: var(--font-family-heading);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--color-text-primary);
+}
+.titleBlock p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.crumbs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-link);
+  text-decoration: none;
+}
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.headActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---- Summary cards (W1) ---- */
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.card {
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-default);
+  border-radius: 20px;
+  background: var(--color-bg-surface);
+}
+.summaryCard {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  text-decoration: none;
+  color: inherit;
+}
+.summaryLabel {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.summaryAmount {
+  margin: 2px 0;
+  font-family: var(--font-family-mono);
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.summaryLine {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.ringWord {
+  font-family: var(--font-family-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+/* ---- Two columns: the list and the side ---- */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 20px;
+  align-items: start;
+}
+.columns[data-wide] {
+  grid-template-columns: minmax(0, 1fr) 420px;
+}
+.main,
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+}
+.sectionHead h2 {
+  margin: 0;
+  font-family: var(--font-family-heading);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.sectionHint {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+/* ---- Table cells ---- */
+.debtCell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.two {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.name {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.value {
+  font-size: 14px;
+  color: var(--color-text-primary);
+}
+.sub {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.amount {
+  font-family: var(--font-family-mono);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.page [data-tone='late'] {
+  color: var(--color-status-warning-fg);
+}
+.page [data-tone='link'] {
+  color: var(--color-link);
+}
+.page [data-tone='muted'] {
+  color: var(--color-text-secondary);
+}
+.page [data-tone='green'] {
+  color: var(--color-status-success-fg);
+}
+.linkButton {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--color-link);
+  cursor: pointer;
+}
+.footerRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.footerRow strong {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.footerRow a {
+  margin-left: auto;
+  color: var(--color-link);
+  font-weight: 500;
+  text-decoration: none;
+}
+.tableNote {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.empty {
+  padding: 32px 20px;
+  font-size: 14px;
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+/* ---- Coming up (side card) ---- */
+.listCard {
+  padding: 8px 16px;
+}
+.upRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border-default);
+  text-decoration: none;
+  color: inherit;
+}
+.upRow:first-child {
+  border-top: none;
+}
+.upRow .two {
+  flex: 1;
+}
+.upTotal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0 8px;
+  border-top: 1px solid var(--color-border-default);
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--color-bg-sunken);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.note strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+.note a,
+.note button {
+  margin-left: auto;
+  flex: none;
+  font-size: 14px;
+  font-weight: 500;
+}
+.note a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+/* ---- Tablet (768 to 1023): side column moves under the list (T1) ---- */
+@media (max-width: 1199.98px) {
+  .columns,
+  .columns[data-wide] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side[data-tablet='row'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+@media (max-width: 1023.98px) {
+  .summary {
+    gap: 12px;
+  }
+  .summaryCard {
+    padding: 16px;
+  }
+}
+
+/* ---- Hosted forms (W4, W5) ---- */
+.hostedForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.hostedError {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-status-danger-fg);
+}
+
+/* ---- The "..." menu ---- */
+.menuWrap {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  padding: 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 16px;
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-popover);
+}
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  font-family: var(--font-family-body);
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+.menuItem:hover {
+  background: var(--color-bg-sunken);
+}
+.menuItem[data-danger] {
+  color: var(--color-status-danger-fg);
+}
+
+/* ---- Debt page (W2, W3) ---- */
+.head {
+  align-items: center;
+  margin-top: -8px;
+  border-bottom: 1px solid var(--color-border-default);
+}
+.callout {
+  background: var(--color-status-warning-bg);
+  color: var(--color-status-warning-fg);
+}
+.overview {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.overviewSide {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 24px;
+  text-align: center;
+}
+.heroCentre {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.heroCentre strong {
+  font-family: var(--font-family-mono);
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+.heroCentre span {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.heroHeadline {
+  margin: 12px 0 0;
+  font-size: 18px;
+  color: var(--color-text-primary);
+}
+.heroAmount {
+  font-family: var(--font-family-mono);
+  font-size: 22px;
+  font-weight: 700;
+}
+.heroSub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.heroActions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  margin-top: 16px;
+}
+.heroActions > a,
+.heroActions > button,
+.heroActions > .menuWrap > button {
+  width: 100%;
+}
+.heroActions .linkButton {
+  font-size: 14px;
+  font-weight: 500;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  color: inherit;
+}
+button.tile {
+  cursor: pointer;
+}
+.tileValue {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.tileAmount {
+  font-family: var(--font-family-mono);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.whereNote {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--color-bg-sunken);
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.chartCard {
+  padding: 16px 20px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0 4px;
+}
+.cardHead h2,
+.planCard h2 {
+  margin: 0;
+  font-family: var(--font-family-heading);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.cardHead .linkButton {
+  font-size: 14px;
+  font-weight: 500;
+}
+button.upRow {
+  width: 100%;
+  border-right: none;
+  border-bottom: none;
+  border-left: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chevron {
+  flex: none;
+  color: var(--color-text-tertiary);
+}
+.planCard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+.facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+.facts dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+}
+.facts dd {
+  margin: 0;
+  text-align: right;
+  color: var(--color-text-primary);
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stack > a {
+  text-decoration: none;
+}
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+}
+.dot[data-tone='loan'] {
+  background: var(--color-brand-default);
+}
+.dot[data-tone='interest'] {
+  background: var(--label-amber-fg);
+}
+.dangerButton {
+  min-height: 44px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: none;
+  font-family: var(--font-family-body);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--color-status-danger-fg);
+  cursor: pointer;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 14px;
+  background: var(--color-bg-surface);
+  font-family: var(--font-family-body);
+  font-size: 15px;
+  color: var(--color-text-primary);
+  resize: vertical;
+}
+.menu[data-full] {
+  right: 0;
+  left: 0;
+  min-width: 0;
+}
+
+/* ---- Planned page (W3) ---- */
+.plannedGrid {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.paysCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 20px 20px;
+}
+.paysCard .cardHead {
+  padding-top: 16px;
+}
+.splitBar {
+  display: flex;
+  gap: 3px;
+  overflow: hidden;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-sunken);
+}
+.groupCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.amountLight {
+  font-family: var(--font-family-mono);
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+.dot[data-basket='none'] {
+  border: 1.5px dashed var(--color-text-secondary);
+}
+.page [data-basket='purple'] {
+  background: var(--color-brand-default);
+}
+.page [data-basket='teal'] {
+  background: var(--label-teal-fg);
+}
+.page [data-basket='blue'] {
+  background: var(--label-blue-fg);
+}
+.page [data-basket='amber'] {
+  background: var(--label-amber-fg);
+}
+.page [data-basket='rose'] {
+  background: var(--label-rose-fg);
+}
+.page [data-basket='lime'] {
+  background: var(--label-lime-fg);
+}
+.page [data-basket='orange'] {
+  background: var(--label-orange-fg);
+}
+.page [data-basket='green'] {
+  background: var(--label-green-fg);
+}
+
+/* ---- Narrower: tablet (T2, T3) ---- */
+@media (max-width: 1199.98px) {
+  .overview,
+  .plannedGrid {
+    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  }
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1023.98px) {
+  .overview,
+  .plannedGrid,
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Coming up wraps its lines (W1); "Set a plan" sits under its value. */
+.upRow .name,
+.upRow .sub {
+  white-space: normal;
+}
+.two > .linkButton {
+  align-self: flex-start;
+  text-align: left;
+}
+.tableNote {
+  margin: 0;
+}
+.tableNote + .footerRow {
+  margin: 14px -20px 0;
+  padding: 14px 20px 0;
+  border-top: 1px solid var(--color-border-default);
+}

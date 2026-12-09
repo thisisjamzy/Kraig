@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { DeviceSplit } from '@/src/shared/device/DeviceSplit';
 import { DebtsListScreen as PhoneDebtsListScreen } from '@/src/phone/screens/DebtsList/DebtsListScreen';
 
-const WebDebtsListScreen = dynamic(() => import('@/src/screens/DebtsList/DebtsListScreen').then((m) => m.DebtsListScreen), { ssr: false });
+const WebDebtsListScreen = dynamic(() => import('@/src/screens/DebtsWeb/DebtsWebListScreen').then((m) => m.DebtsWebListScreen), { ssr: false });
 
 export function DebtsListScreen() {
   return <DeviceSplit phone={<PhoneDebtsListScreen />} web={<WebDebtsListScreen />} />;
