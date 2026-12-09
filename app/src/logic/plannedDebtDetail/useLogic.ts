@@ -35,10 +35,12 @@ import { updateDebtInterest } from '@/src/shared/firestore/debtWrites';
 import type { DebtInterestInput } from '@/src/shared/firestore/aggregation';
 import { interestTermsOf } from '@/src/shared/debt/interest';
 import type { FirestoreDebt, PlannedDebtConfidence } from '@/src/shared/firestore/types';
-import { linkedItemsOf } from '@/src/viewmodels/plannedDebt';
+import { CONFIDENCE_LABEL, linkedItemsOf } from '@/src/viewmodels/plannedDebt';
 import { nextMonthKey, paysForView, plannedHero, plannedRepaymentRows, type FundedItem, type RestChoice } from '@/src/viewmodels/plannedDebtPage';
 import type { SelectableItem } from '@/src/viewmodels/itemSelector';
 import { formatMoney } from '@/src/widgets/Money/Money';
+import { plannedStatement } from '@/src/viewmodels/debtStatement';
+import { debtLink, exportStatement } from '@/src/logic/debtStatement/exportPdf';
 import { showToast } from '@/src/widgets/Toast/Toast';
 
 const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -216,6 +218,31 @@ export function useLogic(debtId: string) {
         await updateDebtInterest(uid!, debtId, interest);
         showToast('Plan saved');
       }, onError),
+
+    /** D09M Export as PDF (P2): the share sheet on a phone. */
+    exportPdf: async (mode: 'share' | 'download' = 'share') => {
+      if (!debt) return;
+      await exportStatement(
+        plannedStatement(
+          {
+            name: debt.name,
+            lender: debt.lender ?? '',
+            currency: debt.currency,
+            expectedDate: expected,
+            sure: CONFIDENCE_LABEL[debt.confidence ?? 'likely'],
+            wallet,
+            terms: interestTermsOf(debt),
+            expected: amount,
+            items: funded,
+            repayments: (debt.plannedRepayments ?? []).map((r) => ({ date: r.date.toDate(), amount: r.amount })),
+            today: new Date(),
+            qr: debtLink(debtId),
+          },
+          formatMoney
+        ),
+        mode
+      );
+    },
 
     /** D09M Delete plan: the plan and its income line. */
     deletePlan: () =>

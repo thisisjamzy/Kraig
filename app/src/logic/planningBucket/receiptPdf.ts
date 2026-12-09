@@ -113,9 +113,15 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
   return out;
 }
 
-function layout(receipt: BasketReceipt, assets: Assets, width: number): Block[] {
+type Size = (typeof SIZES)['a4'];
+
+/**
+ * The drawing pieces both layouts share (the basket snapshot and the debt
+ * statements): centred lines, dashed rules, label and value rows, small
+ * uppercase labels, blank space. Each call adds blocks to `blocks`.
+ */
+function kit(assets: Assets, width: number, SIZE: Size) {
   const { regular, bold } = assets;
-  const SIZE = SIZES[receipt.paper];
   const blocks: Block[] = [];
   const lineH = (size: number) => size * LEAD;
   const right = (page: PDFPage, text: string, xRight: number, baseline: number, font: PDFFont, size: number, color = BLACK) =>
@@ -152,6 +158,22 @@ function layout(receipt: BasketReceipt, assets: Assets, width: number): Block[] 
   function label(text: string) {
     blocks.push({ height: lineH(SIZE.small) + 2, draw: (page, x, top) => page.drawText(text.toUpperCase(), { x, y: top - SIZE.small, size: SIZE.small, font: bold, color: GREY }) });
   }
+  /** The Dreda logo, centred. */
+  function logo() {
+    const logoH = SIZE.logo;
+    const logoW = (assets.logo.width / assets.logo.height) * logoH;
+    blocks.push({
+      height: logoH + SIZE.pad * 3,
+      draw: (page, x, top) => page.drawImage(assets.logo, { x: x + (width - logoW) / 2, y: top - logoH, width: logoW, height: logoH }),
+    });
+  }
+  return { blocks, lineH, right, space, centred, dashed, row, label, logo };
+}
+
+function layout(receipt: BasketReceipt, assets: Assets, width: number): Block[] {
+  const { regular, bold } = assets;
+  const SIZE = SIZES[receipt.paper];
+  const { blocks, lineH, right, space, centred, dashed, row, label, logo } = kit(assets, width, SIZE);
 
   // The items table: name, then the two amounts right-aligned in their own columns.
   const amountW = regular.widthOfTextAtSize('0'.repeat(11), SIZE.body);
@@ -179,12 +201,7 @@ function layout(receipt: BasketReceipt, assets: Assets, width: number): Block[] 
   }
 
   // 1. Header
-  const logoH = SIZE.logo;
-  const logoW = (assets.logo.width / assets.logo.height) * logoH;
-  blocks.push({
-    height: logoH + SIZE.pad * 3,
-    draw: (page, x, top) => page.drawImage(assets.logo, { x: x + (width - logoW) / 2, y: top - logoH, width: logoW, height: logoH }),
-  });
+  logo();
   centred(receipt.header.title, bold, SIZE.title, GREY);
   space(SIZE.pad);
   centred(receipt.header.name, bold, SIZE.name);
@@ -294,11 +311,31 @@ export async function receiptPdf(receipt: BasketReceipt, bytes?: ReceiptAssetByt
     return doc.save();
   }
 
-  // A4: flow the blocks down a centred column, page after page.
+  flowA4(doc, layout(receipt, assets, A4.column), receipt.header.name, assets);
+  return doc.save();
+}
+
+/**
+ * A4: the blocks down a centred 150 mm column, page after page; a page
+ * after the first starts "<name>, continued"; page numbers when there are
+ * several. `pages` is known before drawing (for "page 1 of 2" lines).
+ */
+function flowA4(doc: PDFDocument, blocks: Block[], name: string, assets: Assets, counter?: { pages: number }) {
   const small = SIZES.a4.small;
   const width = A4.column;
   const x = (A4.width - width) / 2;
-  const blocks = layout(receipt, assets, width);
+  const continued = small * LEAD + 8;
+  // Count the pages first.
+  let count = 1;
+  let room = A4.height - A4.top;
+  for (const b of blocks) {
+    if (room - b.height < A4.bottom) {
+      count++;
+      room = A4.height - A4.top - continued;
+    }
+    room -= b.height;
+  }
+  if (counter) counter.pages = count;
   const pages: PDFPage[] = [];
   let page = doc.addPage([A4.width, A4.height]);
   pages.push(page);
@@ -308,19 +345,153 @@ export async function receiptPdf(receipt: BasketReceipt, bytes?: ReceiptAssetByt
       page = doc.addPage([A4.width, A4.height]);
       pages.push(page);
       top = A4.height - A4.top;
-      page.drawText(`${receipt.header.name}, continued`, { x, y: top - small, size: small, font: assets.regular, color: GREY });
-      top -= small * LEAD + 8;
+      page.drawText(`${name}, continued`, { x, y: top - small, size: small, font: assets.regular, color: GREY });
+      top -= continued;
     }
     b.draw(page, x, top);
     top -= b.height;
   }
   if (pages.length > 1) {
     pages.forEach((p, i) => {
+      // A statement's footer says "page N of N" on its last page.
+      if (counter && i === pages.length - 1) return;
       const text = `Page ${i + 1} of ${pages.length}`;
       const w = assets.regular.widthOfTextAtSize(text, small);
       p.drawText(text, { x: (A4.width - w) / 2, y: A4.bottom / 2, size: small, font: assets.regular, color: GREY });
     });
   }
+  return pages.length;
+}
+
+// ---- Debt statements (brief "Debts rebuild", Phase 7: P1 and P2) ----
+
+/** A column of a statement table: left or right aligned, grey for secondary figures. */
+export interface StatementColumn {
+  title: string;
+  align: 'left' | 'right';
+  grey?: boolean;
+}
+
+/**
+ * A debt statement (P1) or a planned debt's plan (P2), drawn with the
+ * receipt's look: logo, title, name, grey lines, dashed rules, label and
+ * value rows, the total, tables with amounts on the right, then the QR
+ * beside the footer lines. Built by src/viewmodels/debtStatement.ts.
+ */
+export interface StatementDoc {
+  /** "Debt statement", printed in capitals. */
+  title: string;
+  name: string;
+  /** Grey lines under the name: "Money you owe · Afriland First Bank", "Amounts in XAF". */
+  lines: string[];
+  details: ReceiptLine[];
+  summary: ReceiptLine[];
+  /** "Left to pay  640,000", bold and larger. */
+  total: ReceiptLine;
+  tables: { label: string; columns: StatementColumn[]; rows: string[][]; empty?: string }[];
+  /** The footer lines; "{page}" and "{pages}" are filled in. */
+  footer: string[];
+  qr: string | null;
+  fileName: string;
+  /** The PDF's title in its properties. */
+  docTitle: string;
+}
+
+function statementLayout(st: StatementDoc, assets: Assets, width: number, counter: { pages: number }): Block[] {
+  const { regular, bold } = assets;
+  const SIZE = SIZES.a4;
+  const { blocks, lineH, right, space, centred, dashed, row, label, logo } = kit(assets, width, SIZE);
+  const gap = SIZE.pad * 3;
+
+  logo();
+  centred(st.title.toUpperCase(), bold, SIZE.title);
+  space(SIZE.pad);
+  centred(st.name, bold, SIZE.name);
+  st.lines.forEach((l) => centred(l, regular, SIZE.small, GREY));
+  space(SIZE.pad);
+  dashed();
+  st.details.forEach((d) => row(d));
+  dashed();
+  label('Summary');
+  st.summary.forEach((d) => row(d));
+  space(SIZE.pad * 2);
+  row({ label: st.total.label.toUpperCase(), value: st.total.value }, bold, SIZE.total);
+
+  for (const t of st.tables) {
+    dashed();
+    label(t.label);
+    space(SIZE.pad);
+    // Each column as wide as its widest cell; the first takes what is left.
+    // Right-aligned columns stack from the right edge, left-aligned ones
+    // after the first column.
+    const widths = t.columns.map((_, c) => Math.max(...[t.columns[c].title, ...t.rows.map((r) => r[c] ?? '')].map((x) => regular.widthOfTextAtSize(x, SIZE.body))));
+    const starts: number[] = [];
+    let leftEdge = widths[0] + gap * 2;
+    let rightEdge = width;
+    for (let c = t.columns.length - 1; c >= 1; c--) {
+      if (t.columns[c].align !== 'right') continue;
+      starts[c] = rightEdge - widths[c];
+      rightEdge = starts[c] - gap * 2;
+    }
+    for (let c = 1; c < t.columns.length; c++) {
+      if (t.columns[c].align === 'right') continue;
+      starts[c] = leftEdge;
+      leftEdge += widths[c] + gap * 2;
+    }
+    starts[0] = 0;
+    const line = (cells: string[]) =>
+      blocks.push({
+        height: lineH(SIZE.body),
+        draw: (page, x, top) =>
+          t.columns.forEach((col, c) => {
+            const text = cells[c] ?? '';
+            const color = col.grey ? GREY : BLACK;
+            if (col.align === 'right') right(page, text, x + starts[c] + widths[c], top - SIZE.body, regular, SIZE.body, color);
+            else page.drawText(text, { x: x + starts[c], y: top - SIZE.body, size: SIZE.body, font: regular, color });
+          }),
+      });
+    line(t.columns.map((c) => c.title));
+    if (!t.rows.length && t.empty) centred(t.empty, regular, SIZE.body, GREY);
+    t.rows.forEach(line);
+  }
+
+  dashed();
+  space(SIZE.pad);
+  // The QR on the left, the footer lines beside it.
+  const side = 26 * MM;
+  const textX = st.qr ? side + gap * 2 : 0;
+  const footerLines = (pages: number) => st.footer.flatMap((l) => wrap(l.replace('{page}', String(pages)).replace('{pages}', String(pages)), regular, SIZE.small, width - textX));
+  const textH = footerLines(1).length * lineH(SIZE.small);
+  blocks.push({
+    height: Math.max(st.qr ? side : 0, textH) + SIZE.pad,
+    draw: (page, x, top) => {
+      if (st.qr) {
+        const qr = qrPath(st.qr);
+        page.drawSvgPath(qr.d, { x, y: top, scale: side / qr.size, color: BLACK });
+      }
+      const lines = footerLines(counter.pages);
+      const first = top - Math.max(0, ((st.qr ? side : 0) - lines.length * lineH(SIZE.small)) / 2) - SIZE.small;
+      lines.forEach((l, i) => page.drawText(l, { x: x + textX, y: first - i * lineH(SIZE.small), size: SIZE.small, font: regular, color: GREY }));
+    },
+  });
+  return blocks;
+}
+
+/** A debt statement or plan as PDF bytes (A4). */
+export async function statementPdf(st: StatementDoc, bytes?: ReceiptAssetBytes): Promise<Uint8Array> {
+  const [regularBytes, boldBytes, logoBytes] = bytes ?? (await loadReceiptAssets());
+  const doc = await PDFDocument.create();
+  doc.registerFontkit(fontkit);
+  const assets: Assets = {
+    regular: await doc.embedFont(regularBytes, { subset: true }),
+    bold: await doc.embedFont(boldBytes, { subset: true }),
+    logo: await doc.embedPng(logoBytes),
+  };
+  doc.setTitle(st.docTitle);
+  doc.setCreator('Dreda');
+  doc.setProducer('Dreda');
+  const counter = { pages: 1 };
+  flowA4(doc, statementLayout(st, assets, A4.column, counter), st.name, assets, counter);
   return doc.save();
 }
 

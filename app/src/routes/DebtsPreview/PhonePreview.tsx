@@ -213,6 +213,7 @@ export function PhonePreview({ screen }: { screen: string }) {
       onArchive={noop}
       initialDetails={screen === 'D03b'}
       initialMenu={screen === 'D03M'}
+      onExport={() => {}}
     />
   );
 }

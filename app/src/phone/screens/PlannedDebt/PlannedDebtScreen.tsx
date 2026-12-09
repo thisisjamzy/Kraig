@@ -13,8 +13,9 @@
 //     on it with one choice for all).
 // The data and the writes are src/logic/plannedDebtDetail.
 
+import { loadReceiptAssets } from '@/src/logic/planningBucket/receiptPdf';
 import { useState } from 'react';
-import { Check, ChevronDown, ChevronRight, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Download, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { useLogic, SAVE_ERROR, type Funded } from '@/src/logic/plannedDebtDetail/useLogic';
 import { useInterestFields } from '@/src/logic/debtForm/interestFields';
 import { isoDay, fromIso } from '@/src/logic/debtForm/interestFields';
@@ -64,7 +65,15 @@ export function PlannedDebtView({ v, initialSheet = null, initialStep = null }: 
   if (step === 'unfunded') return <UnfundedStep v={v} onBack={() => setStep(null)} />;
 
   const more = (
-    <button type="button" className={styles.circle} aria-label="More" onClick={() => setSheet('menu')}>
+    <button
+      type="button"
+      className={styles.circle}
+      aria-label="More"
+      onClick={() => {
+        setSheet('menu');
+        void loadReceiptAssets().catch(() => undefined);
+      }}
+    >
       <MoreHorizontal size={20} />
     </button>
   );
@@ -216,6 +225,16 @@ export function PlannedDebtView({ v, initialSheet = null, initialStep = null }: 
         <Modal sheet title={debt.name} onClose={() => setSheet(null)}>
           <div className={styles.menu}>
             {v.planned && <MenuRow icon={<Pencil size={18} />} tone="purple" title="Edit plan" sub="Amount, date, wallet, how sure, interest" onClick={() => setSheet('edit')} />}
+            <MenuRow
+              icon={<Download size={18} />}
+              tone="blue"
+              title="Export as PDF"
+              sub="The plan and what it pays for"
+              onClick={() => {
+                setSheet(null);
+                void v.exportPdf();
+              }}
+            />
             <MenuRow icon={<Trash2 size={18} />} tone="grey" title="Delete plan" sub="Removes the plan and its income line" onClick={() => setSheet('delete')} />
             <button type="button" className={styles.cancel} onClick={() => setSheet(null)}>
               Cancel
