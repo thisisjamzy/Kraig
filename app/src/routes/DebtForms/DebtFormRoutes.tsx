@@ -7,17 +7,32 @@
 // a debt page on wide screens they show as a side peek instead (PanelHost).
 // They save through src/shared/firestore/debtWrites.ts.
 
-import { DebtFormScreen } from '@/src/screens/DebtForms/DebtFormScreen';
+import dynamic from 'next/dynamic';
+import { DeviceSplit } from '@/src/shared/device/DeviceSplit';
+import { DebtNewScreen } from '@/src/phone/screens/DebtNew/DebtNewScreen';
+import { DebtEditScreen } from '@/src/phone/screens/DebtEdit/DebtEditScreen';
+import { PlanDebtScreen } from '@/src/phone/screens/PlanDebt/PlanDebtScreen';
+import type { DebtDirection } from '@/src/shared/firestore/types';
 import { PlanFormScreen } from '@/src/screens/DebtForms/PlanFormScreen';
 import { RepaymentFormScreen } from '@/src/screens/DebtForms/RepaymentFormScreen';
 import { ScheduleFormScreen } from '@/src/screens/DebtForms/ScheduleFormScreen';
 
-export function NewDebtRoute() {
-  return <DebtFormScreen debtId={null} />;
+// New debt, Edit debt and Plan a debt: the phone steps (brief "Debts
+// rebuild", Phase 4) under 768px; the web forms from 768px up until the
+// web rebuild (Phase 8).
+const DebtFormScreen = dynamic(() => import('@/src/screens/DebtForms/DebtFormScreen').then((m) => m.DebtFormScreen), { ssr: false });
+const PlanDebtForm = dynamic(() => import('@/src/forms/PlanDebtForm/PlanDebtForm').then((m) => m.PlanDebtForm), { ssr: false });
+
+export function NewDebtRoute({ direction = 'owe' }: { direction?: DebtDirection }) {
+  return <DeviceSplit phone={<DebtNewScreen direction={direction} />} web={<DebtFormScreen debtId={null} />} />;
 }
 
 export function EditDebtRoute({ debtId }: { debtId: string }) {
-  return <DebtFormScreen debtId={debtId} />;
+  return <DeviceSplit phone={<DebtEditScreen debtId={debtId} />} web={<DebtFormScreen debtId={debtId} />} />;
+}
+
+export function PlanDebtRoute() {
+  return <DeviceSplit phone={<PlanDebtScreen />} web={<PlanDebtForm />} />;
 }
 
 export function DebtPlanRoute({ debtId }: { debtId: string }) {

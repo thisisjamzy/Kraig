@@ -6,6 +6,8 @@
 
 import { DebtsListView } from '@/src/phone/screens/DebtsList/DebtsListScreen';
 import { DebtDetailView } from '@/src/phone/screens/DebtDetail/DebtDetailScreen';
+import { DebtNewScreen } from '@/src/phone/screens/DebtNew/DebtNewScreen';
+import { PlanDebtScreen } from '@/src/phone/screens/PlanDebt/PlanDebtScreen';
 import { debtsPage, type DebtFigures } from '@/src/viewmodels/debtsPage';
 import { debtDetailPage, type DetailInput } from '@/src/viewmodels/debtDetailPage';
 import { formatMoney } from '@/src/widgets/Money/Money';
@@ -72,6 +74,12 @@ const href = () => '#';
 const noop = async () => {};
 
 export function PhonePreview({ screen }: { screen: string }) {
+  // The forms (Phase 4) on their own logic, signed out: empty fields.
+  const form = /^D04(P?)-([1-4])$/.exec(screen);
+  if (form) {
+    const step = Number(form[2]) as 1 | 2 | 3 | 4;
+    return form[1] ? <PlanDebtScreen initialStep={step} /> : <DebtNewScreen direction="owe" initialStep={step} />;
+  }
   if (screen === 'D01b') return <DebtsListView page={debtsPage([], today, formatMoney)} />;
   if (screen.startsWith('D01')) {
     const tab = screen === 'D01c' ? 'owed' : screen === 'D01d' ? 'planned' : 'owe';
