@@ -17,8 +17,16 @@ import { toDisplay, round2 } from '@/src/shared/firestore/currency';
 import { setDebtArchived } from '@/src/shared/firestore/debtWrites';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import type { FirestoreDebt, FirestoreRepayment, DebtPriority } from '@/src/shared/firestore/types';
+import { useAccounts } from '@/src/shared/firestore/queries';
+import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
+import { storedFundingIn } from '@/src/shared/budget/funding';
+import { paidFromKey, paidFromLabel, useIncomeLines } from '@/src/logic/debtForm/planFields';
+import { formatMoney } from '@/src/widgets/Money/Money';
+import { closedRows, debtsPage, upcomingRepayments, type ClosedKind } from '@/src/viewmodels/debtsPage';
+import { debtFiguresOf } from './figures';
 
 const PRIORITY_ORDER: DebtPriority[] = ['high', 'medium', 'low'];
+const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
 export function useLogic() {
   const { user } = useFirebaseUser();
@@ -221,12 +229,51 @@ export function useLogic() {
   const borrowedThisYear = round2(thisYear.reduce((s, m) => s + m.borrowed, 0));
   const repaidThisYear = round2(thisYear.reduce((s, m) => s + m.repaid, 0));
 
+  // The phone list (brief "Debts rebuild", Phase 3): each debt's figures
+  // today with interest, then the page (src/viewmodels/debtsPage.ts).
+  const { data: accounts } = useAccounts();
+  const incomeLines = useIncomeLines();
+  const plannedDocs = debtDocs.filter((d) => d.status === 'planned' && d.incomeLineId);
+  const anyMonth = plannedDocs.length ? monthOf(new Date()) : null;
+  const budget = useMonthBudget(anyMonth);
+  const today = useMemo(() => new Date(), []);
+  const figures = useMemo(() => {
+    const paidFrom = (debt: FirestoreDebt, scheduledId: string | null) => {
+      const from = scheduledId
+        ? debt.paymentPlan.scheduled?.find((x) => x.id === scheduledId)?.paidFrom
+        : debt.paymentPlan.type === 'recurring'
+          ? debt.paymentPlan.recurring?.paidFrom
+          : null;
+      return from ? paidFromLabel(paidFromKey(from), accounts, incomeLines) : null;
+    };
+    // How many baskets a planned debt pays for, in its expected month.
+    const basketsFor = (debt: FirestoreDebt) => {
+      if (debt.status !== 'planned' || !debt.incomeLineId) return 0;
+      const month = monthOf(debt.expectedDate?.toDate() ?? today);
+      const baskets = new Set<string>();
+      for (const b of budget.buckets) {
+        for (const item of budget.itemsByBucket[b.id] ?? []) {
+          if (storedFundingIn(item, month, b).some((f) => f.lineId === debt.incomeLineId)) baskets.add(b.id);
+        }
+      }
+      return baskets.size;
+    };
+    return debtDocs.map((d) => debtFiguresOf(d, repaymentsByDebt[d.id] ?? null, ctx, today, { paidFrom, paysForBaskets: basketsFor(d) }));
+  }, [debtDocs, repaymentsByDebt, ctx, today, accounts, incomeLines, budget.buckets, budget.itemsByBucket]);
+  const page = useMemo(() => debtsPage(figures, today, formatMoney), [figures, today]);
+  const upcoming = useMemo(() => upcomingRepayments(figures, today), [figures, today]);
+  const closed = (kind: ClosedKind) => closedRows(figures, kind);
+
   async function archiveDebt(id: string) {
     if (!uid) return;
     await setDebtArchived(uid, id, true);
   }
 
   return {
+    /** The phone list (D01, D01L, D16). */
+    page,
+    upcoming,
+    closed,
     /** Planned (not received) debts, soonest first. */
     planned: planned.filter((d) => d.status === 'planned'),
     /** Planned debts that did not happen, kept with what was tied to them. */

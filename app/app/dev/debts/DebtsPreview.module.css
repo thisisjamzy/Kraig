@@ -1,0 +1,39 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 24px 16px 80px;
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-body);
+}
+.page section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.ringText {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ringMono {
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+}
+.heroPct {
+  font-family: var(--font-family-heading);
+  font-size: 32px;
+  font-weight: 700;
+}
+.heroSub {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}

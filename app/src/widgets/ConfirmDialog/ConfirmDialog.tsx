@@ -49,7 +49,7 @@ export function ConfirmDialog({
   const locked =
     typeToConfirm !== undefined && typed.trim() !== typeToConfirm.trim();
   return (
-    <Modal title={title} onClose={onCancel}>
+    <Modal title={title} onClose={onCancel} centred>
       <p className={styles.message}>{message}</p>
       {choices && choices.length > 0 && (
         <div

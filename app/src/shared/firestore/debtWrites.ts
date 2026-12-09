@@ -10,6 +10,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   query,
   runTransaction,
@@ -22,7 +23,9 @@ import { getFirebaseFirestore } from '@/src/shared/config/firebaseClient';
 import { debtActivityRef, debtRef, repaymentsRef, transactionsRef } from './refs';
 import { fromStored, toStored } from './storedDates';
 import type { CurrencyContext } from './currency';
-import type { DebtPaidFrom, DebtPriority, FirestoreDebt, FirestoreDebtPaymentPlan } from './types';
+import type { DebtPaidFrom, DebtPriority, FirestoreDebt, FirestoreDebtInterest, FirestoreDebtPaymentPlan, FirestoreRepayment } from './types';
+import { storedInterest, syncDebtInterest, type DebtInterestInput } from './aggregation';
+import { debtFigures, interestTermsOf } from '@/src/shared/debt/interest';
 import type { WalletChange } from '@/src/shared/debt/walletEffect';
 import {
   runDeleteDebt,
@@ -74,11 +77,42 @@ export async function changeDebtWalletEffect(
   ctx: CurrencyContext,
   format?: (n: number) => string
 ): Promise<RunResult> {
-  return runWalletChange(debtLedgerStore(uid), { debtId, change, ctx, now: new Date(), changeId: crypto.randomUUID(), uid, format });
+  const result = await runWalletChange(debtLedgerStore(uid), { debtId, change, ctx, now: new Date(), changeId: crypto.randomUUID(), uid, format });
+  await syncInterestIfAny(uid, debtId);
+  return result;
 }
 
 export async function undoDebtChange(uid: string, debtId: string, changeId: string): Promise<void> {
   await undoWalletChange(debtLedgerStore(uid), { debtId, changeId, undoId: crypto.randomUUID(), now: new Date(), uid });
+  await syncInterestIfAny(uid, debtId);
+}
+
+/** A changed amount or date changes the interest: work it out again (only a debt with interest). */
+async function syncInterestIfAny(uid: string, debtId: string): Promise<void> {
+  const snap = await getDoc(debtRef(uid, debtId));
+  if (snap.exists() && interestTermsOf(snap.data())) await syncDebtInterest(uid, debtId);
+}
+
+const RATE_WORD: Record<FirestoreDebtInterest['ratePeriod'], string> = { year: 'a year', month: 'a month', week: 'a week', day: 'a day' };
+const interestText = (i: FirestoreDebtInterest | null | undefined) =>
+  !i || !(i.rate > 0) ? 'None' : `${i.rate}% ${RATE_WORD[i.ratePeriod]}, ${i.method === 'compound' ? `compound ${i.compounding ?? 'monthly'}` : 'simple'}`;
+
+/**
+ * Sets or removes a debt's interest, then works out what is left, the
+ * interest figures and every repayment's split again.
+ */
+export async function updateDebtInterest(uid: string, debtId: string, input: DebtInterestInput | null): Promise<void> {
+  await runTransaction(getFirebaseFirestore(), async (tx) => {
+    const snap = await tx.get(debtRef(uid, debtId));
+    const debt = snap.data();
+    if (!debt) throw new Error('This debt no longer exists.');
+    const interest = storedInterest(input, debt.startDate.toDate());
+    tx.update(debtRef(uid, debtId), { interest, updatedAt: serverTimestamp() });
+    const from = interestText(debt.interest);
+    const to = interestText(interest);
+    if (from !== to) writeDebtActivity(tx, uid, debtId, { kind: 'interest', title: 'Interest changed', changes: [{ label: 'Interest', from, to }] });
+  });
+  await syncDebtInterest(uid, debtId);
 }
 
 export async function deleteDebt(uid: string, debtId: string, ctx: CurrencyContext): Promise<void> {
@@ -211,12 +245,17 @@ export async function setDebtArchived(uid: string, debtId: string, archived: boo
  * payment, so nothing appears in Transactions. Reopen with reopenDebt.
  */
 export async function settleDebt(uid: string, debtId: string, input: { kind: 'forgiven' | 'cancelled'; date: Date; note: string }): Promise<void> {
+  const repayments = (await getDocs(repaymentsRef(uid, debtId))).docs.map((d) => ({ ...(d.data() as FirestoreRepayment), id: d.id }));
   await runTransaction(getFirebaseFirestore(), async (tx) => {
     const snap = await tx.get(debtRef(uid, debtId));
     const debt = snap.data();
     if (!debt) throw new Error('This debt no longer exists.');
     if (debt.status === 'forgiven' || debt.status === 'cancelled') throw new Error('This debt is already settled.');
-    const amount = debt.currentBalance ?? 0;
+    // With interest, what is written off includes the interest added up to
+    // the day it was settled; interest stops there.
+    const amount = interestTermsOf(debt)
+      ? debtFigures(debt, repayments.filter((r) => r.date.toDate() <= input.date), input.date).figures.currentBalance
+      : (debt.currentBalance ?? 0);
     tx.update(debtRef(uid, debtId), {
       status: input.kind,
       currentBalance: 0,

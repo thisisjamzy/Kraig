@@ -7,6 +7,7 @@
 // Pure; tested in test/debtSchedule.test.ts.
 
 import { addPlanInterval, nextPayment, type PlanLike } from './debt';
+import { advance, balanceOf, pay, type InterestState } from './debtInterest';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -29,6 +30,9 @@ export interface ScheduleEvent {
   everything: boolean;
   /** What's owed after it; below zero when set amounts add up to more than the balance. */
   balanceAfter: number;
+  /** How it splits (interest first); all off the loan on a debt with no interest. */
+  toInterest: number;
+  toPrincipal: number;
 }
 
 export interface Schedule {
@@ -37,6 +41,10 @@ export interface Schedule {
   amountOf: Map<string, number>;
   /** How far the scheduled repayments go past what's owed (0 when they don't). */
   overBy: number;
+  /** The day the last payment clears it; null when the plan never does. */
+  paidOffOn: Date | null;
+  /** Interest the plan still pays, to the day it is paid off. */
+  interestToPay: number;
 }
 
 /**
@@ -44,13 +52,48 @@ export interface Schedule {
  * gone; scheduled repayments always appear (an "Everything left" one after
  * the balance is gone is 0). On the same day, the repeating payment counts
  * first.
+ *
+ * With `interest` (where the debt stands today, from replayDebt), interest
+ * accrues between payments, each payment pays it first, and `balance` is
+ * read from that state instead. A plan that pays less than the interest
+ * never clears it: the schedule stops at `limit` and paidOffOn is null.
  */
-export function repaymentSchedule(balance: number, plan: PlanLike | null, scheduled: ScheduledLike[], limit = 600): Schedule {
+export function repaymentSchedule(
+  balance: number,
+  plan: PlanLike | null,
+  scheduled: ScheduledLike[],
+  limit = 600,
+  interest: InterestState | null = null
+): Schedule {
   const pending = scheduled.filter((s) => !s.recorded).sort((a, b) => dayOf(a.date) - dayOf(b.date) || a.id.localeCompare(b.id));
   const events: ScheduleEvent[] = [];
   const amountOf = new Map<string, number>();
-  let left = r2(balance);
+  let state = interest;
+  let left = state ? balanceOf(state) : r2(balance);
   let lowest = left;
+  let interestToPay = 0;
+  let paidOffOn: Date | null = null;
+
+  // Before a payment on `date`: what is owed then (interest added).
+  const owedOn = (date: Date) => {
+    if (!state) return left;
+    state = advance(state, date);
+    left = r2(balanceOf(state) - Math.max(0, -lowest));
+    return left;
+  };
+  const settle = (date: Date, amount: number): { toInterest: number; toPrincipal: number } => {
+    const before = left;
+    left = r2(left - amount);
+    let split = { toInterest: 0, toPrincipal: amount };
+    if (state) {
+      const paid = pay(state, amount);
+      state = paid.state;
+      split = paid.split;
+      interestToPay = r2(interestToPay + split.toInterest);
+    }
+    if (before > 0.005 && left <= 0.005 && !paidOffOn) paidOffOn = date;
+    return split;
+  };
 
   const first = nextPayment(plan);
   let repeatDate: Date | null = plan && first && plan.amount > 0 ? first.date : null;
@@ -62,9 +105,10 @@ export function repaymentSchedule(balance: number, plan: PlanLike | null, schedu
     const s = pending[i];
     const takeRepeat = repeatDate && left > 0.005 && (!s || dayOf(repeatDate) <= dayOf(s.date));
     if (takeRepeat && repeatDate && plan) {
-      const amount = r2(Math.min(repeatAmount, left));
-      left = r2(left - amount);
-      events.push({ key: `repeat:${repeatCount}`, kind: 'repeating', scheduledId: null, date: repeatDate, amount, everything: false, balanceAfter: left });
+      const owed = owedOn(repeatDate);
+      const amount = r2(Math.min(repeatAmount, owed));
+      const split = settle(repeatDate, amount);
+      events.push({ key: `repeat:${repeatCount}`, kind: 'repeating', scheduledId: null, date: repeatDate, amount, everything: false, balanceAfter: left, ...split });
       repeatCount += 1;
       // After a one-off "next payment" override, the plan resumes on its own date.
       const nextDate: Date = repeatCount === 1 && plan.nextOverride ? plan.nextPaymentDate : addPlanInterval(repeatDate, plan.interval);
@@ -74,20 +118,37 @@ export function repaymentSchedule(balance: number, plan: PlanLike | null, schedu
     }
     if (!s) break;
     const everything = s.amountMode === 'everything';
-    const amount = everything ? r2(Math.max(0, left)) : r2(Math.max(0, s.amount ?? 0));
-    left = r2(left - amount);
+    const owed = owedOn(s.date);
+    const amount = everything ? r2(Math.max(0, owed)) : r2(Math.max(0, s.amount ?? 0));
+    const split = settle(s.date, amount);
     lowest = Math.min(lowest, left);
     amountOf.set(s.id, amount);
-    events.push({ key: `scheduled:${s.id}`, kind: 'scheduled', scheduledId: s.id, date: s.date, amount, everything, balanceAfter: left });
+    events.push({ key: `scheduled:${s.id}`, kind: 'scheduled', scheduledId: s.id, date: s.date, amount, everything, balanceAfter: left, ...split });
     i += 1;
   }
-  return { events, amountOf, overBy: r2(Math.max(0, -lowest)) };
+  return { events, amountOf, overBy: r2(Math.max(0, -lowest)), paidOffOn, interestToPay };
 }
 
 /** The balance expected just before `date`, leaving out one scheduled repayment (the one being edited). */
-export function balanceBefore(balance: number, plan: PlanLike | null, scheduled: ScheduledLike[], date: Date, leaveOut: string | null = null): number {
+export function balanceBefore(
+  balance: number,
+  plan: PlanLike | null,
+  scheduled: ScheduledLike[],
+  date: Date,
+  leaveOut: string | null = null,
+  interest: InterestState | null = null
+): number {
   const others = scheduled.filter((s) => s.id !== leaveOut);
-  const { events } = repaymentSchedule(balance, plan, others);
+  const { events } = repaymentSchedule(balance, plan, others, 600, interest);
+  if (interest) {
+    // Interest up to that day on what the earlier payments leave.
+    let state = interest;
+    for (const e of events) {
+      if (dayOf(e.date) > dayOf(date) || (e.kind === 'scheduled' && dayOf(e.date) === dayOf(date))) break;
+      state = pay(advance(state, e.date), e.amount).state;
+    }
+    return r2(balanceOf(advance(state, date)));
+  }
   let left = balance;
   for (const e of events) {
     if (dayOf(e.date) > dayOf(date) || (e.kind === 'scheduled' && dayOf(e.date) === dayOf(date))) break;
@@ -134,10 +195,12 @@ export function debtNextAndPlan(
   balance: number,
   plan: PlanLike | null,
   scheduled: ScheduledLike[],
-  repeatingSentence: string | null
+  repeatingSentence: string | null,
+  interest: InterestState | null = null
 ): { next: { amount: number; date: Date } | null; planText: string; paysOff: boolean } {
+  if (interest) balance = balanceOf(interest);
   if (balance <= 0.005) return { next: null, planText: plan && plan.isActive && repeatingSentence ? repeatingSentence : 'Not set', paysOff: false };
-  const { events } = repaymentSchedule(balance, plan && plan.isActive ? plan : null, scheduled);
+  const { events } = repaymentSchedule(balance, plan && plan.isActive ? plan : null, scheduled, 600, interest);
   const first = events.find((e) => e.amount > 0.005) ?? null;
   const next = first ? { amount: first.amount, date: first.date } : null;
   if (plan && plan.isActive && repeatingSentence) return { next, planText: repeatingSentence, paysOff: false };
@@ -149,4 +212,36 @@ export function debtNextAndPlan(
     return { next, planText: count === 1 ? `Paid off in full on ${shortDay(last.date)}` : `Paid off by ${shortDay(last.date)}, in ${count} repayments`, paysOff: true };
   }
   return { next, planText: 'Not set', paysOff: false };
+}
+
+export interface BalancePoint {
+  date: Date;
+  balance: number;
+}
+
+export interface BalanceOverTime {
+  /** What has happened: the start, then the balance after each repayment, ending today (solid line). */
+  past: BalancePoint[];
+  /** The plan from today: today, then the balance after each planned payment (dashed line). */
+  plan: BalancePoint[];
+  today: BalancePoint;
+  /** Growing when interest adds more than the plan takes off (or there is no plan). */
+  trend: 'shrinking' | 'growing' | 'flat';
+}
+
+/**
+ * The Balance over time chart (D07, W2): past solid, plan dashed, today
+ * marked, and whether the debt is shrinking or growing.
+ */
+export function balanceOverTime(past: BalancePoint[], today: Date, todayBalance: number, schedule: Schedule, hasInterest: boolean): BalanceOverTime {
+  const now = { date: today, balance: r2(todayBalance) };
+  const history = [...past.filter((p) => dayOf(p.date) <= dayOf(today)), now];
+  const plan = [now, ...schedule.events.filter((e) => e.amount > 0.005).map((e) => ({ date: e.date, balance: r2(Math.max(0, e.balanceAfter)) }))];
+  let trend: BalanceOverTime['trend'] = 'flat';
+  if (todayBalance > 0.005) {
+    const last = plan[plan.length - 1].balance;
+    if (schedule.paidOffOn || (plan.length > 1 && last < todayBalance - 0.005)) trend = 'shrinking';
+    else if (hasInterest) trend = 'growing';
+  }
+  return { past: history, plan, today: now, trend };
 }

@@ -1,271 +1,326 @@
 'use client';
 
-import { SettleDebtSheet, SettledNote, useSettleDebt } from '@/src/widgets/SettleDebt/SettleDebt';
-import sd from '@/src/widgets/SettleDebt/SettleDebt.module.css';
+// The phone debt page (docs/screens/debts/phone D03, D03b to D03f, D03O,
+// D03M): the hero ring, the overdue callout, three tiles, where the money
+// went, Coming up, Recent repayments and Details, with the ... menu.
+// Words per state come from src/viewmodels/debtDetailPage.ts through the
+// shared logic (src/logic/debtDetail/useLogic.ts).
+
 import { useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, Trash2, Pencil } from 'lucide-react';
-import { useLogic } from '@/src/phone/logic/debtDetail/useLogic';
-import { useStrings } from '@/src/strings/useStrings';
-import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
-import { TrendChart } from '@/src/widgets/TrendChart/TrendChart';
+import { useRouter } from 'next/navigation';
+import { Archive, ArrowLeftRight, ChevronDown, ChevronRight, MoreHorizontal, Pencil, X } from 'lucide-react';
+import { useLogic } from '@/src/logic/debtDetail/useLogic';
+import { DebtRing } from '@/src/widgets/Debts/DebtRing';
+import { Modal } from '@/src/widgets/Modal/Modal';
 import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
-import { ScreenHeader } from '@/src/widgets/ScreenHeader/ScreenHeader';
-import { formatAmount } from '@/src/phone/screens/Buckets/BucketsScreen';
-import { debtScheduleRows } from '@/src/logic/debtDetail/schedule';
-import { useAccounts } from '@/src/shared/firestore/queries';
-import styles from '@/src/phone/screens/DebtDetail/DebtDetailScreen.module.css';
-import { styleGuide } from '@/src/styles/tokens/styleGuide';
-import { RecordId } from '@/src/widgets/RecordId/RecordId';
-
-const INTERVAL_LABEL: Record<string, string> = {
-  weekly: 'Weekly',
-  biweekly: 'Bi-weekly',
-  monthly: 'Monthly',
-  yearly: 'Yearly',
-};
-
-const TREND_COLOR: Record<string, string> = {
-  high: 'var(--color-danger)',
-  medium: styleGuide.brand.accent,
-  low: 'var(--color-brand)',
-};
+import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
+import { SettleDebtSheet, useSettleDebt } from '@/src/widgets/SettleDebt/SettleDebt';
+import { formatMoney } from '@/src/widgets/Money/Money';
+import { MenuRow, TopBar, phoneStyles as styles } from '@/src/phone/screens/Debts/parts';
+import type { DetailPage } from '@/src/viewmodels/debtDetailPage';
+import type { DebtFormKind } from '@/src/shared/navigation/debtForms';
 
 export function DebtDetailScreen({ debtId }: { debtId: string }) {
-  const strings = useStrings();
-  const [confirmArchive, setConfirmArchive] = useState(false);
-  const { debt, nextAndPlan, currency, percent, nextPaymentDate, remaining, repayments, trend, archiveDebt, goBack, loading, error } =
-    useLogic(debtId);
+  const router = useRouter();
+  const logic = useLogic(debtId);
+  const { debt, page, loading, error, formHref } = logic;
   const settle = useSettleDebt(debt ?? null);
 
-  const trendColor = TREND_COLOR[debt?.priority ?? 'medium'];
-  const { data: accounts } = useAccounts();
-  const schedule = debtScheduleRows(debt ?? null, (p) =>
-    !p ? null : p.kind === 'account' ? (accounts.find((a) => a.id === p.accountId)?.name ?? 'An account') : p.kind === 'anyIncome' ? 'Any income' : p.kind === 'savings' ? 'Savings' : 'Income'
+  if (loading || error || !debt || !page) {
+    return (
+      <div className={styles.page}>
+        <TopBar title={debt?.name ?? 'Debt'} fallback="/debts" />
+        <ScreenState loading={loading} error={error ? 'Could not load this debt.' : !loading ? 'This debt could not be found.' : null} onRetry={() => router.refresh()} />
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <DebtDetailView
+        debtId={debtId}
+        name={debt.name}
+        page={page}
+        formHref={formHref}
+        canSettle={settle.canSettle}
+        onSettle={settle.start}
+        onReopen={logic.reopen}
+        onArchive={logic.archive}
+      />
+      <SettleDebtSheet s={settle} remaining={page.hero.headlineAmount ?? 0} currency={logic.currency} />
+    </>
   );
-  const shortDay = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+/** The page itself, from its page model (also on /dev/debts with sample data). */
+export function DebtDetailView({
+  debtId,
+  name,
+  page,
+  formHref,
+  canSettle,
+  onSettle,
+  onReopen,
+  onArchive,
+  initialDetails = false,
+  initialMenu = false,
+}: {
+  debtId: string;
+  name: string;
+  page: DetailPage;
+  formHref: (kind: DebtFormKind, debtId?: string | null, params?: Record<string, string>) => string;
+  canSettle: boolean;
+  onSettle: () => void;
+  onReopen: () => Promise<void>;
+  onArchive: () => Promise<void>;
+  initialDetails?: boolean;
+  initialMenu?: boolean;
+}) {
+  const [menu, setMenu] = useState(initialMenu);
+  const [archiving, setArchiving] = useState(false);
+  const [details, setDetails] = useState(initialDetails);
+  const [busy, setBusy] = useState(false);
+  const debt = { name };
+
+  const more = (
+    <button type="button" className={styles.circle} onClick={() => setMenu(true)} aria-label="More">
+      <MoreHorizontal size={20} />
+    </button>
+  );
+
+  const { hero, actions, tiles, where, comingUp, recent, callout } = page;
+  const tileHref = (to: 'interest' | 'schedule' | 'plan' | null) => (to === 'interest' ? formHref('edit', debtId) : to ? formHref('plan', debtId) : null);
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await action();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className={styles.page}>
-      <ScreenHeader
-        left={
-          <button type="button" className={styles.backButton} onClick={goBack} aria-label={strings.debtDetail.backLabel}>
-            <ChevronLeft size={18} strokeWidth={2} />
-          </button>
-        }
-        title={strings.debtDetail.headerTitle}
-        right={
-          debt && (
-            <>
-              <Link href={`/debts/${debtId}/edit`} className={styles.editButton} aria-label={strings.debtDetail.editDebt}>
-                <Pencil size={14} strokeWidth={1.75} />
-              </Link>
-              <button
-                type="button"
-                className={styles.archiveButton}
-                onClick={() => setConfirmArchive(true)}
-                aria-label={strings.debtDetail.archiveDebt}
-              >
-                <Trash2 size={14} strokeWidth={1.75} />
-              </button>
-            </>
-          )
-        }
-      />
+      <TopBar title={debt.name} fallback="/debts" right={more} />
 
-      {debt && <p className={styles.debtName}>{debt.name}</p>}
-
-      <ScreenState loading={loading} error={error} />
-
-      {!loading && !error && debt && (
-        <>
-          <div className={styles.badgeRow}>
-            <span className={styles.typeBadge}>
-              {debt.debtType === 'cash' ? strings.debtDetail.typeCash : strings.debtDetail.typeExisting}
-            </span>
-            <span className={`${styles.priorityBadge} ${styles[`priorityBadge_${debt.priority}`]}`}>
-              {strings.buckets[debt.priority === 'high' ? 'priorityHigh' : debt.priority === 'medium' ? 'priorityMedium' : 'priorityLow']}
-            </span>
+      {callout && (
+        <section className={styles.callout} role="status">
+          <p>{callout.text}</p>
+          <div className={styles.calloutActions}>
+            <Link href={formHref('repay', debtId, { amount: String(callout.amount) })} className={styles.primary}>
+              Record it
+            </Link>
+            <Link href={formHref('plan', debtId)} className={styles.amberLink}>
+              Move the date
+            </Link>
           </div>
+        </section>
+      )}
 
-          <SettledNote debt={debt} s={settle} currency={currency} />
-          <div className={styles.balanceCard}>
-            <p className={styles.balanceHeadline}>
-              {formatAmount(remaining)} {currency}
-            </p>
-            <div className={styles.track}>
-              <div className={styles.fill} style={{ width: `${percent}%` }} />
-            </div>
-            <div className={styles.amountRow}>
-              <span>
-                {strings.debtDetail.principalLabel}:{' '}
-                <span className={styles.amountValue}>
-                  {formatAmount(debt.principalAmount)} {currency}
-                </span>
-              </span>
-              <span>
-                {strings.debtDetail.repaidLabel}:{' '}
-                <span className={styles.amountValue}>
-                  {formatAmount(debt.totalRepaid)} {currency} ({percent}%)
-                </span>
-              </span>
-            </div>
-          </div>
+      <section className={styles.hero} aria-label="Progress">
+        <DebtRing size={168} share={hero.share} state={hero.ring} label={`${hero.percent} ${hero.centre}`}>
+          <span className={styles.heroPercent}>{hero.percent}</span>
+          <span className={styles.heroCentre}>{hero.centre}</span>
+        </DebtRing>
+        <p className={styles.heroHeadline}>{hero.headlineAmount !== null ? `${formatMoney(hero.headlineAmount)} ${hero.headlineUnit}` : hero.headline}</p>
+        <p className={styles.heroSub}>{hero.sub}</p>
+        <div className={styles.buttons} data-one={actions.primary ? undefined : true}>
+          {actions.primary?.action === 'repay' && (
+            <Link href={formHref('repay', debtId)} className={styles.primary}>
+              {actions.primary.label}
+            </Link>
+          )}
+          {actions.primary?.action === 'repayments' && (
+            <button type="button" className={styles.primary} onClick={() => document.getElementById('recent')?.scrollIntoView({ behavior: 'smooth' })}>
+              {actions.primary.label}
+            </button>
+          )}
+          {actions.secondary.action === 'plan' && (
+            <Link href={formHref('plan', debtId)} className={styles.tonal}>
+              {actions.secondary.label}
+            </Link>
+          )}
+          {actions.secondary.action === 'archive' && (
+            <button type="button" className={styles.tonal} onClick={() => setArchiving(true)}>
+              {actions.secondary.label}
+            </button>
+          )}
+          {actions.secondary.action === 'reopen' && (
+            <button type="button" className={styles.tonal} disabled={busy} onClick={() => run(onReopen)}>
+              {busy ? 'Reopening…' : actions.secondary.label}
+            </button>
+          )}
+        </div>
+      </section>
 
-          <div className={styles.planCard}>
-            <div className={styles.sectionTitleRow}>
-              <p className={styles.sectionTitle}>{strings.debtDetail.paymentPlanLabel}</p>
-              <Link href={`/debts/${debtId}/plan`} className={styles.addLink}>
-                {strings.debtDetail.editPlan}
-              </Link>
-            </div>
-            {debt.paymentPlan.type === 'recurring' && debt.paymentPlan.recurring ? (
+      {tiles && (
+        <div className={styles.tiles}>
+          {tiles.map((t) => {
+            const body = (
               <>
-                <div className={styles.planRow}>
-                  <span>{strings.recordRepayment.amountLabel}</span>
-                  <span className={styles.amountValue}>
-                    {formatAmount(debt.paymentPlan.recurring.amount)} {currency}
-                  </span>
-                </div>
-                <div className={styles.planRow}>
-                  <span>{strings.createDebt.recurringIntervalLabel}</span>
-                  <span className={styles.amountValue}>{INTERVAL_LABEL[debt.paymentPlan.recurring.interval]}</span>
-                </div>
-                {nextPaymentDate && (
-                  <div className={styles.planRow}>
-                    <span>{strings.debtDetail.nextPaymentPrefix}</span>
-                    <span className={styles.amountValue}>
-                      {nextPaymentDate.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' })}
-                    </span>
-                  </div>
-                )}
+                <span className={styles.tileLabel}>{t.label}</span>
+                <span className={styles.tileValue} data-amount={t.amount || undefined}>
+                  {t.value}
+                </span>
+                <span className={styles.tileSub} data-late={t.late || undefined}>
+                  {t.sub}
+                </span>
               </>
+            );
+            const href = tileHref(t.to);
+            return href ? (
+              <Link key={t.label} href={href} className={styles.tile}>
+                {body}
+              </Link>
             ) : (
-              <>
-                <div className={styles.planRow}>
-                  <span>{strings.debtDetail.paymentPlanLabel}</span>
-                  <span className={styles.amountValue}>{nextAndPlan?.planText ?? 'Not set'}</span>
-                </div>
-                {nextAndPlan?.next && (
-                  <div className={styles.planRow}>
-                    <span>{strings.debtDetail.nextPaymentPrefix}</span>
-                    <span className={styles.amountValue}>
-                      {formatAmount(nextAndPlan.next.amount)} {currency}, {nextAndPlan.next.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </span>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+              <div key={t.label} className={styles.tile}>
+                {body}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
-          <div className={styles.planCard}>
-            <div className={styles.sectionTitleRow}>
-              <p className={styles.sectionTitle}>Scheduled repayments</p>
-              {remaining > 0 && (
-                <Link href={`/debts/${debtId}/schedule`} className={styles.addLink}>
-                  Plan a repayment
+      {where && (
+        <section className={styles.card} aria-label="Where the money went">
+          <h2 className={styles.whereTitle}>{where.title}</h2>
+          {where.lines.map((l) => (
+            <div key={l.label} className={styles.dotRow}>
+              <span className={styles.dot} data-tone={l.tone} aria-hidden />
+              <span>{l.label}</span>
+              <span>{formatMoney(l.amount)}</span>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {page.noPlan && (
+        <section className={styles.noPlan}>
+          <h3>No plan yet</h3>
+          <p className={styles.label}>Set one up to see when this is paid off and what is coming.</p>
+          <Link href={formHref('plan', debtId)} className={styles.tonal}>
+            Set a plan
+          </Link>
+        </section>
+      )}
+
+      {comingUp.length > 0 && (
+        <section aria-label="Coming up">
+          <div className={styles.sectionHead}>
+            <h2 className={styles.sectionTitle}>Coming up</h2>
+          </div>
+          <div className={styles.band} style={{ marginTop: 'var(--space-md)' }}>
+            {comingUp.map((c) => (
+              <Link
+                key={c.key}
+                href={c.scheduledId ? formHref('schedule', debtId, { scheduled: c.scheduledId }) : c.late ? formHref('repay', debtId, { amount: String(c.amount) }) : formHref('plan', debtId)}
+                className={styles.row}
+              >
+                <span className={styles.rowText}>
+                  <span className={styles.rowName}>{c.date}</span>
+                  {c.line && (
+                    <span className={styles.rowLine} data-late={c.late || undefined}>
+                      {c.line}
+                    </span>
+                  )}
+                </span>
+                <span className={styles.rowAmount}>{formatMoney(c.amount)}</span>
+                <ChevronRight size={18} className={styles.chevron} />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {recent.length > 0 && (
+        <section id="recent" aria-label="Recent repayments">
+          <div className={styles.sectionHead}>
+            <h2 className={styles.sectionTitle}>{page.owed ? 'Recent money received' : 'Recent repayments'}</h2>
+          </div>
+          <div className={styles.band} style={{ marginTop: 'var(--space-md)' }}>
+            {recent.map((r) => (
+              <div key={r.id} className={styles.row}>
+                <span className={styles.rowText}>
+                  <span className={styles.rowName}>{r.date}</span>
+                  <span className={styles.rowLine}>{r.line}</span>
+                </span>
+                <span className={styles.rowAmount}>{formatMoney(r.amount)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className={styles.details}>
+        <button type="button" className={styles.detailsHead} aria-expanded={details} onClick={() => setDetails((v) => !v)}>
+          <span>
+            <strong>Details</strong>
+            {!details && <span className={styles.label}>{page.owed ? 'Who, wallet, dates, notes' : 'Lender, wallet, dates, notes'}</span>}
+          </span>
+          <ChevronDown size={20} style={{ transform: details ? 'rotate(180deg)' : undefined }} />
+        </button>
+        {details &&
+          page.details.map((d) => (
+            <div key={d.label} className={styles.detailRow} data-block={d.block || undefined}>
+              <span>{d.label}</span>
+              <span className={d.mono ? styles.mono : undefined}>{d.value}</span>
+              {d.change && (
+                <Link href={formHref('wallet', debtId)} className={styles.link}>
+                  Change
                 </Link>
               )}
             </div>
-            {schedule.scheduled.length ? (
-              schedule.scheduled.map((r) => (
-                <Link
-                  key={r.id}
-                  href={r.recorded ? `/debts/${debtId}` : r.budgetLine ? `/debts/${debtId}/schedule?scheduled=${r.id}` : `/debts/${debtId}/repay?amount=${r.amount}&scheduled=${r.id}`}
-                  className={styles.planRow}
-                >
-                  <span>
-                    {shortDay(r.date)} · {r.recorded ? 'Recorded' : r.everything ? 'Everything left' : 'Scheduled'}
-                    {r.from ? ` · ${r.from}` : ''}
-                  </span>
-                  <span className={styles.amountValue}>
-                    {formatAmount(r.amount)} {currency}
-                  </span>
-                </Link>
-              ))
-            ) : (
-              <p className={styles.emptyText}>A one-off repayment on a date, for a set amount or everything left.</p>
+          ))}
+      </section>
+
+      {menu && (
+        <Modal sheet title={debt.name} onClose={() => setMenu(false)}>
+          <div className={styles.menu}>
+            <MenuRow href={formHref('edit', debtId)} icon={<Pencil size={18} />} tone="purple" title="Edit debt" sub={page.owed ? 'Name, amount, interest, who, notes' : 'Name, amount, interest, lender, notes'} />
+            <MenuRow href={formHref('wallet', debtId)} icon={<ArrowLeftRight size={18} />} tone="blue" title="Change how it affects your wallets" sub={page.owed ? 'Left a wallet, or record only' : 'Came into a wallet, or record only'} />
+            {canSettle && (
+              <MenuRow
+                icon={<X size={18} />}
+                tone="amber"
+                title={page.owed ? 'Forgive what is left' : 'Cancelled by the lender'}
+                sub="Write off what is left. No money moves."
+                onClick={() => {
+                  setMenu(false);
+                  onSettle();
+                }}
+              />
             )}
-            {schedule.overBy > 0 && (
-              <p className={styles.emptyText}>
-                These add up to {formatAmount(schedule.overBy)} {currency} more than what you owe.
-              </p>
-            )}
+            <MenuRow
+              icon={<Archive size={18} />}
+              tone="grey"
+              title="Archive"
+              sub="Hide it from your lists. History stays."
+              onClick={() => {
+                setMenu(false);
+                setArchiving(true);
+              }}
+            />
+            <button type="button" className={styles.cancel} onClick={() => setMenu(false)}>
+              Cancel
+            </button>
           </div>
-
-          {schedule.upcoming.length > 0 && (
-            <div className={styles.planCard}>
-              <p className={styles.sectionTitle}>Upcoming repayments</p>
-              {schedule.upcoming.map((u) => (
-                <div key={u.key} className={styles.planRow}>
-                  <span>
-                    {shortDay(u.date)} · {u.kind === 'repeating' ? 'Repeating plan' : 'Scheduled'}
-                  </span>
-                  <span className={styles.amountValue}>
-                    {formatAmount(u.amount)} {currency}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {trend.length > 0 && (
-            <div className={styles.trendCard}>
-              <p className={styles.sectionTitle}>{strings.debtDetail.trendTitle}</p>
-              <TrendChart points={trend.map((point) => ({ label: point.label, value: point.balance }))} color={trendColor} />
-            </div>
-          )}
-
-          <div className={styles.sectionTitleRow}>
-            <h2 className={styles.sectionTitle}>{strings.debtDetail.repaymentHistory}</h2>
-            <Link href={`/debts/${debtId}/repay`} className={styles.addLink}>
-              {strings.debtDetail.recordRepayment}
-            </Link>
-          </div>
-
-          {repayments.length === 0 ? (
-            <p className={styles.emptyText}>{strings.debtDetail.emptyRepayments}</p>
-          ) : (
-            <div className={styles.list}>
-              {repayments.map((repayment) => (
-                <div key={repayment.id} className={styles.repaymentRow}>
-                  <div className={styles.repaymentTopRow}>
-                    <span className={styles.repaymentDate}>
-                      {repayment.date.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' })}
-                    </span>
-                    <span className={styles.repaymentAmount}>
-                      {formatAmount(repayment.amount)} {currency}
-                    </span>
-                  </div>
-                  {repayment.notes && <p className={styles.repaymentMeta}>{repayment.notes}</p>}
-                  <p className={styles.repaymentMeta}>
-                    {repayment.transactionId ? strings.debtDetail.linkedToWallet : strings.debtDetail.notLinked}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
+        </Modal>
       )}
 
-      {debt && settle.canSettle && (
-        <button type="button" className={sd.action} onClick={settle.start}>
-          {settle.label}
-        </button>
-      )}
-      <RecordId value={debt?.ref} />
-      <SettleDebtSheet s={settle} remaining={remaining} currency={currency} />
-      {confirmArchive && (
+      {archiving && (
         <ConfirmDialog
-          title={strings.buckets.archiveDebtConfirmTitle}
-          message={strings.buckets.archiveDebtConfirmMessage}
-          confirmLabel={strings.debtDetail.archiveDebt}
-          cancelLabel={strings.common.cancel}
-          onConfirm={() => {
-            setConfirmArchive(false);
-            archiveDebt();
+          title={`Archive ${debt.name}?`}
+          message="It leaves your lists. Its history stays, and you can bring it back from Archived."
+          confirmLabel="Archive"
+          cancelLabel="Cancel"
+          tone="neutral"
+          onConfirm={async () => {
+            setArchiving(false);
+            await onArchive();
           }}
-          onCancel={() => setConfirmArchive(false)}
+          onCancel={() => setArchiving(false)}
         />
       )}
     </div>

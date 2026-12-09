@@ -606,3 +606,29 @@ describe('users/{uid}', () => {
     await assertFails(setDoc(doc(db, 'users', ARCHIVED_UID, 'private', 'pin'), { pinHash: 'y' }));
   });
 });
+
+describe('debt repayments', () => {
+  const path = ['users', ACTIVE_UID, 'debts', 'debt1', 'repayments', 'rep1'] as const;
+  beforeEach(async () => {
+    await seedActiveUser(ACTIVE_UID);
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), ...path), { debtId: 'debt1', amount: 75000, notes: '', transactionId: null, toInterest: 6400, toPrincipal: 68600 });
+    });
+  });
+
+  it('allows the interest split to be worked out again', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    await assertSucceeds(updateDoc(doc(db, ...path), { toInterest: 5000, toPrincipal: 70000 }));
+  });
+
+  it('never allows the amount to change', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    await assertFails(updateDoc(doc(db, ...path), { amount: 1 }));
+  });
+
+  it('lets its own user delete it (Undo, Delete repayment), and nobody else', async () => {
+    await seedActiveUser(OTHER_UID);
+    await assertFails(deleteDoc(doc(testEnv.authenticatedContext(OTHER_UID).firestore(), ...path)));
+    await assertSucceeds(deleteDoc(doc(testEnv.authenticatedContext(ACTIVE_UID).firestore(), ...path)));
+  });
+});

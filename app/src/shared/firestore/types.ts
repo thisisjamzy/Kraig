@@ -966,6 +966,22 @@ export interface FirestoreScheduledRepayment {
   repaymentId: string | null;
 }
 
+/**
+ * Interest on a debt (brief "Debts rebuild", 9 Dec 2026). The maths is in
+ * src/viewmodels/debtInterest.ts. Absent or null: no interest, and the
+ * debt behaves exactly as it always did.
+ */
+export interface FirestoreDebtInterest {
+  /** 12 means 12 %. */
+  rate: number;
+  ratePeriod: 'year' | 'month' | 'week' | 'day';
+  method: 'simple' | 'compound';
+  /** Only for compound; null otherwise. */
+  compounding: 'daily' | 'weekly' | 'monthly' | 'yearly' | null;
+  /** When interest starts; the debt's start date unless set. */
+  startDate: Timestamp;
+}
+
 export interface FirestoreDebtPaymentPlan {
   type: 'none' | 'recurring';
   recurring?: FirestoreDebtRecurringPlan;
@@ -1010,8 +1026,19 @@ export interface FirestoreDebt {
   // recordRepayment's own accountId, independent of this field).
   accountId: string | null;
   principalAmount: number;
-  currentBalance: number; // denormalized: principalAmount - totalRepaid
+  // denormalized: what is left, principalAmount + interestAccrued - totalRepaid
+  // (interest added up to the day of the last repayment write)
+  currentBalance: number;
   totalRepaid: number; // denormalized
+  // Interest (9 Dec 2026). Absent on older debts: no interest, interest
+  // accrued and paid 0, loan repaid = totalRepaid (src/shared/debt/interest.ts).
+  // The three figures are recalculated with every repayment write.
+  interest?: FirestoreDebtInterest | null;
+  interestAccrued?: number;
+  interestPaid?: number;
+  principalRepaid?: number;
+  // The day those figures (and currentBalance) were worked out to.
+  interestAsOf?: Timestamp | null;
   currency: string;
   priority: DebtPriority;
   startDate: Timestamp;
@@ -1077,6 +1104,13 @@ export interface FirestoreRepayment {
   method: 'manual' | 'planned';
   notes: string;
   transactionId: string | null; // always set for a 'cash' debt, optional for 'existing'
+  // How it split, interest first (9 Dec 2026). Absent on older repayments:
+  // all of it off the loan. Rewritten when an earlier repayment changes.
+  toInterest?: number;
+  toPrincipal?: number;
+  // What the repeating plan was before this repayment moved it on, so
+  // undo or delete can put it back. Absent: nothing to restore.
+  planBefore?: { nextPaymentDate: Timestamp; nextOverride: { amount: number; date: Timestamp } | null; isActive: boolean } | null;
   createdAt?: Timestamp;
 }
 

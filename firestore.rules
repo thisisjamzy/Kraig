@@ -253,17 +253,20 @@ service cloud.firestore {
         // planDeleteDebt), together with its borrowing transaction.
         allow delete: if activeUser() && request.auth.uid == uid;
 
-        // Repayment history — never deleted, same "archive/append, don't
-        // erase" convention as the ledger's own transactions/transfers. The
-        // one edit: linking (or unlinking) the transaction that paid it,
-        // when the debt's wallet effect changes.
+        // Repayment history. Two edits: linking (or unlinking) the
+        // transaction that paid it, when the debt's wallet effect changes,
+        // and its interest split, worked out again when an earlier
+        // repayment or the interest terms change (9 Dec 2026). Deleted
+        // only by Undo or Delete repayment (aggregation.ts's
+        // deleteRepayment), which works the debt's figures out again in the
+        // same transaction and logs it in the activity.
         match /repayments/{repaymentId} {
           allow read: if activeUser() && request.auth.uid == uid;
           allow create: if activeUser() && request.auth.uid == uid
             && request.resource.data.amount is number;
           allow update: if activeUser() && request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['transactionId']);
-          allow delete: if false;
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['transactionId', 'toInterest', 'toPrincipal']);
+          allow delete: if activeUser() && request.auth.uid == uid;
         }
 
         // The activity log. Entries are appended; the only edit marks one

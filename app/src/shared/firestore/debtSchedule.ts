@@ -23,6 +23,7 @@ import { recalcBucketTotals, recordRepayment, syncLinkedItemPayment } from './ag
 import { writeDebtActivity } from './debtWrites';
 import type { CurrencyContext } from './currency';
 import { repaymentSchedule, type ScheduledLike } from '../../viewmodels/debtSchedule';
+import { interestTermsOf, stateFromStored } from '../debt/interest';
 import type { PlanLike } from '../../viewmodels/debt';
 import type { DebtPaidFrom, DebtPriority, FirestoreDebt, FirestoreScheduledRepayment, ItemAutomation, Priority } from './types';
 import { guardWrite } from './writeGuard';
@@ -123,7 +124,8 @@ function writeLines(
     tx.set(categoryRef(uid, REPAYMENTS_CATEGORY_ID), { ref: stampRef(tx, uid, 'category', categoryRef(uid, REPAYMENTS_CATEGORY_ID)), name: 'Debt repayments', transactionType: 'Expense', group: null, archived: false });
   }
 
-  const schedule = repaymentSchedule(debt.currentBalance, planLikeOf(debt), scheduledLikeOf(scheduled));
+  // "Everything left" includes the interest added by its date.
+  const schedule = repaymentSchedule(debt.currentBalance, planLikeOf(debt), scheduledLikeOf(scheduled), 600, interestTermsOf(debt) ? stateFromStored(debt, new Date()) : null);
   const out: FirestoreScheduledRepayment[] = [];
   for (const s of scheduled) {
     const wantsLine = hasBudgetLine(debt, s.paidFrom);
