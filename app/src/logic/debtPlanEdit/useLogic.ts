@@ -13,10 +13,14 @@ import { monthWord, projectPayments } from '@/src/viewmodels/debt';
 import { formatMoney } from '@/src/widgets/Money/Money';
 import { showToast } from '@/src/widgets/Toast/Toast';
 import { paidFromLabel, useIncomeLines, usePlanFields } from '@/src/logic/debtForm/planFields';
+import { standingStateOf } from '@/src/shared/debt/interest';
+import { planLikeOf, scheduledLikeOf } from '@/src/shared/firestore/debtSchedule';
+import { addInterval } from '@/src/shared/firestore/aggregation';
+import { nextOnlyWords, planProjection } from '@/src/viewmodels/debtRepayments';
 
 export function useLogic(debtId: string, onSaved: (debtId: string) => void) {
   const ledger = useDebtLedger(debtId);
-  const { uid, debt, accounts } = ledger;
+  const { uid, debt, accounts, repayments } = ledger;
   const plan = usePlanFields();
   const incomeLines = useIncomeLines();
   const [scope, setScope] = useState<'future' | 'next'>('future');
@@ -49,6 +53,17 @@ export function useLogic(debtId: string, onSaved: (debtId: string) => void) {
     return { lines, warnings: fromIso < new Date(now.getFullYear(), now.getMonth(), now.getDate()) ? ['That date is in the past, so the payment shows as late.'] : [] };
   }, [value, plan.paidFrom, accounts, incomeLines, debt, scope, now]);
 
+  // The phone plan (D06): the projection with interest, from today.
+  const state = useMemo(() => (debt ? standingStateOf(debt, repayments, now) : null), [debt, repayments, now]);
+  const projection = useMemo(() => {
+    if (!debt || !state) return null;
+    const planLike = value ? { amount: value.amount, interval: value.interval, nextPaymentDate: value.firstPayment, isActive: true } : null;
+    return planProjection(state, planLike, scheduledLikeOf(debt.paymentPlan.scheduled), formatMoney);
+  }, [debt, state, value]);
+  // D06N: only the next payment, on the stored plan.
+  const stored = debt ? planLikeOf(debt) : null;
+  const nextOnly = stored && stored.isActive && debt ? nextOnlyWords(debt.name, stored, addInterval(stored.nextPaymentDate, stored.interval), formatMoney) : null;
+
   const valid = plan.valid && (scope === 'future' || Boolean(value));
 
   async function handleSave() {
@@ -57,13 +72,22 @@ export function useLogic(debtId: string, onSaved: (debtId: string) => void) {
     setSaveError(null);
     try {
       await updateDebtPlan(uid, debtId, value, hadPlan ? scope : 'future', formatMoney);
-      showToast(value ? 'Payment plan saved' : 'Payment plan removed');
+      showToast(value ? 'Plan saved' : 'Repeating payment stopped');
       onSaved(debtId);
     } catch (caught) {
-      setSaveError(caught instanceof Error ? caught.message : 'Could not save the payment plan.');
+      setSaveError(caught instanceof Error && caught.message && !/network|offline|unavailable/i.test(caught.message) ? caught.message : 'Could not save. Check your connection and try again.');
       setSaving(false);
     }
   }
 
-  return { debt, accounts, plan, hadPlan, scope, setScope, impact, valid, saving, saveError, handleSave, loading: ledger.loading, error: ledger.error };
+  /** D06N: a different amount or date once; the plan carries on after. */
+  async function saveNextOnly(amount: number, date: Date) {
+    if (!uid || !stored) return;
+    const current = debt?.paymentPlan.type === 'recurring' ? debt.paymentPlan.recurring : undefined;
+    if (!current) return;
+    await updateDebtPlan(uid, debtId, { amount, interval: current.interval, firstPayment: date, paidFrom: current.paidFrom ?? null, automation: current.automation ?? 'off' }, 'next', formatMoney);
+    showToast('Next payment changed');
+  }
+
+  return { debt, accounts, plan, hadPlan, projection, nextOnly, stored, saveNextOnly, scope, setScope, impact, valid, saving, saveError, handleSave, loading: ledger.loading, error: ledger.error };
 }

@@ -5,7 +5,7 @@
 // fields, the wallet and "Paid from" sheets, and "Discard this debt?".
 
 import { useRef, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { ChevronLeft, X } from 'lucide-react';
 import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
 import { Modal } from '@/src/widgets/Modal/Modal';
 import { COMPOUNDINGS, METHODS, RATE_PERIODS, fromIso, type InterestFields } from '@/src/logic/debtForm/interestFields';
@@ -14,6 +14,12 @@ import styles from './DebtForm.module.css';
 
 export const formStyles = styles;
 export const dayWords = (iso: string) => (iso ? ukDate(fromIso(iso), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+/** "Today, 8 Dec 2026" or "28 Dec 2026". */
+const dateText = (iso: string) => (iso === todayIso() ? `Today, ${dayWords(iso)}` : dayWords(iso));
 
 /**
  * The frame: close (asks first when anything is filled in), the title,
@@ -30,7 +36,10 @@ export function FormFrame({
   primary,
   error,
   children,
+  back = false,
 }: {
+  /** A back arrow instead of the close button (D06 Payment plan). */
+  back?: boolean;
   title: string;
   steps?: { at: number; total: number; name: string };
   dirty: boolean;
@@ -45,8 +54,8 @@ export function FormFrame({
   return (
     <div className={styles.page}>
       <header className={styles.head}>
-        <button type="button" className={styles.close} onClick={() => (dirty ? setAsking(true) : onClose())} aria-label="Close">
-          <X size={20} />
+        <button type="button" className={styles.close} onClick={() => (dirty ? setAsking(true) : onClose())} aria-label={back ? 'Back' : 'Close'}>
+          {back ? <ChevronLeft size={20} /> : <X size={20} />}
         </button>
         <h1 className={styles.title}>{title}</h1>
         <span />
@@ -144,7 +153,7 @@ export function DateBox({ value, onChange, label, placeholder = 'Choose a date',
   return (
     <div className={styles.box} data-error={error || undefined}>
       <span className={styles.value} data-empty={!value || undefined}>
-        {value ? dayWords(value) : placeholder}
+        {value ? dateText(value) : placeholder}
       </span>
       <span className={styles.change}>Change</span>
       <input

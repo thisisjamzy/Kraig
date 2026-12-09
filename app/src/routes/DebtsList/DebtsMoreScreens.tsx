@@ -9,7 +9,11 @@ import { DeviceSplit } from '@/src/shared/device/DeviceSplit';
 import { DebtsAllScreen } from '@/src/phone/screens/DebtsAll/DebtsAllScreen';
 import { DebtsUpcomingScreen } from '@/src/phone/screens/DebtsUpcoming/DebtsUpcomingScreen';
 import { DebtsClosedScreen } from '@/src/phone/screens/DebtsClosed/DebtsClosedScreen';
+import { DebtScheduleScreen } from '@/src/phone/screens/DebtSchedule/DebtScheduleScreen';
+import { DebtRepaymentsScreen } from '@/src/phone/screens/DebtRepayments/DebtRepaymentsScreen';
 import type { ClosedKind, DebtsTab } from '@/src/viewmodels/debtsPage';
+
+const WebDebtDetailScreen = dynamic(() => import('@/src/screens/DebtDetail/DebtDetailScreen').then((m) => m.DebtDetailScreen), { ssr: false });
 
 const WebDebtsListScreen = dynamic(() => import('@/src/screens/DebtsList/DebtsListScreen').then((m) => m.DebtsListScreen), { ssr: false });
 
@@ -23,4 +27,13 @@ export function DebtsUpcomingRoute() {
 
 export function DebtsClosedRoute({ kind }: { kind: ClosedKind }) {
   return <DeviceSplit phone={<DebtsClosedScreen kind={kind} />} web={<WebDebtsListScreen />} />;
+}
+
+/** Full schedule and All repayments (Phase 5): phone pages; the web debt page from 768px up. */
+export function DebtScheduleRoute({ debtId }: { debtId: string }) {
+  return <DeviceSplit phone={<DebtScheduleScreen debtId={debtId} />} web={<WebDebtDetailScreen debtId={debtId} />} />;
+}
+
+export function DebtRepaymentsRoute({ debtId, openId }: { debtId: string; openId: string | null }) {
+  return <DeviceSplit phone={<DebtRepaymentsScreen debtId={debtId} openId={openId} />} web={<WebDebtDetailScreen debtId={debtId} />} />;
 }

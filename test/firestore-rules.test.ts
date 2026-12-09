@@ -621,6 +621,11 @@ describe('debt repayments', () => {
     await assertSucceeds(updateDoc(doc(db, ...path), { toInterest: 5000, toPrincipal: 70000 }));
   });
 
+  it('allows its note to be edited (D08R)', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    await assertSucceeds(updateDoc(doc(db, ...path), { notes: 'Paid at the branch' }));
+  });
+
   it('never allows the amount to change', async () => {
     const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
     await assertFails(updateDoc(doc(db, ...path), { amount: 1 }));
