@@ -18,6 +18,7 @@ import { setDebtArchived } from '@/src/shared/firestore/debtWrites';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import type { FirestoreDebt, FirestoreRepayment, DebtPriority } from '@/src/shared/firestore/types';
 import { useAccounts } from '@/src/shared/firestore/queries';
+import { REPAYMENTS_BASKET_ID } from '@/src/shared/firestore/debtSchedule';
 import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
 import { storedFundingIn } from '@/src/shared/budget/funding';
 import { paidFromKey, paidFromLabel, useIncomeLines } from '@/src/logic/debtForm/planFields';
@@ -233,9 +234,8 @@ export function useLogic() {
   // today with interest, then the page (src/viewmodels/debtsPage.ts).
   const { data: accounts } = useAccounts();
   const incomeLines = useIncomeLines();
-  const plannedDocs = debtDocs.filter((d) => d.status === 'planned' && d.incomeLineId);
-  const anyMonth = plannedDocs.length ? monthOf(new Date()) : null;
-  const budget = useMonthBudget(anyMonth);
+  // This month always: the web page shows the Debt repayments basket (W1).
+  const budget = useMonthBudget(monthOf(new Date()));
   const today = useMemo(() => new Date(), []);
   const figures = useMemo(() => {
     const paidFrom = (debt: FirestoreDebt, scheduledId: string | null) => {
@@ -260,6 +260,11 @@ export function useLogic() {
     };
     return debtDocs.map((d) => debtFiguresOf(d, repaymentsByDebt[d.id] ?? null, ctx, today, { paidFrom, paysForBaskets: basketsFor(d) }));
   }, [debtDocs, repaymentsByDebt, ctx, today, accounts, incomeLines, budget.buckets, budget.itemsByBucket]);
+  // The Debt repayments basket this month, for the note under Coming up (W1).
+  const repaymentsBasket = useMemo(() => {
+    const b = budget.budget?.buckets.find((x) => x.bucketId === REPAYMENTS_BASKET_ID);
+    return b ? { available: b.available, remaining: b.remaining, actual: b.actual } : null;
+  }, [budget.budget]);
   const page = useMemo(() => debtsPage(figures, today, formatMoney), [figures, today]);
   const upcoming = useMemo(() => upcomingRepayments(figures, today), [figures, today]);
   const closed = (kind: ClosedKind) => closedRows(figures, kind);
@@ -272,6 +277,10 @@ export function useLogic() {
   return {
     /** The phone list (D01, D01L, D16). */
     page,
+    /** Each debt's figures, for the web pages (viewmodels/debtsWeb.ts). */
+    figures,
+    today,
+    repaymentsBasket,
     upcoming,
     closed,
     /** Planned (not received) debts, soonest first. */

@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
 import { Modal } from '@/src/widgets/Modal/Modal';
 import { COMPOUNDINGS, METHODS, RATE_PERIODS, fromIso, type InterestFields } from '@/src/logic/debtForm/interestFields';
 import { ukDate } from '@/src/viewmodels/debtsPage';
+import { useFormHost } from '@/src/shared/debt/formHost';
 import styles from './DebtForm.module.css';
 
 export const formStyles = styles;
@@ -41,7 +42,7 @@ export function FormFrame({
   /** A back arrow instead of the close button (D06 Payment plan). */
   back?: boolean;
   title: string;
-  steps?: { at: number; total: number; name: string };
+  steps?: { at: number; total: number; name: string; names?: string[] };
   dirty: boolean;
   discardTitle?: string;
   onClose: () => void;
@@ -51,6 +52,23 @@ export function FormFrame({
   children: ReactNode;
 }) {
   const [asking, setAsking] = useState(false);
+  const host = useFormHost();
+  const confirm = asking && (
+    <ConfirmDialog
+      title={discardTitle}
+      message="What you filled in will be lost."
+      confirmLabel="Discard"
+      cancelLabel="Keep editing"
+      tone="danger"
+      onConfirm={() => {
+        setAsking(false);
+        onClose();
+      }}
+      onCancel={() => setAsking(false)}
+    />
+  );
+  // From 768px up: the web page's dialog or side sheet draws the frame.
+  if (host) return host({ title, steps, close: () => (dirty ? setAsking(true) : onClose()), onBack, primary, error, body: children, confirm });
   return (
     <div className={styles.page}>
       <header className={styles.head}>
@@ -98,20 +116,7 @@ export function FormFrame({
           </button>
         </div>
       </form>
-      {asking && (
-        <ConfirmDialog
-          title={discardTitle}
-          message="What you filled in will be lost."
-          confirmLabel="Discard"
-          cancelLabel="Keep editing"
-          tone="danger"
-          onConfirm={() => {
-            setAsking(false);
-            onClose();
-          }}
-          onCancel={() => setAsking(false)}
-        />
-      )}
+      {confirm}
     </div>
   );
 }

@@ -53,7 +53,7 @@ export function PlanDebtScreen({ initialStep = 1 }: { /** The dev preview opens 
   return (
     <FormFrame
       title="Plan a debt"
-      steps={{ at: step, total: 4, name: STEP_NAMES[step - 1] }}
+      steps={{ at: step, total: 4, name: STEP_NAMES[step - 1], names: STEP_NAMES }}
       dirty={v.dirty}
       discardTitle="Discard this plan?"
       onClose={() => goBack('/debts')}

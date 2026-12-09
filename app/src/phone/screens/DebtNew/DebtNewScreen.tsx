@@ -57,7 +57,7 @@ export function DebtNewScreen({ direction, initialStep = 1 }: { direction: DebtD
   return (
     <FormFrame
       title="New debt"
-      steps={{ at: step, total: 4, name: STEP_NAMES[step - 1] }}
+      steps={{ at: step, total: 4, name: STEP_NAMES[step - 1], names: STEP_NAMES }}
       dirty={v.dirty}
       onClose={() => goBack('/debts')}
       onBack={step > 1 ? () => setStep((step - 1) as 1 | 2 | 3) : undefined}

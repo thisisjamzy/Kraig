@@ -43,11 +43,17 @@ export function debtFiguresOf(
       amount: show(e.amount),
       from: opts.paidFrom(debt, e.scheduledId),
       last: i === events.length - 1 && e.balanceAfter <= 0.005,
+      toInterest: show(e.toInterest),
     })),
     paidOffAt: debt.paidOffAt?.toDate?.() ?? null,
     settledAt: debt.settledEvent?.date?.toDate?.() ?? null,
     expectedAmount: show(debt.expectedAmount ?? 0),
     expectedDate: debt.expectedDate?.toDate?.() ?? null,
     paysForBaskets: opts.paysForBaskets ?? 0,
+    startDate: debt.startDate.toDate(),
+    terms: state.terms,
+    interestAccrued: show(state.interestAccrued),
+    confidence: debt.confidence ?? 'likely',
+    createdAt: debt.createdAt?.toDate?.() ?? null,
   };
 }

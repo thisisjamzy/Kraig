@@ -1,6 +1,6 @@
 'use client';
 
-// Edit payment plan (src/screens/DebtForms/PlanFormScreen): the plan's
+// Edit payment plan (src/phone/screens/DebtPlan; on web in the side sheet): the plan's
 // fields from New debt, and whether the change applies to this and future
 // payments or only the next one. The Impact card says when the next
 // payment is and when, at this plan, the debt is paid off; no balance

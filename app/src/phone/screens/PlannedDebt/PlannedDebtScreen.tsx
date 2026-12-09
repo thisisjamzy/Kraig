@@ -32,9 +32,9 @@ import { MenuRow, TopBar, phoneStyles as styles } from '@/src/phone/screens/Debt
 import { Choice, DateBox, Field, FormFrame, InterestFieldsBlock, OptionSheet, PickBox, TextBox, Toggle, formStyles as fs } from '@/src/phone/screens/Debts/FormParts';
 import ps from './PlannedDebt.module.css';
 
-type Logic = ReturnType<typeof useLogic>;
+export type Logic = ReturnType<typeof useLogic>;
 type Sheet = 'menu' | 'items' | 'date' | 'cameIn' | 'partly' | 'not' | 'edit' | 'delete' | null;
-type Received = { amount: number; date: Date; accountId: string };
+export type Received = { amount: number; date: Date; accountId: string };
 
 export function PlannedDebtScreen({ debtId }: { debtId: string }) {
   const v = useLogic(debtId);
@@ -313,7 +313,7 @@ export function PlannedDebtView({ v, initialSheet = null, initialStep = null }: 
 }
 
 /** D10 It came in, and step 1 of D11 It came in partly. */
-function ReceivedSheet({ v, partly, initial, onClose, onContinue }: { v: Logic; partly: boolean; initial: Received | null; onClose: () => void; onContinue: (r: Received) => void }) {
+export function ReceivedSheet({ v, partly, initial, onClose, onContinue }: { v: Logic; partly: boolean; initial: Received | null; onClose: () => void; onContinue: (r: Received) => void }) {
   const [amount, setAmount] = useState(initial ? String(initial.amount) : partly ? '' : String(v.amount));
   const [date, setDate] = useState(isoDay(initial?.date ?? (v.expected && v.expected < new Date() ? v.expected : new Date())));
   const [accountId, setAccountId] = useState(initial?.accountId || v.walletId || v.wallets[0]?.id || '');
@@ -368,7 +368,7 @@ function useOtherLine(v: Logic) {
 }
 
 /** D11-2: what the money covers, in priority order, and what happens to the rest. */
-function CoverStep({ v, received, onBack, onDone }: { v: Logic; received: Received; onBack: () => void; onDone: () => void }) {
+export function CoverStep({ v, received, onBack, onDone }: { v: Logic; received: Received; onBack: () => void; onDone: () => void }) {
   // Ticked in priority order while what came in covers them.
   const [ticked, setTicked] = useState<Set<string>>(() => {
     const s = new Set<string>();
@@ -447,7 +447,7 @@ function CoverStep({ v, received, onBack, onDone }: { v: Logic; received: Receiv
 }
 
 /** D12-2: the items that depended on it, and one choice for all of them. */
-function UnfundedStep({ v, onBack }: { v: Logic; onBack: () => void }) {
+export function UnfundedStep({ v, onBack }: { v: Logic; onBack: () => void }) {
   const [choice, setChoice] = useState<RestChoice>('move');
   const [saveError, setSaveError] = useState<string | null>(null);
   const other = useOtherLine(v);
@@ -491,7 +491,7 @@ function UnfundedStep({ v, onBack }: { v: Logic; onBack: () => void }) {
 }
 
 /** D09D: new expected date; what it pays for moves too (on). */
-function DateSheet({ v, onClose }: { v: Logic; onClose: () => void }) {
+export function DateSheet({ v, onClose }: { v: Logic; onClose: () => void }) {
   const was = v.expected ?? new Date();
   const [date, setDate] = useState(isoDay(was));
   const [move, setMove] = useState(true);
@@ -525,7 +525,7 @@ function DateSheet({ v, onClose }: { v: Logic; onClose: () => void }) {
 const SURE: PlannedDebtConfidence[] = ['confirmed', 'likely', 'uncertain'];
 
 /** D09M Edit plan: name, lender, amount, wallet, how sure, interest. */
-function EditSheet({ v, onClose }: { v: Logic; onClose: () => void }) {
+export function EditSheet({ v, onClose }: { v: Logic; onClose: () => void }) {
   const debt = v.debt!;
   const [name, setName] = useState(debt.name);
   const [lender, setLender] = useState(debt.lender ?? '');

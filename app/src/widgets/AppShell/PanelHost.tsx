@@ -31,11 +31,7 @@ import dynamic from 'next/dynamic';
 // Loaded only when a panel actually opens.
 const TaskEditScreen = dynamic(() => import('@/src/screens/TaskEdit/TaskEditScreen').then((m) => m.TaskEditScreen), { ssr: false });
 const TaskPeek = dynamic(() => import('@/src/screens/TaskPage/TaskPage').then((m) => m.TaskPeek), { ssr: false });
-const DebtFormScreen = dynamic(() => import('@/src/screens/DebtForms/DebtFormScreen').then((m) => m.DebtFormScreen), { ssr: false });
-const RepaymentFormScreen = dynamic(() => import('@/src/screens/DebtForms/RepaymentFormScreen').then((m) => m.RepaymentFormScreen), { ssr: false });
-const PlanFormScreen = dynamic(() => import('@/src/screens/DebtForms/PlanFormScreen').then((m) => m.PlanFormScreen), { ssr: false });
 const ScheduleFormScreen = dynamic(() => import('@/src/screens/DebtForms/ScheduleFormScreen').then((m) => m.ScheduleFormScreen), { ssr: false });
-const WalletEffectFormScreen = dynamic(() => import('@/src/screens/DebtForms/WalletEffectFormScreen').then((m) => m.WalletEffectFormScreen), { ssr: false });
 
 // The forms that open as a side peek from ?peek=<kind> (formPeek.ts). A kind
 // not listed here opens its own page instead.
@@ -155,46 +151,32 @@ function DebtFormHost() {
   const kind = isDebtFormKind(kindParam) ? kindParam : null;
   const debtId = params.get(DEBT_ID_PARAM);
 
-  // A phone opening a peek link: the form's own page.
+  // New debt, Edit, Record a repayment, Payment plan and Change wallets
+  // open as pages since the Debts rebuild (Phase 8: the step dialog or side
+  // sheet over the page). An old peek link goes there; so does any peek
+  // link on a phone. Only Plan a repayment still opens as a peek.
+  const peek = kind === 'schedule';
   useEffect(() => {
-    if (!kind || isWide) return;
-    if (window.matchMedia('(min-width: 768px)').matches) return;
+    if (!kind) return;
+    if (peek && (isWide || window.matchMedia('(min-width: 768px)').matches)) return;
     const prefill: Record<string, string> = {};
     for (const p of DEBT_PREFILL_PARAMS) {
       const v = params.get(p);
       if (v) prefill[p] = v;
     }
     router.replace(debtFormPageHref(kind, debtId, prefill));
-  }, [kind, debtId, isWide, params, router, deviceClass]);
+  }, [kind, peek, debtId, isWide, params, router, deviceClass]);
 
-  if (!kind || !isWide || (kind !== 'new' && kind !== 'schedule' && !debtId)) return null;
+  if (!kind || !peek || !isWide) return null;
   const close = () => router.replace(withoutDebtForm(pathname, params.toString()), { scroll: false });
   const exits = {
     inPanel: true,
     onClose: close,
-    // A new debt opens its page; any other form returns to where it opened.
-    onSaved: (id: string) => (kind === 'new' ? router.replace(`/debts/${encodeURIComponent(id)}`) : close()),
-    onSwitch: (next: DebtFormKind, id: string, extra?: Record<string, string>) => {
-      const sp = new URLSearchParams(withoutDebtForm(pathname, params.toString()).split('?')[1] ?? '');
-      sp.set(DEBT_FORM_PARAM, next);
-      sp.set(DEBT_ID_PARAM, id);
-      for (const [k, v] of Object.entries(extra ?? {})) sp.set(k, v);
-      router.replace(`${pathname}?${sp.toString()}`, { scroll: false });
-    },
+    onSaved: () => close(),
+    // Switching to another debt form opens its page.
+    onSwitch: (next: DebtFormKind, id: string, extra?: Record<string, string>) => router.replace(debtFormPageHref(next, id, extra)),
   };
-  const key = `${kind}:${debtId ?? ''}`;
-  const form =
-    kind === 'new' || kind === 'edit' ? (
-      <DebtFormScreen key={key} debtId={kind === 'new' ? null : debtId} {...exits} />
-    ) : kind === 'repay' ? (
-      <RepaymentFormScreen key={key} debtId={debtId!} prefillAmount={params.get('amount')} scheduledId={params.get('scheduled')} {...exits} />
-    ) : kind === 'plan' ? (
-      <PlanFormScreen key={key} debtId={debtId!} {...exits} />
-    ) : kind === 'schedule' ? (
-      <ScheduleFormScreen key={`${key}:${params.get('scheduled') ?? ''}`} debtId={debtId} scheduledId={params.get('scheduled')} {...exits} />
-    ) : (
-      <WalletEffectFormScreen key={key} debtId={debtId!} prefillTo={params.get('to')} {...exits} />
-    );
+  const form = <ScheduleFormScreen key={`${debtId ?? ''}:${params.get('scheduled') ?? ''}`} debtId={debtId} scheduledId={params.get('scheduled')} {...exits} />;
   return <FormPeekContext.Provider value={{ peek: true, close, fullPageHref: debtFormPageHref(kind, debtId) }}>{form}</FormPeekContext.Provider>;
 }
 
