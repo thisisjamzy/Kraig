@@ -206,3 +206,33 @@ button.coverRow {
   background: var(--color-tonal);
   color: var(--color-on-tonal);
 }
+
+/* An item on the loan can be taken off it (Undo in the toast). */
+.item {
+  align-items: center;
+}
+.item > span:first-child {
+  flex: 1;
+}
+.remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px -4px -8px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+}
+.remove:disabled {
+  opacity: 0.5;
+}
+.headLinks {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--space-md);
+  white-space: nowrap;
+}

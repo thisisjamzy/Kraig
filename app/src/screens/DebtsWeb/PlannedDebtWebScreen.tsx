@@ -12,11 +12,11 @@
 import { useMemo, useState, type ComponentType } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, Pencil, Trash2, X } from 'lucide-react';
 import { useLogic } from '@/src/logic/plannedDebtDetail/useLogic';
 import { loadReceiptAssets } from '@/src/logic/planningBucket/receiptPdf';
 import { TopBarActions, TopBarTitle } from '@/src/widgets/AppShell/TopBarSlot';
-import { useBreadcrumb } from '@/src/widgets/AppShell/breadcrumb';
+import { useBreadcrumb, useHidePageOptions } from '@/src/widgets/AppShell/breadcrumb';
 import { DataTable, type Column, type Row } from '@/src/widgets/Debts/DataTable';
 import { DebtRing } from '@/src/widgets/Debts/DebtRing';
 import { ItemSelector } from '@/src/widgets/Debts/ItemSelector';
@@ -41,18 +41,20 @@ export interface PlannedSheets {
   UnfundedStep: ComponentType<{ v: Logic; onBack: () => void }>;
   DateSheet: ComponentType<{ v: Logic; onClose: () => void }>;
   EditSheet: ComponentType<{ v: Logic; onClose: () => void }>;
+  TransferSheet: ComponentType<{ v: Logic; onClose: () => void }>;
 }
-type Sheet = 'items' | 'date' | 'cameIn' | 'partly' | 'not' | 'edit' | 'delete' | null;
+type Sheet = 'items' | 'transfer' | 'date' | 'cameIn' | 'partly' | 'not' | 'edit' | 'delete' | null;
 
 const PAYS_COLUMNS: Column[] = [
   { key: 'name', label: 'Basket and item', width: 'minmax(0, 1fr)' },
   { key: 'due', label: 'Due', width: '90px' },
   { key: 'amount', label: 'Amount', width: '110px', amount: true },
+  { key: 'remove', label: '', width: '36px', align: 'end' },
 ];
 const short = (d: Date) => ukDate(d, { day: 'numeric', month: 'short' });
 
 export function PlannedDebtWebScreen({ debtId, sheets }: { debtId: string; sheets: PlannedSheets }) {
-  const { ReceivedSheet, CoverStep, UnfundedStep, DateSheet, EditSheet } = sheets;
+  const { ReceivedSheet, CoverStep, UnfundedStep, DateSheet, EditSheet, TransferSheet } = sheets;
   const router = useRouter();
   const v = useLogic(debtId);
   const [tab, setTab] = useState<Tab>('overview');
@@ -68,9 +70,12 @@ export function PlannedDebtWebScreen({ debtId, sheets }: { debtId: string; sheet
       href: `/debts/${encodeURIComponent(debtId)}`,
     },
   ]);
+  // This page's own menu has Export as PDF; the shell's would repeat it.
+  useHidePageOptions();
 
   const dueOf = useMemo(() => new Map(v.funded.map((f) => [`${f.bucketId}/${f.itemId}`, f.due])), [v.funded]);
   const names = useMemo(() => new Map(v.funded.map((f) => [`${f.bucketId}/${f.itemId}`, f.name])), [v.funded]);
+  const fundedOf = useMemo(() => new Map(v.funded.map((f) => [`${f.bucketId}/${f.itemId}`, f])), [v.funded]);
 
   if (v.loading || v.error || !v.debt || !v.page) {
     return <ScreenState loading={v.loading} error={v.error ?? (!v.loading ? 'This debt could not be found.' : null)} onRetry={() => router.refresh()} />;
@@ -119,6 +124,21 @@ export function PlannedDebtWebScreen({ debtId, sheets }: { debtId: string; sheet
           name: <span className={styles.value}>{names.get(i.key) ?? i.label}</span>,
           due: <span className={styles.sub}>{due ? short(due) : ''}</span>,
           amount: <span className={styles.amountLight}>{formatMoney(i.amount)}</span>,
+          remove:
+            v.planned && fundedOf.get(i.key) ? (
+              <button
+                type="button"
+                className={styles.removeButton}
+                aria-label={`Remove ${names.get(i.key) ?? i.label} from this loan`}
+                title="Remove from this loan"
+                disabled={v.busy}
+                onClick={() => void v.removeItem(fundedOf.get(i.key)!)}
+              >
+                <X size={16} aria-hidden />
+              </button>
+            ) : (
+              ''
+            ),
         },
       };
     }),
@@ -159,11 +179,6 @@ export function PlannedDebtWebScreen({ debtId, sheets }: { debtId: string; sheet
             <span>{v.planned ? 'Planned' : 'Did not happen'}</span>
           </div>
           <h1>{debt.name}</h1>
-          <p>
-            {[debt.lender || null, v.expected ? `expected ${ukDate(v.expected, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'no date yet', v.wallet ? `into ${v.wallet}` : null]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
         </div>
       </TopBarTitle>
       <TopBarActions>
@@ -284,9 +299,14 @@ export function PlannedDebtWebScreen({ debtId, sheets }: { debtId: string; sheet
                   <span className={styles.sub}>{paysFor.line} to basket items</span>
                 </span>
                 {v.planned && (
-                  <button type="button" className={widget.buttonTonal} onClick={(e) => (setAnchor(e.currentTarget), setSheet('items'))}>
-                    Add items
-                  </button>
+                  <span className={styles.headActions}>
+                    <button type="button" className={widget.buttonGhost} onClick={() => setSheet('transfer')}>
+                      Plan a transfer
+                    </button>
+                    <button type="button" className={widget.buttonTonal} onClick={(e) => (setAnchor(e.currentTarget), setSheet('items'))}>
+                      Add items
+                    </button>
+                  </span>
                 )}
               </div>
               <div className={styles.splitBar} aria-hidden>
@@ -334,6 +354,7 @@ export function PlannedDebtWebScreen({ debtId, sheets }: { debtId: string; sheet
           onCancel={() => setSheet(null)}
         />
       )}
+      {sheet === 'transfer' && <TransferSheet v={v} onClose={() => setSheet(null)} />}
       {sheet === 'date' && <DateSheet v={v} onClose={() => setSheet(null)} />}
       {sheet === 'edit' && <EditSheet v={v} onClose={() => setSheet(null)} />}
       {(sheet === 'cameIn' || sheet === 'partly') && (

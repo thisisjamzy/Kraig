@@ -25,7 +25,10 @@ import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
 import {
   changePlannedDebtDate,
   deletePlannedDebt,
+  addPlannedTransfer,
   linkPlannedItems,
+  restorePlannedItem,
+  unlinkPlannedItem,
   markPlannedDebtNotHappened,
   recordPlannedDebtIncome,
   resolveFunded,
@@ -196,6 +199,26 @@ export function useLogic(debtId: string) {
           })
         );
         showToast(ids.length === 1 ? '1 item added' : `${ids.length} items added`);
+      }),
+
+    /** Part of the loan moved to another wallet (savings) when it comes in. */
+    addTransfer: (input: { amount: number; toAccountId: string; date: Date; name: string }, onError: (m: string) => void) =>
+      run(async () => {
+        await addPlannedTransfer(uid!, debtId, input);
+        const to = accounts.find((a) => a.id === input.toAccountId)?.name ?? 'the wallet';
+        showToast(`Transfer to ${to} planned`);
+      }, onError),
+
+    /** Takes one item off this loan (other money paying for it stays), with Undo. */
+    removeItem: (item: Funded) =>
+      run(async () => {
+        if (!lineId) return;
+        const pick = { bucketId: item.bucketId, itemId: item.itemId, recurring: item.recurring };
+        const before = await unlinkPlannedItem(uid!, lineId, month, pick);
+        showToast(`${item.name} removed from ${debt?.name ?? 'this loan'}`, {
+          duration: 10_000,
+          action: { label: 'Undo', onClick: () => void restorePlannedItem(uid!, month, pick, before).then(() => showToast('Item back on the loan')).catch(() => showToast('Could not undo that.')) },
+        });
       }),
 
     /** D09M Edit plan: amount, date-free details, wallet, how sure, interest. */

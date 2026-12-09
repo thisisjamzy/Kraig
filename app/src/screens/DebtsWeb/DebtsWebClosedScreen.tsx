@@ -61,7 +61,6 @@ export function DebtsWebClosedView({ figures, loading, error, kind }: { figures:
             </Link>
           </div>
           <h1>Closed debts</h1>
-          <p>Debts that are paid off, forgiven, cancelled or did not happen</p>
         </div>
       </TopBarTitle>
       <ScreenState loading={loading} error={error} />

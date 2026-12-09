@@ -21,7 +21,7 @@ import { useDebtStatementExport } from '@/src/logic/debtStatement/exportPdf';
 import { debtFormPageHref } from '@/src/shared/navigation/debtForms';
 import { planLikeOf } from '@/src/shared/firestore/debtSchedule';
 import { TopBarActions, TopBarTitle } from '@/src/widgets/AppShell/TopBarSlot';
-import { useBreadcrumb } from '@/src/widgets/AppShell/breadcrumb';
+import { useBreadcrumb, useHidePageOptions } from '@/src/widgets/AppShell/breadcrumb';
 import { BalanceChart } from '@/src/widgets/Debts/BalanceChart';
 import { DataTable, type Column } from '@/src/widgets/Debts/DataTable';
 import { DebtRing } from '@/src/widgets/Debts/DebtRing';
@@ -34,6 +34,7 @@ import { useSettleDebt } from '@/src/widgets/SettleDebt/SettleDebt';
 import { planCard, repaymentsTable, scheduleTable } from '@/src/viewmodels/debtWebDetail';
 import { ukDate } from '@/src/viewmodels/debtsPage';
 import type { RepaymentLike } from '@/src/viewmodels/debtRepayments';
+import type { ScheduleEvent } from '@/src/viewmodels/debtSchedule';
 import { MoreMenu, type MenuItem } from './MoreMenu';
 import widget from '@/src/widgets/Debts/Debts.module.css';
 import styles from './DebtsWeb.module.css';
@@ -81,6 +82,10 @@ const twoLines = (value: string, sub?: string | null, tone?: string) => (
 export interface OutcomeSheets {
   settle: (s: ReturnType<typeof useSettleDebt>, debtName: string, amount: number) => ReactNode;
   wallet: (debtId: string, onClose: () => void) => ReactNode;
+  /** Add a one-off repayment, or edit one (scheduledId). */
+  oneOff: (debtId: string, scheduledId: string | null, onClose: () => void) => ReactNode;
+  /** Change only the next payment of the plan: its amount and date. */
+  nextPayment: (debtId: string, onClose: () => void) => ReactNode;
 }
 
 export function DebtsWebDetailScreen({
@@ -106,6 +111,8 @@ export function DebtsWebDetailScreen({
   const [wallet, setWallet] = useState(initialWallet);
   const [confirm, setConfirm] = useState<'archive' | 'delete' | null>(null);
   const [openRep, setOpenRep] = useState<RepaymentLike | null>(null);
+  const [openPayment, setOpenPayment] = useState<ScheduleEvent | null>(null);
+  const [editing, setEditing] = useState<{ kind: 'oneOff'; scheduledId: string | null } | { kind: 'next' } | null>(null);
   const owed = debt?.direction === 'owed';
   const id = encodeURIComponent(debtId);
   const href = (kind: Parameters<typeof debtFormPageHref>[0], params?: Record<string, string>) => debtFormPageHref(kind, debtId, params);
@@ -114,6 +121,8 @@ export function DebtsWebDetailScreen({
     { label: 'Debts', href: '/debts' },
     { label: debt?.name ?? 'Debt', href: `/debts/${id}` },
   ]);
+  // This page's own menu has Export as PDF; the shell's would repeat it.
+  useHidePageOptions();
 
   const table = useMemo(() => (sched.model ? scheduleTable(sched.model.schedule, sched.today) : null), [sched.model, sched.today]);
   const plan = useMemo(() => {
@@ -142,13 +151,6 @@ export function DebtsWebDetailScreen({
   }
 
   const settled = page.state === 'settled' || page.state === 'paidOff';
-  const subline = [
-    debt.lender || null,
-    `${formatMoney(debt.principalAmount)} ${owed ? 'lent' : 'taken'} on ${logic.borrowedOn ? long(logic.borrowedOn) : long(debt.startDate.toDate())}`,
-    logic.receivedInto ? `${owed ? 'left' : 'landed in'} ${logic.receivedInto}` : 'record only',
-  ]
-    .filter(Boolean)
-    .join(' · ');
 
   const menu: MenuItem[] = [
     {
@@ -216,7 +218,6 @@ export function DebtsWebDetailScreen({
             <span>{settled ? 'Closed' : owed ? 'Owed to you' : 'You owe'}</span>
           </div>
           <h1>{debt.name}</h1>
-          <p>{subline}</p>
         </div>
       </TopBarTitle>
       <TopBarActions>
@@ -424,9 +425,11 @@ export function DebtsWebDetailScreen({
               <DataTable
                 label="Schedule"
                 columns={SCHEDULE_COLUMNS}
+                chevron
                 rows={table.rows.map((r) => ({
                   key: r.key,
                   highlight: r.highlight,
+                  onClick: () => setOpenPayment(sched.model?.schedule.events.find((e) => e.key === r.key) ?? null),
                   cells: {
                     due: twoLines(r.due, r.tag, r.late ? 'late' : undefined),
                     interest: mono(r.toInterest),
@@ -467,9 +470,9 @@ export function DebtsWebDetailScreen({
                   <Link href={href('plan')} className={widget.buttonPrimary}>
                     {plan ? 'Change the plan' : 'Set a plan'}
                   </Link>
-                  <Link href={href('schedule')} className={widget.buttonTonal}>
+                  <button type="button" className={widget.buttonTonal} onClick={() => setEditing({ kind: 'oneOff', scheduledId: null })}>
                     Add a one-off repayment
-                  </Link>
+                  </button>
                 </div>
               )}
             </section>
@@ -547,6 +550,33 @@ export function DebtsWebDetailScreen({
       )}
 
       {openRep && <RepaymentSheet r={openRep} reps={reps} onClose={() => setOpenRep(null)} />}
+      {openPayment && sched.model && (
+        <PaymentSheet
+          e={openPayment}
+          first={sched.model.schedule.events.find((x) => x.kind === 'repeating')?.key === openPayment.key}
+          details={sched.details(openPayment)}
+          repayHref={href('repay', { amount: String(Math.round(openPayment.amount)), ...(openPayment.scheduledId ? { scheduled: openPayment.scheduledId } : {}) })}
+          planHref={href('plan')}
+          onEdit={() => {
+            const e = openPayment;
+            setOpenPayment(null);
+            setEditing(e.kind === 'scheduled' ? { kind: 'oneOff', scheduledId: e.scheduledId } : { kind: 'next' });
+          }}
+          onSkip={() => {
+            const e = openPayment;
+            setOpenPayment(null);
+            void sched.skip(e);
+          }}
+          onDelete={() => {
+            const e = openPayment;
+            setOpenPayment(null);
+            void sched.removeOneOff(e);
+          }}
+          onClose={() => setOpenPayment(null)}
+        />
+      )}
+      {editing?.kind === 'oneOff' && sheets.oneOff(debtId, editing.scheduledId, () => setEditing(null))}
+      {editing?.kind === 'next' && sheets.nextPayment(debtId, () => setEditing(null))}
       {sheets.settle(settle, debt.name, page.hero.headlineAmount ?? 0)}
       {wallet &&
         sheets.wallet(debtId, () => {
@@ -586,6 +616,133 @@ export function DebtsWebDetailScreen({
 }
 
 type Reps = ReturnType<typeof useRepaymentsLogic>;
+
+/** A payment in the schedule (W2b): when, how it splits, where it comes from, and what you can do with it. */
+function PaymentSheet({
+  e,
+  first,
+  details,
+  repayHref,
+  planHref,
+  onEdit,
+  onSkip,
+  onDelete,
+  onClose,
+}: {
+  e: ScheduleEvent;
+  /** The plan's next payment: only that one can be changed or skipped on its own. */
+  first: boolean;
+  details: { title: string; sub: string; paidFrom: string | null; budget: { label: string; href: string } | null; reminder: string; oneOff: boolean } | null;
+  repayHref: string;
+  planHref: string;
+  onEdit: () => void;
+  onSkip: () => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const oneOff = e.kind === 'scheduled';
+  const [deleting, setDeleting] = useState(false);
+  return (
+    <>
+      <SideSheet
+        title={details?.title ?? long(e.date)}
+        onClose={onClose}
+        footer={
+          <Link href={repayHref} className={widget.buttonPrimary}>
+            Record it now
+          </Link>
+        }
+      >
+        {details?.sub && (
+          <p className={styles.sub} style={{ whiteSpace: 'normal' }}>
+            {details.sub}
+          </p>
+        )}
+        <dl className={styles.facts}>
+          <div>
+            <dt>Due</dt>
+            <dd>{long(e.date)}</dd>
+          </div>
+          <div>
+            <dt>Payment</dt>
+            <dd className={styles.amount}>{formatMoney(Math.round(e.amount))}</dd>
+          </div>
+          {e.toInterest > 0.5 && (
+            <div>
+              <dt>To interest</dt>
+              <dd className={styles.amount}>{formatMoney(Math.round(e.toInterest / 100) * 100)}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Off the loan</dt>
+            <dd className={styles.amount}>{formatMoney(Math.round(e.amount) - (e.toInterest > 0.5 ? Math.round(e.toInterest / 100) * 100 : 0))}</dd>
+          </div>
+          {details && (
+            <>
+              <div>
+                <dt>Paid from</dt>
+                <dd>{details.paidFrom ?? 'Not chosen'}</dd>
+              </div>
+              {details.budget && (
+                <div>
+                  <dt>In your budget</dt>
+                  <dd>
+                    <Link href={details.budget.href} className={styles.linkButton}>
+                      {details.budget.label}
+                    </Link>
+                  </dd>
+                </div>
+              )}
+              <div>
+                <dt>Reminder</dt>
+                <dd>{details.reminder}</dd>
+              </div>
+            </>
+          )}
+        </dl>
+        {oneOff || first ? (
+          <div className={styles.stack}>
+            <button type="button" className={widget.buttonTonal} onClick={onEdit}>
+              Edit this repayment
+            </button>
+            {oneOff ? (
+              <button type="button" className={styles.dangerButton} onClick={() => setDeleting(true)}>
+                Delete this one
+              </button>
+            ) : (
+              <button type="button" className={widget.buttonGhost} onClick={onSkip}>
+                Skip this one
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className={styles.stack}>
+            <p className={styles.sub} style={{ whiteSpace: 'normal' }}>
+              This payment follows your plan. Change the plan to move it, or add a one-off repayment for a different date.
+            </p>
+            <Link href={planHref} className={widget.buttonTonal}>
+              Change the plan
+            </Link>
+          </div>
+        )}
+      </SideSheet>
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this repayment?"
+          message={`The ${formatMoney(Math.round(e.amount))} on ${long(e.date)} comes off the schedule.`}
+          confirmLabel="Delete"
+          cancelLabel="Keep it"
+          tone="danger"
+          onConfirm={() => {
+            setDeleting(false);
+            onDelete();
+          }}
+          onCancel={() => setDeleting(false)}
+        />
+      )}
+    </>
+  );
+}
 
 /** Every repayment, from the page's groups (newest first). */
 function allReps(reps: Reps): RepaymentLike[] {

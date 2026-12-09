@@ -119,6 +119,26 @@ export function DebtPlanScreen({ debtId, openNext = false }: { debtId: string; /
   );
 }
 
+/** Only the next payment, on its own: the web schedule's payment sheet opens it (Phase 8). */
+export function NextPaymentSheet({ debtId, onClose }: { debtId: string; onClose: () => void }) {
+  const v = useLogic(debtId, onClose);
+  if (v.loading || !v.debt || !v.stored || !v.nextOnly) return null;
+  return (
+    <NextOnlySheet
+      lead={v.nextOnly.lead}
+      after={v.nextOnly.after}
+      currency={v.debt.currency}
+      amount={v.stored.nextOverride?.amount ?? v.stored.amount}
+      date={v.stored.nextOverride?.date ?? v.stored.nextPaymentDate}
+      onSave={async (amount, date) => {
+        await v.saveNextOnly(amount, date);
+        onClose();
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
 function NextOnlySheet({ lead, after, currency, amount, date, onSave, onClose }: { lead: string; after: string; currency: string; amount: number; date: Date; onSave: (amount: number, date: Date) => Promise<void>; onClose: () => void }) {
   const [value, setValue] = useState(String(amount));
   const [day, setDay] = useState(isoDay(date));

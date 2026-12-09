@@ -15,7 +15,7 @@
 
 import { loadReceiptAssets } from '@/src/logic/planningBucket/receiptPdf';
 import { useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Download, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Download, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
 import { useLogic, SAVE_ERROR, type Funded } from '@/src/logic/plannedDebtDetail/useLogic';
 import { useInterestFields } from '@/src/logic/debtForm/interestFields';
 import { isoDay, fromIso } from '@/src/logic/debtForm/interestFields';
@@ -33,7 +33,7 @@ import { Choice, DateBox, Field, FormFrame, InterestFieldsBlock, OptionSheet, Pi
 import ps from './PlannedDebt.module.css';
 
 export type Logic = ReturnType<typeof useLogic>;
-type Sheet = 'menu' | 'items' | 'date' | 'cameIn' | 'partly' | 'not' | 'edit' | 'delete' | null;
+type Sheet = 'menu' | 'items' | 'transfer' | 'date' | 'cameIn' | 'partly' | 'not' | 'edit' | 'delete' | null;
 export type Received = { amount: number; date: Date; accountId: string };
 
 export function PlannedDebtScreen({ debtId }: { debtId: string }) {
@@ -132,10 +132,17 @@ export function PlannedDebtView({ v, initialSheet = null, initialStep = null }: 
       <section aria-label="When it comes in, it pays for">
         <div className={styles.sectionHead}>
           <h2 className={styles.sectionTitle}>When it comes in, it pays for</h2>
-          {v.planned && paysFor.notAssigned > 0 && (
-            <button type="button" className={styles.link} onClick={() => setSheet('items')}>
-              Add items
-            </button>
+          {v.planned && (
+            <span className={ps.headLinks}>
+              <button type="button" className={styles.link} onClick={() => setSheet('transfer')}>
+                Plan a transfer
+              </button>
+              {paysFor.notAssigned > 0 && (
+                <button type="button" className={styles.link} onClick={() => setSheet('items')}>
+                  Add items
+                </button>
+              )}
+            </span>
           )}
         </div>
         <div className={ps.paysFor}>
@@ -155,12 +162,20 @@ export function PlannedDebtView({ v, initialSheet = null, initialStep = null }: 
                 <span>{g.name}</span>
                 <span className={ps.amount}>{formatMoney(g.total)}</span>
               </div>
-              {g.items.map((i) => (
-                <div key={i.key} className={ps.item}>
-                  <span>{i.label}</span>
-                  <span className={ps.amountLight}>{formatMoney(i.amount)}</span>
-                </div>
-              ))}
+              {g.items.map((i) => {
+                const item = v.planned ? v.funded.find((f) => `${f.bucketId}/${f.itemId}` === i.key) : undefined;
+                return (
+                  <div key={i.key} className={ps.item}>
+                    <span>{i.label}</span>
+                    <span className={ps.amountLight}>{formatMoney(i.amount)}</span>
+                    {item && (
+                      <button type="button" className={ps.remove} aria-label={`Remove ${item.name} from this loan`} disabled={v.busy} onClick={() => void v.removeItem(item)}>
+                        <X size={16} aria-hidden />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           ))}
           {paysFor.notAssigned > 0 && (
@@ -260,6 +275,7 @@ export function PlannedDebtView({ v, initialSheet = null, initialStep = null }: 
         />
       )}
 
+      {sheet === 'transfer' && <TransferSheet v={v} onClose={() => setSheet(null)} />}
       {sheet === 'date' && <DateSheet v={v} onClose={() => setSheet(null)} />}
 
       {(sheet === 'cameIn' || sheet === 'partly') && (
@@ -313,6 +329,54 @@ export function PlannedDebtView({ v, initialSheet = null, initialStep = null }: 
 }
 
 /** D10 It came in, and step 1 of D11 It came in partly. */
+/** Plan a transfer: part of the loan moves to another wallet (savings, say) when it comes in. */
+export function TransferSheet({ v, onClose }: { v: Logic; onClose: () => void }) {
+  const free = v.page!.paysFor.notAssigned;
+  const others = v.wallets.filter((w) => w.id !== v.walletId);
+  const [amount, setAmount] = useState(free > 0 ? String(Math.round(free)) : '');
+  const [date, setDate] = useState(isoDay(v.expected ?? new Date()));
+  const [toId, setToId] = useState(others.find((w) => /saving/i.test(w.name))?.id ?? '');
+  const [walletSheet, setWalletSheet] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const value = Number(amount) || 0;
+  const toName = others.find((w) => w.id === toId)?.name ?? null;
+
+  async function submit() {
+    if (!(value > 0)) return setError('Enter the amount');
+    if (!toId) return setError('Choose the wallet it moves to');
+    setError(null);
+    setSaveError(null);
+    if (await v.addTransfer({ amount: value, toAccountId: toId, date: fromIso(date), name: `Move to ${toName ?? 'savings'}` }, setSaveError)) onClose();
+  }
+
+  return (
+    <Modal sheet title="Plan a transfer" onClose={onClose}>
+      <div className={fs.sheetBody}>
+        <Field label="Amount" hint={free > 0 ? `${formatMoney(free)} of the loan is not assigned yet` : null} error={error === 'Enter the amount' ? error : undefined}>
+          <TextBox label="Amount" value={amount} onChange={setAmount} numeric suffix={v.currency} placeholder="0" error={error === 'Enter the amount'} />
+        </Field>
+        <Field label="Moves to" error={error && error !== 'Enter the amount' ? error : undefined}>
+          <PickBox value={toName} placeholder="Choose a wallet, such as savings" onClick={() => setWalletSheet(true)} />
+        </Field>
+        <Field label="Date">
+          <DateBox label="Date" value={date} onChange={setDate} />
+        </Field>
+        <p className={fs.info}>
+          {v.wallet
+            ? `It moves from ${v.wallet} once the loan comes in, and shows in your budget as a planned transfer paid for by this loan.`
+            : 'Choose the wallet the loan lands in first (Edit plan), so the transfer knows where it comes from.'}
+        </p>
+        {saveError && <p className={fs.saveError}>{saveError}</p>}
+        <button type="button" className={fs.primary} disabled={v.busy || !v.walletId} onClick={() => void submit()}>
+          {v.busy ? 'Saving…' : 'Plan transfer'}
+        </button>
+        {walletSheet && <OptionSheet title="Moves to" options={others.map((w) => ({ value: w.id, label: w.name }))} value={toId} onPick={setToId} onClose={() => setWalletSheet(false)} />}
+      </div>
+    </Modal>
+  );
+}
+
 export function ReceivedSheet({ v, partly, initial, onClose, onContinue }: { v: Logic; partly: boolean; initial: Received | null; onClose: () => void; onContinue: (r: Received) => void }) {
   const [amount, setAmount] = useState(initial ? String(initial.amount) : partly ? '' : String(v.amount));
   const [date, setDate] = useState(isoDay(initial?.date ?? (v.expected && v.expected < new Date() ? v.expected : new Date())));

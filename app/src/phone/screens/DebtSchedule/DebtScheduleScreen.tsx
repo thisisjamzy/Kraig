@@ -206,9 +206,10 @@ export function DebtScheduleView({
   );
 }
 
-/** D07A: Date, a set amount or everything left on that date, Amount, Paid from. */
-function OneOffSheet({ debtId, onClose }: { debtId: string; onClose: () => void }) {
-  const v = useOneOff(debtId, null, onClose);
+/** D07A: Date, a set amount or everything left on that date, Amount, Paid from.
+ * With a scheduledId it edits that one-off (the web schedule, Phase 8). */
+export function OneOffSheet({ debtId, scheduledId = null, onClose }: { debtId: string; scheduledId?: string | null; onClose: () => void }) {
+  const v = useOneOff(debtId, scheduledId, onClose);
   const incomeLines = useIncomeLines();
   const [paidFromSheet, setPaidFromSheet] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -220,7 +221,7 @@ function OneOffSheet({ debtId, onClose }: { debtId: string; onClose: () => void 
   ];
   const sooner = v.amountMode === 'set' && v.current > 0 ? soonerWords(v.paidOffWithout, v.paidOffWith) : null;
   return (
-    <Modal sheet title="Add a one-off repayment" onClose={onClose}>
+    <Modal sheet title={scheduledId ? 'Edit this repayment' : 'Add a one-off repayment'} onClose={onClose}>
       <div className={fs.sheetBody}>
         <Field label="Date">
           <DateBox label="Date" value={v.date} onChange={v.setDate} />
@@ -257,7 +258,7 @@ function OneOffSheet({ debtId, onClose }: { debtId: string; onClose: () => void 
             void v.handleSave();
           }}
         >
-          {v.saving ? 'Saving…' : 'Add to schedule'}
+          {v.saving ? 'Saving…' : scheduledId ? 'Save' : 'Add to schedule'}
         </button>
         {paidFromSheet && <OptionSheet title="Paid from" options={options} value={v.paidFrom} onPick={v.setPaidFrom} onClose={() => setPaidFromSheet(false)} />}
       </div>

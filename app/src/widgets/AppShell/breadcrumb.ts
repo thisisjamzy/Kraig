@@ -132,3 +132,33 @@ export function usePageMenuItems(): PageMenuItem[] {
 export function usePageExport(): boolean {
   return !usePageMenuItems().some((i) => i.replacesPageExport);
 }
+
+// A page with its own "..." menu can hide the shell's Page options button
+// (the Debts pages: their menu already has Export as PDF).
+let optionsHidden = 0;
+const optionsListeners = new Set<() => void>();
+
+/** Hides the top bar's Page options while the page is mounted. */
+export function useHidePageOptions() {
+  useEffect(() => {
+    optionsHidden += 1;
+    optionsListeners.forEach((l) => l());
+    return () => {
+      optionsHidden -= 1;
+      optionsListeners.forEach((l) => l());
+    };
+  }, []);
+}
+
+export function usePageOptionsHidden(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      optionsListeners.add(l);
+      return () => {
+        optionsListeners.delete(l);
+      };
+    },
+    () => optionsHidden > 0,
+    () => false
+  );
+}
