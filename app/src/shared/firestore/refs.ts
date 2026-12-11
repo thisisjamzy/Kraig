@@ -17,6 +17,9 @@
 import { collection, doc, type CollectionReference, type DocumentReference } from 'firebase/firestore';
 import { getFirebaseFirestore } from '@/src/shared/config/firebaseClient';
 import type {
+  FirestoreIncomeLine,
+  FirestoreGoal,
+  FirestoreMoveResolution,
   FirestoreAccount,
   FirestoreCategory,
   FirestoreTransaction,
@@ -325,4 +328,25 @@ export function paymentQueueEntryRef(uid: string, id: string): DocumentReference
 
 export function migrationRef(uid: string, id: string): DocumentReference<Omit<FirestoreMigration, 'id'>> {
   return subDoc(uid, 'migrations', id) as DocumentReference<Omit<FirestoreMigration, 'id'>>;
+}
+
+// Money planning (brief dreda-money-planning-build-dec-10.md, rev 4). Savings
+// goals live in savingsGoals: /goals already holds the baskets.
+export function incomeLinesRef(uid: string): CollectionReference<FirestoreIncomeLine> {
+  return sub(uid, 'incomeLines') as CollectionReference<FirestoreIncomeLine>;
+}
+export function incomeLineRef(uid: string, id: string): DocumentReference<Omit<FirestoreIncomeLine, 'id'>> {
+  return subDoc(uid, 'incomeLines', id) as DocumentReference<Omit<FirestoreIncomeLine, 'id'>>;
+}
+export function savingsGoalsRef(uid: string): CollectionReference<FirestoreGoal> {
+  return sub(uid, 'savingsGoals') as CollectionReference<FirestoreGoal>;
+}
+export function savingsGoalRef(uid: string, id: string): DocumentReference<Omit<FirestoreGoal, 'id'>> {
+  return subDoc(uid, 'savingsGoals', id) as DocumentReference<Omit<FirestoreGoal, 'id'>>;
+}
+export function moveResolutionsRef(uid: string): CollectionReference<FirestoreMoveResolution> {
+  return sub(uid, 'moveResolutions') as CollectionReference<FirestoreMoveResolution>;
+}
+export function moveResolutionRef(uid: string, id: string): DocumentReference<Omit<FirestoreMoveResolution, 'id'>> {
+  return subDoc(uid, 'moveResolutions', id) as DocumentReference<Omit<FirestoreMoveResolution, 'id'>>;
 }

@@ -301,6 +301,30 @@ service cloud.firestore {
         // Deleted for good by its owner, as for areas above.
         allow delete: if activeUser() && request.auth.uid == uid;
       }
+      // Money planning (brief dreda-money-planning-build-dec-10.md, rev 4):
+      // income lines out of baskets (3.1), savings goals (4.1; not /goals,
+      // which holds baskets) and moves paid another way (5.3). Owner only.
+      match /incomeLines/{lineId} {
+        allow read: if activeUser() && request.auth.uid == uid;
+        allow create, update: if activeUser() && request.auth.uid == uid
+          && request.resource.data.name is string
+          && request.resource.data.amount is number;
+        allow delete: if false; // archive in place (archived: true)
+      }
+      match /savingsGoals/{goalId} {
+        allow read: if activeUser() && request.auth.uid == uid;
+        allow create, update: if activeUser() && request.auth.uid == uid
+          && request.resource.data.name is string
+          && request.resource.data.target is number && request.resource.data.target > 0
+          && request.resource.data.walletId is string;
+        allow delete: if false; // archive in place (archived: true)
+      }
+      match /moveResolutions/{resolutionId} {
+        allow read, delete: if activeUser() && request.auth.uid == uid;
+        allow create, update: if activeUser() && request.auth.uid == uid
+          && request.resource.data.amount is number && request.resource.data.amount > 0
+          && request.resource.data.month is string;
+      }
       match /projects/{projectId} {
         allow read, create, update: if activeUser() && request.auth.uid == uid;
         // Archiving (status 'Archived') is the reversible option; deleting

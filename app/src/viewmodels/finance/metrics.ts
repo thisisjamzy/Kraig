@@ -33,7 +33,9 @@ export function txsIn(data: Pick<FinData, 'txs'>, p: { start: Date; end: Date })
 // Totals and snapshot
 
 export interface RangeTotals {
+  /** Earned income; loans coming in are in `borrowed`. */
   income: number;
+  borrowed: number;
   expense: number;
   savings: number;
   net: number;
@@ -51,9 +53,11 @@ export interface RangeTotals {
 
 export function rangeTotals(data: FinData, p: Period, splits: Map<string, TxPlanSplit>): RangeTotals {
   const txs = txsIn(data, p);
-  const income = r2(sum(txs.filter((t) => t.kind === 'income'), (t) => t.amount));
-  // Savings rate is out of earned income: borrowed money isn't earnings.
+  // Income is earned money only: a loan coming in is borrowing (money
+  // planning brief 3.3), shown on its own as `borrowed`, never as income.
   const earned = r2(sum(txs.filter((t) => t.kind === 'income' && !t.borrowed), (t) => t.amount));
+  const borrowed = r2(sum(txs.filter((t) => t.kind === 'income' && t.borrowed), (t) => t.amount));
+  const income = earned;
   const expense = r2(sum(txs.filter((t) => t.kind === 'expense'), (t) => t.amount));
   const savingsEntries = r2(sum(txs.filter((t) => t.kind === 'savings'), (t) => t.amount));
   // Savings tracked as its own entries; otherwise what moved into savings accounts.
@@ -85,6 +89,7 @@ export function rangeTotals(data: FinData, p: Period, splits: Map<string, TxPlan
   }
   return {
     income,
+    borrowed,
     expense,
     savings,
     net: r2(income - expense),
@@ -153,7 +158,8 @@ export function cashFlow(data: FinData, p: Period, splits: Map<string, TxPlanSpl
   let running = 0;
   return intervals.map((iv) => {
     const txs = txsIn(data, iv);
-    const income = r2(sum(txs.filter((t) => t.kind === 'income'), (t) => t.amount));
+    // Earned income only: borrowing is not income (3.3).
+    const income = r2(sum(txs.filter((t) => t.kind === 'income' && !t.borrowed), (t) => t.amount));
     const expense = r2(sum(txs.filter((t) => t.kind === 'expense'), (t) => t.amount));
     const unplanned = r2(sum(txs, (t) => splits.get(t.id)?.unplanned ?? 0));
     let projectedIncome = 0;
@@ -372,7 +378,8 @@ export interface IncomeBySource {
 }
 
 export function incomeBySource(data: FinData, p: Period): IncomeBySource {
-  const txs = txsIn(data, p).filter((t) => t.kind === 'income' && t.amount > 0);
+  // Earned income only: borrowing is not a source of income (3.3).
+  const txs = txsIn(data, p).filter((t) => t.kind === 'income' && !t.borrowed && t.amount > 0);
   const rows = new Map<string, IncomeSource>();
   for (const t of txs) {
     const key = t.categoryId ?? 'none';

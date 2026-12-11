@@ -65,13 +65,14 @@ test('the guide block holds the same values as styleGuide.ts', () => {
   assert.equal(value('sg-tonal-hover'), styleGuide.tonal.hover.toLowerCase());
 });
 
-test('the Time v1.0 variables exist: labels, tonal and the phone tab bar', () => {
+test('the Time v1.0 variables exist: labels, tonal and the phone menu sheet', () => {
   for (const hue of Object.keys(styleGuide.label))
     for (const part of ['bg', 'fg', 'border', 'solid']) assert.match(phone, new RegExp(`--label-${hue}-${part}: var\\(--sg-label-${hue}-${part}\\);`), `${hue}-${part}`);
   assert.match(phone, /--color-tonal: var\(--sg-tonal\);/);
   assert.match(phone, /--color-on-tonal: var\(--color-brand-default\);/);
-  assert.match(phone, /--nav-bar-bg: var\(--sg-neutral-900\);/);
-  assert.match(phone, /--nav-tab-bg: var\(--sg-neutral-700\);/);
+  // The tab bar went on 11 Dec 2026 (money planning brief, rev 4): the menu sheet replaced it.
+  assert.match(phone, /--menu-sheet-bg: var\(--sg-neutral-900\);/);
+  assert.match(phone, /--menu-tile-bg: var\(--sg-neutral-800\);/);
 });
 
 test('the app variables point at the design semantic roles (BUILD-KIT section 3)', () => {

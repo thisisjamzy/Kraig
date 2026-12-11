@@ -21,6 +21,7 @@
 // reverse-(then-apply) paths (see their own doc comments) — everything else
 // here only ever applies a new contribution, never has to reverse an old one.
 
+import { basketDefaultFields, toStoredFunding } from '@/src/shared/budget/funding';
 import { clockIn, dayOfDateField, DEFAULT_TIME_ZONE, instantIn, transactionInstant, withTransactionTime, type TimeSource } from '@/src/viewmodels/transactionTime';
 import {
   getDoc,
@@ -1191,12 +1192,15 @@ export interface BasketDefaults {
   defaultLineId?: string | null;
 }
 
-const basketDefaults = (input: BasketDefaults) =>
-  Object.fromEntries(
-    (['categoryId', 'startMonth', 'repeats', 'defaultPaidFrom', 'automationDefault', 'targetAmount', 'cadence', 'cadenceRule', 'fundingLineId', 'defaultLineId'] as const)
+const basketDefaults = (input: BasketDefaults) => ({
+  ...Object.fromEntries(
+    (['categoryId', 'startMonth', 'repeats', 'defaultPaidFrom', 'automationDefault', 'targetAmount', 'cadence', 'cadenceRule', 'fundingLineId'] as const)
       .filter((k) => input[k] !== undefined)
       .map((k) => [k, input[k] ?? null])
-  );
+  ),
+  // A loan default is saved as defaultDebtId (money planning brief 3.3).
+  ...(input.defaultLineId !== undefined ? basketDefaultFields(input.defaultLineId ?? null) : {}),
+});
 
 export interface CreateBucketInput extends BasketDefaults {
   name: string;
@@ -1538,7 +1542,7 @@ function lineItemExtras(input: CreateBucketLineItemInput) {
   if (input.currency !== undefined) out.currency = input.currency || null;
   if (input.targetDate !== undefined) out.targetDate = input.targetDate ? Timestamp.fromDate(input.targetDate) : null;
   if (input.activeFrom !== undefined) out.activeFrom = input.activeFrom || null;
-  if (input.funding !== undefined) out.funding = input.funding;
+  if (input.funding !== undefined) out.funding = input.funding ? toStoredFunding(input.funding) : input.funding;
   return out;
 }
 

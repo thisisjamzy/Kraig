@@ -9,7 +9,7 @@
 
 import { doc, getDoc, getDocs, query, serverTimestamp, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { bucketLineItemRef, bucketRef, bucketsRef, debtRef, debtsRef, transactionRef, transactionsRef } from './refs';
-import { createBucketLineItemWrite, createBucketWrite, deleteBucketLineItem, recordBucketLineItemPayment, storedInterest, syncDebtInterest, type DebtInterestInput } from './aggregation';
+import { createBucketLineItemWrite, createBucketWrite, createTransactionWithAggregationWrite, deleteBucketLineItem, recordBucketLineItemPayment, storedInterest, syncDebtInterest, type DebtInterestInput } from './aggregation';
 import { deleteDebt } from './debtWrites';
 import type { CurrencyContext } from './currency';
 import { retireItem, skipItemMonth } from './bucketBudget';
@@ -18,7 +18,7 @@ import type { PlannedDebtConfidence } from './types';
 import { setDocWithRef } from '@/src/shared/refs/registry';
 import { planDebtPurpose, type DebtPurpose } from '@/src/viewmodels/plannedDebt';
 import { linkItems } from './funding';
-import { fundingPatch, storedFundingIn } from '@/src/shared/budget/funding';
+import { debtFundingKey, debtLineKey, isDebtKey, fundingPatch, storedFundingIn } from '@/src/shared/budget/funding';
 import type { FundingEntry } from './types';
 import { itemOccurrenceDetail } from '@/src/shared/budget/monthBudget';
 
@@ -42,10 +42,10 @@ export interface PlannedDebtInput {
   walletId: string | null;
   confidence: PlannedDebtConfidence;
   currency: string;
-  /** The Income basket its line goes in. */
-  incomeBucketId: string;
-  /** An Income category for the line. */
-  categoryId: string;
+  /** No longer used (money planning brief 3.3): a loan has no income line. */
+  incomeBucketId?: string | null;
+  /** No longer used: kept so older callers still compile. */
+  categoryId?: string | null;
   plannedRepayments: { date: Date; amount: number }[];
   purpose: PlannedPurpose;
   /** Interest once it comes in (9 Dec 2026); it starts on the day it arrives. */
@@ -53,10 +53,11 @@ export interface PlannedDebtInput {
 }
 
 /**
- * Plans a debt: the debt (status 'planned', nothing owed yet), its Debt
- * financing income line for the expected month, and what it is for: tie
- * baskets to the line, create a basket funded by it, or decide later.
- * Returns the ids, with the new basket's when one was made.
+ * Plans a debt: the debt (status 'planned', nothing owed yet) and what it
+ * is for: tie items to the loan, create a basket it funds, or decide later.
+ * Since 11 Dec 2026 (money planning brief 3.3) a loan is never an income
+ * line: what it pays for is linked to the debt itself (`{ debtId }`).
+ * Returns the ids, with the loan's funding key as `lineId`.
  */
 export async function createPlannedDebt(uid: string, input: PlannedDebtInput): Promise<{ debtId: string; lineId: string; bucketId: string | null }> {
   const month = monthOf(input.expectedDate);
@@ -83,7 +84,6 @@ export async function createPlannedDebt(uid: string, input: PlannedDebtInput): P
     expectedAmount: input.expectedAmount,
     expectedWalletId: input.walletId,
     confidence: input.confidence,
-    incomeBucketId: input.incomeBucketId,
     plannedRepayments: input.plannedRepayments.length ? input.plannedRepayments.map((r) => ({ date: Timestamp.fromDate(r.date), amount: r.amount })) : null,
     interest: storedInterest(input.interest, input.expectedDate),
     interestAccrued: 0,
@@ -96,30 +96,12 @@ export async function createPlannedDebt(uid: string, input: PlannedDebtInput): P
   } as never);
   const debtId = debtDoc.id;
 
-  // Its income line: one-off, in the expected month, into the wallet.
-  const lineId = await createBucketLineItemWrite(uid, input.incomeBucketId, 'Variable', {
-    name: lineName,
-    description: input.lender.trim() ? `Planned loan from ${input.lender.trim()}` : 'Planned loan',
-    amount: input.expectedAmount,
-    priority: 'Medium',
-    necessity: 'MustHave',
-    categoryId: input.categoryId,
-    categoryType: 'Income',
-    accountId: input.walletId,
-    dueDate: input.expectedDate,
-    recurrence: { frequency: 'Once', interval: 1 },
-    incomeMode: 'lump_sum',
-    itemKind: null,
-    confidence: input.confidence === 'confirmed' ? 'Confirmed' : 'Expected',
-    activeFrom: month,
-  });
-  await updateDoc(bucketLineItemRef(uid, input.incomeBucketId, lineId), { incomeSubtype: 'debt_financing', plannedDebtId: debtId, updatedAt: serverTimestamp() });
-  await updateDoc(debtRef(uid, debtId), { incomeLineId: lineId, updatedAt: serverTimestamp() });
+  const lineId = debtFundingKey(debtId);
 
   let bucketId: string | null = null;
   const plan = planDebtPurpose(input.purpose);
   if (plan.links.length) {
-    // Linked for the debt's month only: the line is a one-off, so the
+    // Linked for the debt's month only: the loan comes once, so the
     // items keep whatever pays for them in other months.
     const picks = await Promise.all(
       plan.links.map(async (l) => {
@@ -156,15 +138,21 @@ export async function createPlannedDebt(uid: string, input: PlannedDebtInput): P
 export async function markPlannedDebtReceived(
   uid: string,
   debtId: string,
-  received: { amount: number; date: Date; accountId: string | null; incomeLineId: string | null }
+  received: { amount: number; date: Date; accountId: string | null; incomeLineId: string | null; transactionId?: string | null }
 ): Promise<void> {
   const snap = await getDoc(debtRef(uid, debtId));
   const debt = snap.data();
   if (!debt || debt.status !== 'planned') return;
   const lineId = received.incomeLineId ?? debt.incomeLineId ?? null;
   // The income just recorded against the line.
-  let transactionId: string | null = null;
-  if (lineId) {
+  let transactionId: string | null = received.transactionId ?? null;
+  if (!transactionId && !lineId) {
+    // A loan with no income line (planned since 11 Dec 2026): the borrowing tied to it.
+    const linked = await getDocs(query(transactionsRef(uid), where('linkedDebtId', '==', debtId)));
+    const latest = linked.docs.map((d) => ({ id: d.id, at: d.data().loggedAt?.toMillis?.() ?? d.data().date.toMillis() })).sort((a, b) => b.at - a.at)[0];
+    transactionId = latest?.id ?? null;
+  }
+  if (!transactionId && lineId) {
     const linked = await getDocs(query(transactionsRef(uid), where('bucketItem.itemId', '==', lineId)));
     const latest = linked.docs.map((d) => ({ id: d.id, at: d.data().loggedAt?.toMillis?.() ?? d.data().date.toMillis() })).sort((a, b) => b.at - a.at)[0];
     if (latest) {
@@ -289,7 +277,28 @@ export async function recordPlannedDebtIncome(
   if (!debt || debt.status !== 'planned') throw new Error('This plan has already been settled.');
   const lineId = debt.incomeLineId ?? null;
   const bucketId = debt.incomeBucketId ?? null;
-  if (!lineId || !bucketId) throw new Error('This plan has no income line. Record what came in from Add transaction.');
+  if (!lineId || !bucketId || debt.fundingMovedAt) {
+    // No income line (money planning brief 3.3): the borrowing on its own, tied to the debt.
+    const id = doc(transactionsRef(uid)).id;
+    await createTransactionWithAggregationWrite(
+      {
+        id,
+        date: received.date,
+        type: 'Income',
+        description: debt.name,
+        accountId: received.accountId,
+        categoryId: null,
+        amount: received.amount,
+        direction: 'Inflow',
+        createdBy: uid,
+        incomeSubtype: 'debt_financing',
+        linkedDebtId: debtId,
+      },
+      ctx
+    );
+    await markPlannedDebtReceived(uid, debtId, { amount: received.amount, date: received.date, accountId: received.accountId, incomeLineId: null, transactionId: id });
+    return;
+  }
   const line = (await getDoc(bucketLineItemRef(uid, bucketId, lineId))).data();
   await recordBucketLineItemPayment(
     uid,
@@ -334,11 +343,12 @@ export async function addPlannedTransfer(
   input: { amount: number; toAccountId: string; date: Date; name: string }
 ): Promise<string> {
   const debt = (await getDoc(debtRef(uid, debtId))).data();
-  if (!debt?.incomeLineId) throw new Error('This plan has no income line to pay for a transfer.');
+  if (!debt) throw new Error('This plan was not found.');
+  const key = debtLineKey({ ...debt, id: debtId });
   if (!debt.expectedWalletId) throw new Error('Choose the wallet the loan lands in first (Edit plan).');
   if (debt.expectedWalletId === input.toAccountId) throw new Error('Pick a different wallet from the one the loan lands in.');
   const month = monthOf(debt.expectedDate?.toDate() ?? input.date);
-  const existing = await getDocs(query(bucketsRef(uid), where('defaultLineId', '==', debt.incomeLineId)));
+  const existing = isDebtKey(key) ? await getDocs(query(bucketsRef(uid), where('defaultDebtId', '==', debtId))) : await getDocs(query(bucketsRef(uid), where('defaultLineId', '==', key)));
   const basket = existing.docs.find((d) => d.data().type === 'Transfer' && !d.data().archived);
   const bucketId =
     basket?.id ??
@@ -352,7 +362,7 @@ export async function addPlannedTransfer(
       startMonth: month,
       repeats: 'once',
       cadence: 'Once',
-      defaultLineId: debt.incomeLineId,
+      defaultLineId: key,
     }));
   return createBucketLineItemWrite(uid, bucketId, 'Variable', {
     name: input.name.trim() || 'Transfer',
@@ -369,7 +379,7 @@ export async function addPlannedTransfer(
     recurrence: { frequency: 'Once', interval: 1 },
     itemKind: null,
     activeFrom: month,
-    funding: [{ lineId: debt.incomeLineId, amount: null }],
+    funding: [{ lineId: key, amount: null }],
   });
 }
 

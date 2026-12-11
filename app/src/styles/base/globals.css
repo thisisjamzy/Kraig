@@ -368,10 +368,22 @@
   --color-tonal-hover: var(--sg-tonal-hover);
   --color-on-tonal: var(--color-brand-default);
 
-  /* Phone tab bar (Dreda v1.0 Nav/Tab bar): the dark floating bar and its
-     inactive round tabs. */
-  --nav-bar-bg: var(--sg-neutral-900);
-  --nav-tab-bg: var(--sg-neutral-700);
+  /* Phone menu sheet (money planning brief, rev 4, 1.2): the dark sheet,
+     its tiles and chips, its scrim, the light text on it and the lime mark
+     of the current place. */
+  --menu-sheet-bg: var(--sg-neutral-900);
+  --menu-tile-bg: var(--sg-neutral-800);
+  --menu-scrim: color-mix(in srgb, var(--sg-neutral-900) 50%, transparent);
+  --menu-text: var(--sg-neutral-0);
+  --menu-text-muted: color-mix(in srgb, var(--sg-neutral-0) 60%, transparent);
+  --menu-text-faint: color-mix(in srgb, var(--sg-neutral-0) 50%, transparent);
+  --menu-row-current: color-mix(in srgb, var(--sg-neutral-0) 8%, transparent);
+  --menu-current: var(--sg-accent);
+  /* Budget card split bar (rev 4, 1.4): parts by size, then what is left. */
+  --chart-neutral-1: var(--sg-neutral-900);
+  --chart-neutral-2: var(--sg-neutral-500);
+  --chart-neutral-3: var(--sg-neutral-300);
+  --chart-neutral-4: var(--sg-neutral-200);
 }
 
 * {

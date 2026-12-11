@@ -18,6 +18,8 @@
 // No deviation is raised for a line with nothing linked to it this month,
 // so a month before the feature (nothing linked yet) raises none.
 
+import { isDebtKey } from '@/src/shared/budget/funding';
+
 export interface LedgerLine {
   lineId: string;
   name: string;
@@ -128,7 +130,8 @@ export function incomeLedger(
   const [y, m] = month.split('-').map(Number);
   const monthOver = startOf(today) > new Date(y, m, 0);
   const inMonth = transactions.filter((t) => t.date.getFullYear() === y && t.date.getMonth() + 1 === m);
-  const itemById = new Map(items.map((i) => [i.itemId, i]));
+  // A loan's share of an item is not income (money planning brief 3.3): the ledger skips it.
+  const itemById = new Map(items.map((i) => [i.itemId, { ...i, funding: i.funding.filter((f) => !isDebtKey(f.lineId)) }]));
   const lineIds = new Set(lines.map((l) => l.lineId));
 
   const entries = new Map<string, LedgerEntry>();

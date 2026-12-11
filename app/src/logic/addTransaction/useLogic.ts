@@ -924,7 +924,12 @@ export function useLogic() {
     amount: Number(amountString) || 0,
     initial: planPrefill.fundingLine ? { lineId: planPrefill.fundingLine, source: 'item' } : null,
   });
-  const fundingFields = paidFrom.fields ?? {};
+  // "It came in" from a planned loan: the money is borrowing, tied to the
+  // debt (money planning brief 3.3), never income on a line.
+  const fundingFields = {
+    ...(paidFrom.fields ?? {}),
+    ...(planPrefill.debt && type === 'income' ? { incomeSubtype: 'debt_financing' as const, linkedDebtId: planPrefill.debt } : {}),
+  };
 
   async function handleConfirm() {
     if (submitting) return;

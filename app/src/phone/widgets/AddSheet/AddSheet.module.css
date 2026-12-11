@@ -1,0 +1,28 @@
+/* The + sheet until it is designed: one row per action. */
+.list {
+  margin: 0;
+  padding: 0 0 var(--space-sm);
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  min-height: var(--tap-target);
+  padding: var(--space-md) 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-md);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.row svg {
+  color: var(--color-text-tertiary);
+}
+
+li:last-child > .row {
+  border-bottom: none;
+}

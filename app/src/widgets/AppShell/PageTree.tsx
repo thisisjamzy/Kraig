@@ -111,7 +111,7 @@ export function PageTree({ mode, touch, onNavigate }: { mode: AppMode; touch: bo
   }, [mode, order]);
 
   const active = pageForPath(pathname);
-  // Tasks' red count (Dreda v1.0 Nav/Item Badge): overdue, recurring tasks by their own dates.
+  // Tasks' count (Dreda v1.0 Nav/Item Badge, in the primary colour since 11 Dec 2026): overdue, recurring tasks by their own dates.
   const { data: taskDocs } = useAllTasks();
   const overdue = useMemo(() => (mode === 'time' ? overdueTasks(actionableTasks(taskDocs)).length : 0), [mode, taskDocs]);
 

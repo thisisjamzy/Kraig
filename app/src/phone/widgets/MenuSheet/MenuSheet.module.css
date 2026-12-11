@@ -1,0 +1,306 @@
+/* The phone menu sheet (money planning brief, rev 4, 1.2; N2 and N8). */
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--menu-scrim);
+  animation: fade var(--duration-popover) var(--ease-out);
+}
+
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--app-max-width);
+  max-height: calc(100dvh - var(--safe-top) - 24px);
+  border-radius: 28px 28px 0 0;
+  background: var(--menu-sheet-bg);
+  color: var(--menu-text);
+  outline: none;
+  animation: rise var(--duration-morph) var(--ease-out);
+}
+
+.grabber {
+  display: grid;
+  flex: none;
+  place-items: center;
+  height: 24px;
+  padding-top: 10px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.grabber span {
+  width: 40px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--menu-text-faint);
+}
+
+.scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 6px max(16px, var(--safe-right)) 16px max(16px, var(--safe-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-family-body);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--menu-text);
+}
+
+.switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-full);
+  background: var(--menu-tile-bg);
+}
+
+.segment {
+  min-width: 70px;
+  height: 32px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--menu-text-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.segment[data-on] {
+  background: var(--menu-text);
+  color: var(--menu-sheet-bg);
+}
+
+.places {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--menu-tile-bg);
+  color: var(--menu-text);
+  text-decoration: none;
+  box-shadow: inset 0 0 0 1.5px transparent;
+}
+
+.tile[data-on] {
+  box-shadow: inset 0 0 0 1.5px var(--menu-current);
+}
+
+.tile svg {
+  flex: none;
+}
+
+.tileLabel {
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The meta gives way first on a narrow screen; the place's name never does. */
+.tileMeta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--menu-text-muted);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile[data-on] .tileMeta {
+  color: var(--menu-current);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sectionLabel {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--menu-text-faint);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: var(--menu-text);
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.row[data-on] {
+  background: var(--menu-row-current);
+  font-weight: 600;
+}
+
+.row svg {
+  flex: none;
+}
+
+.rowLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  flex: none;
+  font-size: 13px;
+  color: var(--menu-text-muted);
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--menu-current);
+}
+
+.projectDot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-inline: 3px;
+  border-radius: var(--radius-full);
+}
+
+.chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.chip {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--menu-tile-bg);
+  color: var(--menu-text);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  padding: 10px max(16px, var(--safe-right)) calc(var(--safe-bottom) + 16px) max(16px, var(--safe-left));
+}
+
+.close,
+.plus {
+  height: 56px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-brand-on);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.close {
+  flex: 1;
+}
+
+.plus {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+}
+
+.tile:focus-visible,
+.row:focus-visible,
+.chip:focus-visible,
+.segment:focus-visible,
+.close:focus-visible,
+.plus:focus-visible {
+  outline: 2px solid var(--menu-current);
+  outline-offset: 2px;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .scrim {
+    animation: none;
+  }
+}

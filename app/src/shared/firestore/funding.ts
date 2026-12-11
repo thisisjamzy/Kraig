@@ -8,7 +8,7 @@
 import { deleteField, getDoc, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { getFirebaseFirestore } from '@/src/shared/config/firebaseClient';
 import { bucketLineItemRef, bucketRef } from './refs';
-import { fundingPatch, type LinkScope } from '@/src/shared/budget/funding';
+import { basketDefaultFields, fundingPatch, toStoredFunding, type LinkScope } from '@/src/shared/budget/funding';
 import type { FundingEntry } from './types';
 
 function toUpdate(patch: { set: Record<string, unknown>; remove: string[] }) {
@@ -62,8 +62,8 @@ export async function setBasketDefaultLine(
 ): Promise<void> {
   const db = getFirebaseFirestore();
   const batch = writeBatch(db);
-  for (const i of opts.inheriting) batch.update(bucketLineItemRef(uid, bucketId, i.itemId), { funding: [{ lineId: i.legacyLineId, amount: null }], updatedAt: serverTimestamp() });
-  batch.update(bucketRef(uid, bucketId), { defaultLineId: lineId, fundingLineId: deleteField(), updatedAt: serverTimestamp() });
+  for (const i of opts.inheriting) batch.update(bucketLineItemRef(uid, bucketId, i.itemId), { funding: toStoredFunding([{ lineId: i.legacyLineId, amount: null }]), updatedAt: serverTimestamp() });
+  batch.update(bucketRef(uid, bucketId), { ...basketDefaultFields(lineId), fundingLineId: deleteField(), updatedAt: serverTimestamp() });
   await batch.commit();
   if (lineId && opts.applyTo.length) {
     await linkItems(

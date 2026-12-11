@@ -39,7 +39,7 @@ export interface TreePage {
   also?: string[];
   /** The heading it sits under (Time: Plan, Organise, Review). */
   group?: string;
-  /** A red count beside the label: Tasks shows the overdue count. */
+  /** A count beside the label (primary colour, never red): Tasks shows the overdue count. */
   badge?: 'overdue';
 }
 

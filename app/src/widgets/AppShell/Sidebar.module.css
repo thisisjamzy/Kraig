@@ -163,8 +163,9 @@
   min-width: 18px;
   padding: 0 6px;
   border-radius: 9999px;
-  background: var(--color-status-danger-solid);
-  color: var(--color-status-danger-on);
+  /* Nav counts are never red: red is only for destructive actions. */
+  background: var(--color-brand-default);
+  color: var(--color-brand-on);
   font-size: 11px;
   font-weight: 700;
   line-height: 20px;
@@ -246,8 +247,9 @@
   min-width: 22px;
   padding: 2px 7px;
   border-radius: 9999px;
-  background: var(--color-status-danger-solid);
-  color: var(--color-status-danger-on);
+  /* Nav counts are never red: red is only for destructive actions. */
+  background: var(--color-brand-default);
+  color: var(--color-brand-on);
   font-size: 11px;
   font-weight: 700;
   line-height: 13px;
