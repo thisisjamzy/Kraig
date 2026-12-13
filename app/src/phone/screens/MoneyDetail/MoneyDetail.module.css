@@ -7,7 +7,10 @@
   gap: 16px;
   max-width: var(--app-max-width);
   margin-inline: auto;
-  padding: 16px 16px 24px;
+  /* The shared header rule (styles/base/globals.css): the header starts
+     --header-gap below the notch; the bottom clears the home indicator. */
+  padding: var(--header-pad-top) 16px calc(24px + var(--safe-bottom));
+  padding-inline: max(16px, calc(var(--safe-left) + 8px)) max(16px, calc(var(--safe-right) + 8px));
   background: var(--color-bg-page);
 }
 
