@@ -6,12 +6,11 @@
 // funding choices as other payments) and automation.
 
 import { useMemo, useState } from 'react';
-import { query, where } from 'firebase/firestore';
+import { query } from 'firebase/firestore';
 import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
-import { bucketsRef } from '@/src/shared/firestore/refs';
+import { incomeLinesRef } from '@/src/shared/firestore/refs';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
-import { useBucketLineItemsByBucket } from '@/src/shared/hooks/useBucketLineItemsByBucket';
-import type { DebtPaidFrom, FirestoreBucket, FirestoreDebtRecurringPlan } from '@/src/shared/firestore/types';
+import type { DebtPaidFrom, FirestoreDebtRecurringPlan, FirestoreIncomeLine } from '@/src/shared/firestore/types';
 import type { PlanInterval } from '@/src/viewmodels/debt';
 
 export const PLAN_INTERVALS: PlanInterval[] = ['weekly', 'biweekly', 'monthly', 'yearly'];
@@ -45,19 +44,16 @@ export function paidFromOf(key: string): DebtPaidFrom | null {
   return null;
 }
 
-/** Income lines (items of income buckets), for "Paid from". */
+/**
+ * Income lines, for "Paid from" (money planning, revision 4: read from
+ * incomeLines, which keep the old basket items' ids, so the Income baskets
+ * can be archived). bucketId is the old basket, kept in stored plans.
+ */
 export function useIncomeLines() {
   const { user } = useFirebaseUser();
   const uid = user?.uid;
-  const { data: buckets } = useFirestoreCollection<FirestoreBucket>(
-    useMemo(() => (uid ? query(bucketsRef(uid), where('archived', '==', false)) : null), [uid])
-  );
-  const income = useMemo(() => buckets.filter((b) => b.type === 'Income'), [buckets]);
-  const { itemsByBucket } = useBucketLineItemsByBucket(income);
-  return useMemo(
-    () => income.flatMap((b) => (itemsByBucket[b.id] ?? []).map((item) => ({ bucketId: b.id, itemId: item.id, name: item.name }))),
-    [income, itemsByBucket]
-  );
+  const { data: lines } = useFirestoreCollection<FirestoreIncomeLine>(useMemo(() => (uid ? query(incomeLinesRef(uid)) : null), [uid]));
+  return useMemo(() => lines.filter((l) => !l.archived).map((l) => ({ bucketId: l.legacyBucketId ?? '', itemId: l.id, name: l.name })), [lines]);
 }
 
 /** "MTN Mobile Money", "Any income", "Salary (income)", "Savings". */

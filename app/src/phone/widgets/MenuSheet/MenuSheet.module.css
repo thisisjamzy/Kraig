@@ -304,3 +304,9 @@
     animation: none;
   }
 }
+
+.rowMeta[data-mono] {
+  font-family: var(--font-family-mono);
+  opacity: 0.6;
+  color: inherit;
+}

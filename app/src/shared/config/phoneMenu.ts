@@ -57,10 +57,7 @@ export const MENU_MORE: Record<AppMode, MenuLink[]> = {
 
 export type BudgetPageId = 'overview' | 'expenses' | 'income' | 'savings' | 'transfers';
 
-/**
- * Budget's pages (section 2). Only the Overview exists until Phase 2
- * builds the area pages; `BUDGET_PAGES_BUILT` lists the ones the menu shows.
- */
+/** Budget's pages (section 2); `BUDGET_PAGES_BUILT` lists the ones the menu shows. */
 export const BUDGET_PAGES: { id: BudgetPageId; label: string; href: string }[] = [
   { id: 'overview', label: 'Overview', href: '/budget' },
   { id: 'expenses', label: 'Expenses', href: '/budget/expenses' },
@@ -68,7 +65,7 @@ export const BUDGET_PAGES: { id: BudgetPageId; label: string; href: string }[] =
   { id: 'savings', label: 'Savings', href: '/budget/savings' },
   { id: 'transfers', label: 'Transfers', href: '/budget/transfers' },
 ];
-export const BUDGET_PAGES_BUILT: BudgetPageId[] = ['overview'];
+export const BUDGET_PAGES_BUILT: BudgetPageId[] = ['overview', 'expenses', 'income', 'savings', 'transfers'];
 
 /** The add actions until the + sheet is designed (1.3). */
 export const ADD_ACTIONS: Record<AppMode, MenuLink[]> = {
@@ -76,9 +73,8 @@ export const ADD_ACTIONS: Record<AppMode, MenuLink[]> = {
     { label: 'Add expense', href: '/add-transaction?type=expense' },
     { label: 'Add income', href: '/add-transaction?type=income' },
     { label: 'Move money', href: '/add-transaction?type=transfer' },
-    // Goals arrive in Phase 4; until then a goal is a Savings basket.
-    { label: 'New goal', href: '/baskets/new?type=Savings' },
-    { label: 'New basket', href: '/baskets/new' },
+    { label: 'New goal', href: '/budget/savings/new' },
+    { label: 'New basket', href: '/budget/basket/new' },
   ],
   time: [
     { label: 'New task', href: '/tasks/new' },

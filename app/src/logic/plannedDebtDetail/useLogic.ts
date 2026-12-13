@@ -26,7 +26,6 @@ import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
 import {
   changePlannedDebtDate,
   deletePlannedDebt,
-  addPlannedTransfer,
   linkPlannedItems,
   restorePlannedItem,
   unlinkPlannedItem,
@@ -202,14 +201,6 @@ export function useLogic(debtId: string) {
         );
         showToast(ids.length === 1 ? '1 item added' : `${ids.length} items added`);
       }),
-
-    /** Part of the loan moved to another wallet (savings) when it comes in. */
-    addTransfer: (input: { amount: number; toAccountId: string; date: Date; name: string }, onError: (m: string) => void) =>
-      run(async () => {
-        await addPlannedTransfer(uid!, debtId, input);
-        const to = accounts.find((a) => a.id === input.toAccountId)?.name ?? 'the wallet';
-        showToast(`Transfer to ${to} planned`);
-      }, onError),
 
     /** Takes one item off this loan (other money paying for it stays), with Undo. */
     removeItem: (item: Funded) =>

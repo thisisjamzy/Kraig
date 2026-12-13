@@ -181,6 +181,10 @@ export interface CreateTransactionInput {
   // Income only — see FirestoreTransaction.incomeSubtype. Debt financing
   // also stores linkedDebtId (the cash debt it created or adds to).
   incomeSubtype?: IncomeSubtype | null;
+  // Money planning (section 2, 3.1): the month it counts for, and the
+  // income line it was received on (a line with no basket item).
+  forMonth?: string | null;
+  incomeLineId?: string | null;
 }
 
 /**
@@ -273,6 +277,8 @@ export function writeTransactionContribution(
     ...(input.isFrozenSavings ? { isFrozenSavings: true } : {}),
     ...(input.type === 'Income' && input.incomeSubtype ? { incomeSubtype: input.incomeSubtype } : {}),
     ...(input.incomeSubtype === 'debt_financing' && input.linkedDebtId && !input.isDebtRepayment ? { linkedDebtId: input.linkedDebtId } : {}),
+    ...(input.forMonth ? { forMonth: input.forMonth } : {}),
+    ...(input.type === 'Income' && input.incomeLineId && input.incomeSubtype !== 'debt_financing' ? { incomeLineId: input.incomeLineId } : {}),
     bucketItem: storedLink(input.bucketItem),
     ...(input.fundingSource !== undefined ? { fundingLineId: input.fundingLineId ?? null, fundingSource: input.fundingSource } : {}),
     createdBy: input.createdBy,
@@ -884,6 +890,11 @@ export interface CreateTransferInput {
   // or the income a transfer out is tied to (brief "income links").
   fundingLineId?: string | null;
   fundingSource?: 'item' | 'suggested' | 'user' | null;
+  // Money planning (section 2, 4.1): the month whose items it pays for, the
+  // goal it adds to, the loan it came from.
+  forMonth?: string | null;
+  goalId?: string | null;
+  debtId?: string | null;
 }
 
 /**
@@ -941,6 +952,9 @@ export function writeTransferContribution(
     ...(input.isHistoricBackfill ? { isHistoricBackfill: true, backfillBatchId: input.backfillBatchId ?? null } : {}),
     bucketItem: storedLink(input.bucketItem),
     ...(input.fundingSource !== undefined ? { fundingLineId: input.fundingLineId ?? null, fundingSource: input.fundingSource } : input.fundingLineId ? { fundingLineId: input.fundingLineId } : {}),
+    ...(input.forMonth ? { forMonth: input.forMonth } : {}),
+    ...(input.goalId ? { goalId: input.goalId } : {}),
+    ...(input.debtId ? { debtId: input.debtId } : {}),
   });
   // fromAccountId pays the transfer amount AND the charges; toAccountId
   // only ever receives the transfer amount itself.

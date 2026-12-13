@@ -32,6 +32,11 @@ export interface MonthItem {
   /** A spending allowance (Food's weekly amount), not a payment due. */
   allowance?: boolean;
   funding: { lineId: string; amount: number }[];
+  /** When it was last paid this month, and from which wallet (B4, B5). */
+  paidOn?: Date | null;
+  paidFromWalletId?: string | null;
+  /** Repeats monthly: the day of the month (B5's "Repeats every month on the 12th"). */
+  repeatsDay?: number | null;
 }
 
 export interface MonthGoal {
@@ -41,6 +46,8 @@ export interface MonthGoal {
   targetDate: Date;
   walletId: string;
   sources: GoalSource[];
+  /** Already in the wallet for this goal when it was made (B8). */
+  alreadySaved?: number;
 }
 
 export interface MonthContribution {
@@ -63,6 +70,12 @@ export interface MoneyMonthInput {
   recordedMoves: MoveRecorded[];
   resolutions: MoveResolutionInput[];
   wallets: (FeeWallet & { id: string })[];
+  /**
+   * Loans paying for items (3.3): never income, but a source of money to
+   * move from the wallet the loan lands in. `key` is the funding key
+   * ("debt:<id>"); received when the loan has come in.
+   */
+  loans?: { key: string; name: string; walletId: string | null; received: number }[];
   preferFor?: (fromWalletId: string, toWalletId: string) => 'cheapest' | MoveWay;
 }
 
@@ -86,7 +99,10 @@ export function moneyMonth(input: MoneyMonthInput): MoneyMonth {
 
   // Moves: expense items' shares and goals' income sources, per wallet pair.
   const receivedOf = (lineId: string) => sum(input.income.filter((t) => t.lineId === lineId && !isBorrowing(t) && countsFor(t) === month).map((t) => t.amount));
-  const lines = input.incomeLines.map((l) => ({ itemId: l.id, name: l.name, walletId: l.walletId, received: receivedOf(l.id) }));
+  const lines = [
+    ...input.incomeLines.map((l) => ({ itemId: l.id, name: l.name, walletId: l.walletId, received: receivedOf(l.id) })),
+    ...(input.loans ?? []).map((l) => ({ itemId: l.key, name: l.name, walletId: l.walletId, received: l.received })),
+  ];
   const goalShares = input.goals.flatMap((g) =>
     g.sources
       .filter((s) => s.type === 'income' && s.incomeLineId && (s.mode ?? 'fixed') === 'fixed' && (s.amount ?? 0) > 0)
@@ -123,7 +139,7 @@ export function moneyMonth(input: MoneyMonthInput): MoneyMonth {
   const plannedInc = sum(perLine.map((l) => l.planned));
   const income = { expected, received, toCome: r2(Math.max(0, expected - received)), percent: wholePercent(received, expected), planned: plannedInc, notPlanned: r2(Math.max(0, expected - plannedInc)), perLine };
 
-  const goals = input.goals.map((g) => ({ id: g.id, name: g.name, ...goalPlan(g, savedFor(g.id, input.contributions), today, input.currency) }));
+  const goals = input.goals.map((g) => ({ id: g.id, name: g.name, ...goalPlan(g, (g.alreadySaved ?? 0) + savedFor(g.id, input.contributions), today, input.currency) }));
   const saved = sum(goals.map((g) => g.saved));
   const target = sum(input.goals.map((g) => g.target));
   const savings = {

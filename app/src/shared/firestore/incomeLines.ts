@@ -4,8 +4,8 @@
 // every funding entry and planned debt incomeLineId resolves before and
 // after the migration.
 
-import { getDoc, getDocs, query, where } from 'firebase/firestore';
-import { bucketLineItemRef, bucketsRef, incomeLineRef } from './refs';
+import { doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
+import { bucketLineItemRef, bucketsRef, incomeLineRef, incomeLinesRef } from './refs';
 import type { FirestoreIncomeLine } from './types';
 import { incomeLineFromLegacy, type IncomeLineView } from '@/src/viewmodels/incomeLines';
 
@@ -46,4 +46,57 @@ export async function getIncomeLine(uid: string, lineId: string, bucketId?: stri
     return incomeLineFromLegacy(item.id, b, { ...d, dueDate: d.dueDate?.toDate() ?? null, incomeMode: d.incomeMode ?? null, incomeSubtype: d.incomeSubtype ?? null });
   }
   return null;
+}
+
+/** What B6 (New income) and Edit save. */
+export interface IncomeLineFields {
+  name: string;
+  kind: FirestoreIncomeLine['kind'];
+  mode: 'lump_sum' | 'trickle';
+  /** Per occurrence, or per month for a trickle. */
+  amount: number;
+  trickleEvery: 'day' | 'week' | null;
+  trickleAmount: number | null;
+  cadence: string;
+  expectedOn: Date | null;
+  walletId: string;
+  currency: string | null;
+  linkedExpenseId: string | null;
+}
+
+function stored(f: IncomeLineFields) {
+  return {
+    name: f.name.trim(),
+    kind: f.kind,
+    mode: f.mode,
+    amount: f.amount,
+    trickleEvery: f.mode === 'trickle' ? f.trickleEvery : null,
+    trickleAmount: f.mode === 'trickle' ? f.trickleAmount : null,
+    cadence: f.cadence,
+    expectedOn: f.expectedOn ? Timestamp.fromDate(f.expectedOn) : null,
+    walletId: f.walletId,
+    currency: f.currency,
+    linkedExpenseId: f.kind === 'investment_return' ? f.linkedExpenseId : null,
+  };
+}
+
+/** A new income line; returns its id. */
+export async function createIncomeLine(uid: string, fields: IncomeLineFields): Promise<string> {
+  const id = doc(incomeLinesRef(uid)).id;
+  const ref = incomeLineRef(uid, id);
+  await setDoc(ref, { ...stored(fields), archived: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  return id;
+}
+
+/** Saves an edit. A line still read from its old basket item is copied over, keeping its id. */
+export async function saveIncomeLine(uid: string, id: string, fields: IncomeLineFields, legacyBucketId?: string | null): Promise<void> {
+  const ref = incomeLineRef(uid, id);
+  const own = await getDoc(ref);
+  if (own.exists()) await updateDoc(ref, { ...stored(fields), updatedAt: serverTimestamp() });
+  else await setDoc(ref, { ...stored(fields), legacyBucketId: legacyBucketId ?? null, archived: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+}
+
+/** Archive (incomeLines has no delete): hidden from Budget, its history kept. */
+export async function archiveIncomeLine(uid: string, id: string): Promise<void> {
+  await updateDoc(incomeLineRef(uid, id), { archived: true, updatedAt: serverTimestamp() });
 }

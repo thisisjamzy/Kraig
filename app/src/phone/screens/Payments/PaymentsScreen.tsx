@@ -24,6 +24,7 @@ import { monthTitle, shiftMonth } from '@/src/viewmodels/planning';
 import { Modal } from '@/src/widgets/Modal/Modal';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { PaymentsCalendar } from './PaymentsCalendar';
+import { MovePaymentSheet } from '@/src/widgets/MovePayment/MovePaymentSheet';
 import { HowOrdered, PrioritiesBody } from '@/src/phone/screens/Plans/PrioritiesScreen';
 import styles from './PaymentsScreen.module.css';
 
@@ -36,6 +37,8 @@ export function PaymentsScreen() {
   const p = usePaymentsTab(month, data, null);
   // "Change date" (owner, 23 Nov 2026): from the payment's sheet.
   const [moving, setMoving] = useState<MonthPayment | null>(null);
+  // B9 and B10: a payment dropped on another day, asked before it moves.
+  const [dropped, setDropped] = useState<{ payment: MonthPayment; to: Date } | null>(null);
   const formLink = useFormLink();
   const goBack = useGoBack();
   const router = useRouter();
@@ -68,6 +71,7 @@ export function PaymentsScreen() {
           onMonth={(delta) => setMonth(shiftMonth(month, delta))}
           payments={all}
           onOpen={(x) => (x.status === 'paid' ? router.push(`/budget/item/${x.bucketId}/${x.itemId}?month=${month}`) : p.startPaying(x))}
+          onDrop={(payment, to) => setDropped({ payment, to })}
         />
       )}
 
@@ -112,6 +116,18 @@ export function PaymentsScreen() {
             </button>
           </div>
         </Modal>
+      )}
+      {dropped && (
+        <MovePaymentSheet
+          payment={{ name: dropped.payment.name, month, due: dropped.payment.due, recurring: dropped.payment.recurring, amount: dropped.payment.amount }}
+          to={dropped.to}
+          busy={p.busy}
+          error={p.error}
+          onCancel={() => setDropped(null)}
+          onMove={async (to, scope) => {
+            if (await p.dropPayment(dropped.payment, to, scope)) setDropped(null);
+          }}
+        />
       )}
       {moving && (
         <ChangeDateSheet

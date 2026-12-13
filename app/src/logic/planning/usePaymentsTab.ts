@@ -10,6 +10,7 @@
 // payment against this month's occurrence
 // (aggregation.ts's recordBucketLineItemPayment).
 
+import { movePayment } from '@/src/shared/firestore/movePayment';
 import { useMemo, useState } from 'react';
 import { recordBucketLineItemPayment } from '@/src/shared/firestore/aggregation';
 import { reschedulePayment, setItemMonthOverride, type EditScope } from '@/src/shared/firestore/bucketBudget';
@@ -272,10 +273,27 @@ export function usePaymentsTab(month: string, data: PlanningData, bucketFilter: 
     }
   }
 
+  /** B9 and B10 (money planning 5.4): a payment dropped on another day. */
+  async function dropPayment(payment: MonthPayment, to: Date, scope: 'month' | 'future'): Promise<boolean> {
+    if (!uid || busy) return false;
+    setBusy(true);
+    setError(null);
+    try {
+      await movePayment(uid, payment.bucketId, payment.itemId, { name: payment.name, month, due: payment.due, recurring: payment.recurring, amount: 0 }, to, scope, payment.categoryType === 'Transfer' ? 'Expense' : payment.categoryType);
+      return true;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not move this payment.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return {
     currency: ctx.display,
     payments,
     changeDate,
+    dropPayment,
     closeAtPaid,
     bucketName: bucketFilter ? (data.buckets.find((b) => b.id === bucketFilter)?.name ?? 'Basket') : null,
     dotsByDay,

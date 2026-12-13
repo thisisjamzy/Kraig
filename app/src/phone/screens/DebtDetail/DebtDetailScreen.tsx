@@ -227,6 +227,19 @@ export function DebtDetailView({
         </section>
       )}
 
+      {page.toGoals && (
+        <section className={styles.card} aria-label="Moved to goals">
+          <h2 className={styles.whereTitle}>{page.toGoals.title}</h2>
+          {page.toGoals.lines.map((l) => (
+            <Link key={l.goalId} href={`/budget/savings/${l.goalId}`} className={styles.dotRow}>
+              <span className={styles.dot} data-tone="loan" aria-hidden />
+              <span>{l.label}</span>
+              <span>{formatMoney(l.amount)}</span>
+            </Link>
+          ))}
+        </section>
+      )}
+
       {page.noPlan && (
         <section className={styles.noPlan}>
           <h3>No plan yet</h3>

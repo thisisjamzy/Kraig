@@ -1,10 +1,15 @@
 import type { Metadata } from 'next';
-import { PlanningScreen } from '@/src/routes/Planning/PlanningScreen';
+import { Suspense } from 'react';
+import { BudgetScreen } from '@/src/routes/Budget/BudgetScreen';
 
 export const metadata: Metadata = {
-  title: 'Planning · Dreda',
+  title: 'Budget · Dreda',
 };
 
 export default function BudgetPage() {
-  return <PlanningScreen />;
+  return (
+    <Suspense>
+      <BudgetScreen />
+    </Suspense>
+  );
 }

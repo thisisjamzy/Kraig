@@ -12,7 +12,8 @@ import Link from 'next/link';
 import { CalendarDays, Check, Folder, House, Layers, List, PieChart, Plus, Repeat, ShoppingBag, Sun, Target, Zap, type LucideIcon } from 'lucide-react';
 import { BUDGET_PAGES, BUDGET_PAGES_BUILT, MENU_MORE, MENU_PLACES, budgetPageOf, currentPlace, type BudgetPageId } from '@/src/shared/config/phoneMenu';
 import type { AppMode } from '@/src/shared/config/pageTree';
-import { useMoneyMenu, useTimeMenu } from '@/src/logic/menuSheet/useLogic';
+import { useBudgetTotals, useMoneyMenu, useTimeMenu } from '@/src/logic/menuSheet/useLogic';
+import { formatMoney } from '@/src/widgets/Money/Money';
 import styles from './MenuSheet.module.css';
 
 const PLACE_ICON: Record<string, LucideIcon> = {
@@ -177,7 +178,16 @@ function MoneyContent({ pathname, place, onGo }: { pathname: string | null; plac
   return (
     <>
       <Places mode="money" place={place} meta={{ payments: v.paymentsDue ? `${v.paymentsDue} due` : null }} onGo={onGo} />
-      {place === 'budget' && (
+      {place === 'budget' && <BudgetPages budgetPage={budgetPage} pages={pages} onGo={onGo} />}
+      <More mode="money" onGo={onGo} />
+    </>
+  );
+}
+
+/** Budget's pages with each area's total (1.2), for the month the page shows. */
+function BudgetPages({ budgetPage, pages, onGo }: { budgetPage: BudgetPageId | null; pages: typeof BUDGET_PAGES; onGo: () => void }) {
+  const { totals, loading } = useBudgetTotals();
+  return (
         <Section label="Budget pages">
           <ul className={styles.rows}>
             {pages.map((p) => {
@@ -188,7 +198,7 @@ function MoneyContent({ pathname, place, onGo }: { pathname: string | null; plac
                   <Link href={p.href} className={styles.row} data-on={on || undefined} aria-current={on ? 'page' : undefined} onClick={onGo}>
                     <Icon size={20} strokeWidth={2} aria-hidden />
                     <span className={styles.rowLabel}>{p.label}</span>
-                    {p.id === 'overview' && <span className={styles.rowMeta}>Everything at once</span>}
+                    {p.id === 'overview' ? <span className={styles.rowMeta}>Everything at once</span> : !loading && <span className={styles.rowMeta} data-mono>{formatMoney(totals[p.id])}</span>}
                     {on && <span className={styles.dot} aria-hidden />}
                   </Link>
                 </li>
@@ -196,9 +206,6 @@ function MoneyContent({ pathname, place, onGo }: { pathname: string | null; plac
             })}
           </ul>
         </Section>
-      )}
-      <More mode="money" onGo={onGo} />
-    </>
   );
 }
 

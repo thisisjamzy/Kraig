@@ -8,7 +8,7 @@
 import { SettleSheet, WalletSheet } from '@/src/phone/screens/Debts/OutcomeSheets';
 import { OneOffSheet } from '@/src/phone/screens/DebtSchedule/DebtScheduleScreen';
 import { NextPaymentSheet } from '@/src/phone/screens/DebtPlan/DebtPlanScreen';
-import { CoverStep, DateSheet, EditSheet, ReceivedSheet, TransferSheet, UnfundedStep } from '@/src/phone/screens/PlannedDebt/PlannedDebtScreen';
+import { CoverStep, DateSheet, EditSheet, ReceivedSheet, UnfundedStep } from '@/src/phone/screens/PlannedDebt/PlannedDebtScreen';
 import { DebtsWebDetailScreen, type DetailTab, type OutcomeSheets } from '@/src/screens/DebtsWeb/DebtsWebDetailScreen';
 import { PlannedDebtWebScreen, type PlannedSheets } from '@/src/screens/DebtsWeb/PlannedDebtWebScreen';
 
@@ -24,7 +24,6 @@ const PLANNED: PlannedSheets = {
   UnfundedStep,
   DateSheet,
   EditSheet,
-  TransferSheet,
 };
 
 export function WebDebtDetail(props: { debtId: string; tab?: DetailTab; initialWallet?: boolean }) {

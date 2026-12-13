@@ -1,0 +1,164 @@
+/* W1: Budget on a wide screen. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-brand-on);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border: 2px solid var(--color-border-subtle);
+  border-radius: 24px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.card[aria-selected='true'] {
+  border-color: var(--color-primary);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cardLabel {
+  color: var(--color-text-secondary);
+  font-size: 15px;
+}
+
+.cardFigure {
+  font-family: var(--font-family-mono);
+  font-size: 32px;
+  font-weight: 700;
+}
+
+.cardLine {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 764fr) minmax(0, 340fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.lists,
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lists {
+  gap: 32px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.sectionHead h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.count {
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.link {
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+.warn {
+  color: var(--color-status-warning-fg);
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.charges {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 20px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.chargesText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chargesText span {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.chargesAmount {
+  font-family: var(--font-family-mono);
+  font-weight: 700;
+}
+
+@media (max-width: 1199px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

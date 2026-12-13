@@ -5,7 +5,10 @@
 // a block is running, and Time's projects, most recently used first. Each
 // mode has its own hook so the sheet only loads the mode it shows.
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useMoneyMonth } from '@/src/shared/hooks/useMoneyMonth';
+import { areaTotals } from '@/src/viewmodels/budgetPages';
+import { monthOf } from '@/src/viewmodels/planning';
 import { useReadyToPay } from '@/src/shared/hooks/useReadyToPay';
 import { useAllTasks } from '@/src/shared/hooks/useAllTasks';
 import { overdueTasks } from '@/src/shared/firestore/taskInsights';
@@ -56,4 +59,17 @@ export function useTimeMenu() {
   const o = useOrganise();
   const projects = useMemo(() => recentProjects(o.projects.map((p) => ({ id: p.id, name: p.name, hue: p.hue, open: p.open, status: p.status })), typeof window === 'undefined' ? [] : readRecent()), [o.projects]);
   return { late, running, projects: projects.shown, moreProjects: projects.more, loading: o.loading };
+}
+
+/**
+ * Each Budget area's total for the menu sheet (money planning, 1.2), for
+ * the month the current page shows (?month=, else this month).
+ */
+export function useBudgetTotals() {
+  const [month] = useState(() => {
+    const m = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('month');
+    return m && /^\d{4}-\d{2}$/.test(m) ? m : monthOf(new Date());
+  });
+  const live = useMoneyMonth(month);
+  return { totals: areaTotals(live.month), loading: live.loading };
 }

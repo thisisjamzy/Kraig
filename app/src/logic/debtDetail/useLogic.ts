@@ -9,9 +9,9 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { orderBy, query } from 'firebase/firestore';
+import { orderBy, query, where } from 'firebase/firestore';
 import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
-import { debtActivityRef } from '@/src/shared/firestore/refs';
+import { debtActivityRef, savingsGoalsRef, transfersRef } from '@/src/shared/firestore/refs';
 import { deleteDebt, setDebtArchived, undoDebtChange, updateDebtDetails } from '@/src/shared/firestore/debtWrites';
 import { useDebtLedger } from '@/src/shared/hooks/useDebtLedger';
 import { useDebtForms } from '@/src/shared/navigation/useDebtForms';
@@ -20,7 +20,7 @@ import { paidFromLabel, useIncomeLines, paidFromKey } from '@/src/logic/debtForm
 import { daysLate, debtStateSentence, planSentence, projectPayments, type PlanLike } from '@/src/viewmodels/debt';
 import { formatMoney } from '@/src/widgets/Money/Money';
 import { showToast } from '@/src/widgets/Toast/Toast';
-import type { DebtPriority, FirestoreDebtActivity } from '@/src/shared/firestore/types';
+import type { DebtPriority, FirestoreDebtActivity, FirestoreGoal, FirestoreTransfer } from '@/src/shared/firestore/types';
 import { debtScheduleRows } from './schedule';
 import { debtNextAndPlan, repaymentSchedule } from '@/src/viewmodels/debtSchedule';
 import { interestTermsOf, standingStateOf } from '@/src/shared/debt/interest';
@@ -163,6 +163,16 @@ export function useLogic(debtId: string) {
   // The phone page (brief "Debts rebuild", Phase 3): where it stands
   // today with interest, the schedule with its splits, then each part's
   // words (src/viewmodels/debtDetailPage.ts).
+  // Part of the loan moved into savings goals (money planning 4.3).
+  const { data: goalMoves } = useFirestoreCollection<FirestoreTransfer>(useMemo(() => (uid ? query(transfersRef(uid), where('debtId', '==', debtId)) : null), [uid, debtId]));
+  const { data: goals } = useFirestoreCollection<FirestoreGoal>(useMemo(() => (uid ? savingsGoalsRef(uid) : null), [uid]));
+  const toGoals = useMemo(() => {
+    const names = new Map(goals.map((g) => [g.id, g.name]));
+    const by = new Map<string, number>();
+    for (const t of goalMoves) if (t.goalId) by.set(t.goalId, (by.get(t.goalId) ?? 0) + t.amount);
+    return [...by].map(([goalId, amount]) => ({ goalId, name: names.get(goalId) ?? 'a goal', amount }));
+  }, [goalMoves, goals]);
+
   const page = useMemo(() => {
     if (!debt) return null;
     const state = standingStateOf(debt, repayments, today);
@@ -196,11 +206,12 @@ export function useLogic(debtId: string) {
         priority: debt.priority ?? 'medium',
         notes: debt.notes ?? '',
         reference: debt.ref ?? null,
+        toGoals,
       },
       today,
       formatMoney
     );
-  }, [debt, repayments, today, txById, accountName]);
+  }, [debt, repayments, today, txById, accountName, toGoals]);
 
   const sentence = debt ? debtStateSentence(balance, plan, today, formatMoney) : '';
   const latestUndoable = activity.find((a) => a.id === debt?.lastChangeId && a.plan && !a.undoneAt) ?? null;

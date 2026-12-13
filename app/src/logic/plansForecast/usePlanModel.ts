@@ -203,9 +203,9 @@ export function usePlanModel() {
   const fees = useMemo(
     () => [
       ...data.transfers.filter((t) => t.date >= today && t.charges > 0).map((t) => ({ date: t.date, amount: t.charges })),
-      ...planned.all.filter((t) => t.fee > 0).map((t) => ({ date: t.needBy ?? t.expectedDate ?? today, amount: t.fee })),
+      ...planned.moves.filter((m) => m.chargeDue > 0).map((m) => ({ date: m.needBy ?? today, amount: m.chargeDue })),
     ],
-    [data, today, planned.all]
+    [data, today, planned.moves]
   );
   // A planned debt's income and repayments follow its confidence.
   const plannedOut = useMemo(

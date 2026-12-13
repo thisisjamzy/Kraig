@@ -1169,3 +1169,25 @@
 .moneyCard[data-tone='teal'] .moneyMeterText {
   color: color-mix(in srgb, #fff 72%, transparent);
 }
+
+/* The Budget pages' month chip (money planning, section 2): "Dec 2026". */
+.monthChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.monthMenu[data-align='end'] {
+  right: 0;
+  left: auto;
+}

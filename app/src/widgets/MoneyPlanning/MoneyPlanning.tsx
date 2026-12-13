@@ -65,6 +65,7 @@ export function BudgetCard({
   stats,
   compact = false,
   selected = false,
+  tags,
 }: {
   label: string;
   /** The page's one percentage, "52% paid". */
@@ -77,6 +78,8 @@ export function BudgetCard({
   /** Web's tab cards: no key and no tiles. */
   compact?: boolean;
   selected?: boolean;
+  /** Detail pages' status tags under the line ("Received", "80,000 not planned"). */
+  tags?: string[];
 }) {
   return (
     <section className={styles.card} data-compact={compact || undefined} data-selected={selected || undefined} aria-label={label}>
@@ -88,6 +91,13 @@ export function BudgetCard({
         <span className={styles.figure}>{figure}</span>
         {line && <span className={styles.cardLine}>{line}</span>}
       </div>
+      {tags && tags.length > 0 && (
+        <ul className={styles.tags}>
+          {tags.map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ul>
+      )}
       {parts && parts.length > 0 && (
         <>
           <div className={styles.bar} aria-hidden>
@@ -240,5 +250,14 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
         </button>
       ))}
     </div>
+  );
+}
+
+/** A thin bar for one share (B11's uses, B13's pace). */
+export function ShareBar({ share, tone = 'primary', label }: { share: number; tone?: 'primary' | 'info' | 'warning' | 'good'; label?: string }) {
+  return (
+    <span className={styles.useBar} data-tone={tone} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      <span style={{ width: `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%` }} />
+    </span>
   );
 }

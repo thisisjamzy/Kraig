@@ -163,8 +163,10 @@ function bucketItemFromSearch(): { bucketId: string; itemId: string; month: stri
 // debt"): ?from=&to= wallets, &fee=, &date=yyyy-MM-dd, &note=, the funding
 // line the transfer serves (&fundingLine=) and the planned debt the income
 // is (&debt=). Prefilled only: the user still checks and records it.
-function planPrefillFromSearch(): { from: string | null; to: string | null; fee: string | null; date: string | null; note: string | null; fundingLine: string | null; debt: string | null } {
-  const none = { from: null, to: null, fee: null, date: null, note: null, fundingLine: null, debt: null };
+// Money planning (3.2): an income line's "Mark received" or "Add sale"
+// passes &incomeLine= (the line it is received on) and &forMonth=yyyy-MM.
+function planPrefillFromSearch(): { from: string | null; to: string | null; fee: string | null; date: string | null; note: string | null; fundingLine: string | null; debt: string | null; incomeLine: string | null; forMonth: string | null } {
+  const none = { from: null, to: null, fee: null, date: null, note: null, fundingLine: null, debt: null, incomeLine: null, forMonth: null };
   if (typeof window === 'undefined') return none;
   const p = peekAwareParams(window.location.search);
   const date = p.get('date');
@@ -177,6 +179,8 @@ function planPrefillFromSearch(): { from: string | null; to: string | null; fee:
     note: p.get('note'),
     fundingLine: p.get('fundingLine'),
     debt: p.get('debt'),
+    incomeLine: p.get('incomeLine'),
+    forMonth: /^\d{4}-\d{2}$/.test(p.get('forMonth') ?? '') ? p.get('forMonth') : null,
   };
 }
 
@@ -929,6 +933,8 @@ export function useLogic() {
   const fundingFields = {
     ...(paidFrom.fields ?? {}),
     ...(planPrefill.debt && type === 'income' ? { incomeSubtype: 'debt_financing' as const, linkedDebtId: planPrefill.debt } : {}),
+    ...(planPrefill.incomeLine && type === 'income' && !planPrefill.debt ? { incomeLineId: planPrefill.incomeLine } : {}),
+    ...(planPrefill.forMonth && (type === 'income' || type === 'transfer') ? { forMonth: planPrefill.forMonth } : {}),
   };
 
   async function handleConfirm() {

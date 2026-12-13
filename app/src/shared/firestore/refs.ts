@@ -52,8 +52,7 @@ import type {
   FirestoreCalendarSyncState,
   FirestoreBudgetMonth,
   FirestorePaymentQueueEntry,
-  FirestoreMigration,
-} from './types';
+  FirestoreMigration, FirestoreMoveSettings } from './types';
 import type { FirestoreAuditReport } from './auditReport';
 import type { SnapshotPart } from '@/src/shared/exchange/snapshotStore';
 
@@ -349,4 +348,9 @@ export function moveResolutionsRef(uid: string): CollectionReference<FirestoreMo
 }
 export function moveResolutionRef(uid: string, id: string): DocumentReference<Omit<FirestoreMoveResolution, 'id'>> {
   return subDoc(uid, 'moveResolutions', id) as DocumentReference<Omit<FirestoreMoveResolution, 'id'>>;
+}
+
+/** settings/moves: each wallet pair's way (Appendix A4). */
+export function moveSettingsRef(uid: string): DocumentReference<FirestoreMoveSettings> {
+  return subDoc(uid, 'settings', 'moves') as DocumentReference<FirestoreMoveSettings>;
 }

@@ -28,7 +28,7 @@ const line = (id: string, name: string, kind: IncomeLineView['kind'], walletId: 
   ...extra,
 });
 
-const bill = (id: string, name: string, planned: number, paid: number, due: Date, funding: MonthItem['funding'], walletId = 'uba'): MonthItem => ({ id, name, basketId: 'bills', basketName: 'Monthly bills', planned, paid, walletId, due, funding });
+const bill = (id: string, name: string, planned: number, paid: number, due: Date, funding: MonthItem['funding'], walletId = 'uba'): MonthItem => ({ id, name, basketId: 'bills', basketName: 'Monthly bills', planned, paid, walletId, due, funding, paidOn: paid > 0 ? due : null, paidFromWalletId: paid > 0 ? (id === 'tv' ? 'sgc' : walletId) : null, repeatsDay: due.getDate() });
 
 export const SAMPLE_TODAY = d(12, 9);
 

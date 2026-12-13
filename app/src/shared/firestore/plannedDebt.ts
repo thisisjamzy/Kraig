@@ -8,8 +8,8 @@
 // turns the plan into the real debt.
 
 import { doc, getDoc, getDocs, query, serverTimestamp, Timestamp, updateDoc, where } from 'firebase/firestore';
-import { bucketLineItemRef, bucketRef, bucketsRef, debtRef, debtsRef, transactionRef, transactionsRef } from './refs';
-import { createBucketLineItemWrite, createBucketWrite, createTransactionWithAggregationWrite, deleteBucketLineItem, recordBucketLineItemPayment, storedInterest, syncDebtInterest, type DebtInterestInput } from './aggregation';
+import { bucketLineItemRef, bucketRef, debtRef, debtsRef, transactionRef, transactionsRef } from './refs';
+import { createBucketWrite, createTransactionWithAggregationWrite, deleteBucketLineItem, recordBucketLineItemPayment, storedInterest, syncDebtInterest, type DebtInterestInput } from './aggregation';
 import { deleteDebt } from './debtWrites';
 import type { CurrencyContext } from './currency';
 import { retireItem, skipItemMonth } from './bucketBudget';
@@ -18,7 +18,7 @@ import type { PlannedDebtConfidence } from './types';
 import { setDocWithRef } from '@/src/shared/refs/registry';
 import { planDebtPurpose, type DebtPurpose } from '@/src/viewmodels/plannedDebt';
 import { linkItems } from './funding';
-import { debtFundingKey, debtLineKey, isDebtKey, fundingPatch, storedFundingIn } from '@/src/shared/budget/funding';
+import { debtFundingKey, fundingPatch, storedFundingIn } from '@/src/shared/budget/funding';
 import type { FundingEntry } from './types';
 import { itemOccurrenceDetail } from '@/src/shared/budget/monthBudget';
 
@@ -328,59 +328,6 @@ export async function linkPlannedItems(uid: string, lineId: string, month: strin
     picks.map((p) => ({ ...p, entries: [{ lineId, amount: null }] })),
     'month'
   );
-}
-
-/**
- * A planned transfer paid for by a planned debt: when the loan comes in,
- * part of it moves to another wallet (savings, say). It is a one-off
- * Transfer item, from the wallet the loan lands in to `toAccountId`, in
- * the loan's month, linked to the loan's income line; it lives in the
- * loan's transfer basket (made the first time).
- */
-export async function addPlannedTransfer(
-  uid: string,
-  debtId: string,
-  input: { amount: number; toAccountId: string; date: Date; name: string }
-): Promise<string> {
-  const debt = (await getDoc(debtRef(uid, debtId))).data();
-  if (!debt) throw new Error('This plan was not found.');
-  const key = debtLineKey({ ...debt, id: debtId });
-  if (!debt.expectedWalletId) throw new Error('Choose the wallet the loan lands in first (Edit plan).');
-  if (debt.expectedWalletId === input.toAccountId) throw new Error('Pick a different wallet from the one the loan lands in.');
-  const month = monthOf(debt.expectedDate?.toDate() ?? input.date);
-  const existing = isDebtKey(key) ? await getDocs(query(bucketsRef(uid), where('defaultDebtId', '==', debtId))) : await getDocs(query(bucketsRef(uid), where('defaultLineId', '==', key)));
-  const basket = existing.docs.find((d) => d.data().type === 'Transfer' && !d.data().archived);
-  const bucketId =
-    basket?.id ??
-    (await createBucketWrite(uid, {
-      name: `${debt.name}: transfers`,
-      description: `Money moved when ${debt.name} comes in.`,
-      deadline: null,
-      currency: debt.currency,
-      kind: 'Variable',
-      type: 'Transfer',
-      startMonth: month,
-      repeats: 'once',
-      cadence: 'Once',
-      defaultLineId: key,
-    }));
-  return createBucketLineItemWrite(uid, bucketId, 'Variable', {
-    name: input.name.trim() || 'Transfer',
-    description: `From ${debt.name}`,
-    amount: input.amount,
-    priority: 'Medium',
-    necessity: 'MustHave',
-    categoryId: '',
-    categoryType: 'Transfer',
-    accountId: debt.expectedWalletId,
-    toAccountId: input.toAccountId,
-    charges: 0,
-    dueDate: input.date,
-    recurrence: { frequency: 'Once', interval: 1 },
-    itemKind: null,
-    activeFrom: month,
-    funding: [{ lineId: key, amount: null }],
-  });
 }
 
 /**

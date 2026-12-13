@@ -145,6 +145,9 @@ export interface FirestoreTransaction {
   // Money planning (brief section 2): the month this income counts for when
   // it arrives early (Salary of 28 Nov for December). Default: its date's month.
   forMonth?: string | null;
+  // Money planning (3.1): the income line this income was received on, for
+  // a line with no old Income basket item to link through bucketItem.
+  incomeLineId?: string | null;
   // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
   // the record is created with one or backfilled.
   ref?: string | null;
@@ -663,6 +666,8 @@ export interface FirestoreBucket {
   defaultDebtId?: string | null;
   // Savings baskets: the amount to reach (by `deadline`).
   targetAmount?: number | null;
+  // Money planning (4.1): the owner said Not now to turning it into a goal.
+  goalOfferDismissed?: boolean | null;
   // When its items apply (src/shared/budget/cadence.ts). Items without a
   // recurrence of their own inherit it. Absent on older baskets: their
   // items keep their own recurrence (or are one-off on their due date).
@@ -1788,6 +1793,8 @@ export interface FirestoreGoal {
   targetDate: Timestamp;
   walletId: string;
   sources: GoalSource[];
+  /** Already in the wallet for this goal when it was made (B8). */
+  alreadySaved?: number | null;
   legacyBucketId?: string | null;
   archived?: boolean;
   createdAt?: Timestamp;
@@ -1797,6 +1804,11 @@ export interface FirestoreGoal {
 export type MoveResolutionHow = 'from_wallet' | 'cash' | 'other_wallet' | 'not_needed';
 
 /** users/{uid}/moveResolutions/{id} (5.3): part of a month's move that no longer has to move. */
+/** users/{uid}/settings/moves (Appendix A4): the way each wallet pair moves, "from>to". Absent: cheapest. */
+export interface FirestoreMoveSettings {
+  ways?: Record<string, 'direct' | 'cash'>;
+}
+
 export interface FirestoreMoveResolution {
   id: string;
   fromWalletId: string;
@@ -1805,5 +1817,7 @@ export interface FirestoreMoveResolution {
   how: MoveResolutionHow;
   amount: number;
   itemIds?: string[] | null;
+  /** other_wallet: the wallet the money really came from. */
+  viaWalletId?: string | null;
   at: Timestamp;
 }

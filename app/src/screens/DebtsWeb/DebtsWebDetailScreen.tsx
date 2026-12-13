@@ -330,6 +330,18 @@ export function DebtsWebDetailScreen({
                   .
                 </p>
               )}
+              {page.toGoals && (
+                <p className={styles.whereNote}>
+                  {page.toGoals.title}:{' '}
+                  {page.toGoals.lines.map((l, i) => (
+                    <span key={l.goalId}>
+                      {i > 0 && ', '}
+                      {formatMoney(l.amount)} to <Link href={`/budget/savings/${l.goalId}`}>{l.name}</Link>
+                    </span>
+                  ))}
+                  .
+                </p>
+              )}
               {page.noPlan && !settled && (
                 <div className={styles.note}>
                   <span>
