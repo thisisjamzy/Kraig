@@ -21,6 +21,7 @@
 // reverse-(then-apply) paths (see their own doc comments) — everything else
 // here only ever applies a new contribution, never has to reverse an old one.
 
+import { basketDefaultFields, toStoredFunding } from '@/src/shared/budget/funding';
 import { clockIn, dayOfDateField, DEFAULT_TIME_ZONE, instantIn, transactionInstant, withTransactionTime, type TimeSource } from '@/src/viewmodels/transactionTime';
 import {
   getDoc,
@@ -180,6 +181,10 @@ export interface CreateTransactionInput {
   // Income only — see FirestoreTransaction.incomeSubtype. Debt financing
   // also stores linkedDebtId (the cash debt it created or adds to).
   incomeSubtype?: IncomeSubtype | null;
+  // Money planning (section 2, 3.1): the month it counts for, and the
+  // income line it was received on (a line with no basket item).
+  forMonth?: string | null;
+  incomeLineId?: string | null;
 }
 
 /**
@@ -272,6 +277,8 @@ export function writeTransactionContribution(
     ...(input.isFrozenSavings ? { isFrozenSavings: true } : {}),
     ...(input.type === 'Income' && input.incomeSubtype ? { incomeSubtype: input.incomeSubtype } : {}),
     ...(input.incomeSubtype === 'debt_financing' && input.linkedDebtId && !input.isDebtRepayment ? { linkedDebtId: input.linkedDebtId } : {}),
+    ...(input.forMonth ? { forMonth: input.forMonth } : {}),
+    ...(input.type === 'Income' && input.incomeLineId && input.incomeSubtype !== 'debt_financing' ? { incomeLineId: input.incomeLineId } : {}),
     bucketItem: storedLink(input.bucketItem),
     ...(input.fundingSource !== undefined ? { fundingLineId: input.fundingLineId ?? null, fundingSource: input.fundingSource } : {}),
     createdBy: input.createdBy,
@@ -883,6 +890,11 @@ export interface CreateTransferInput {
   // or the income a transfer out is tied to (brief "income links").
   fundingLineId?: string | null;
   fundingSource?: 'item' | 'suggested' | 'user' | null;
+  // Money planning (section 2, 4.1): the month whose items it pays for, the
+  // goal it adds to, the loan it came from.
+  forMonth?: string | null;
+  goalId?: string | null;
+  debtId?: string | null;
 }
 
 /**
@@ -940,6 +952,9 @@ export function writeTransferContribution(
     ...(input.isHistoricBackfill ? { isHistoricBackfill: true, backfillBatchId: input.backfillBatchId ?? null } : {}),
     bucketItem: storedLink(input.bucketItem),
     ...(input.fundingSource !== undefined ? { fundingLineId: input.fundingLineId ?? null, fundingSource: input.fundingSource } : input.fundingLineId ? { fundingLineId: input.fundingLineId } : {}),
+    ...(input.forMonth ? { forMonth: input.forMonth } : {}),
+    ...(input.goalId ? { goalId: input.goalId } : {}),
+    ...(input.debtId ? { debtId: input.debtId } : {}),
   });
   // fromAccountId pays the transfer amount AND the charges; toAccountId
   // only ever receives the transfer amount itself.
@@ -1191,12 +1206,15 @@ export interface BasketDefaults {
   defaultLineId?: string | null;
 }
 
-const basketDefaults = (input: BasketDefaults) =>
-  Object.fromEntries(
-    (['categoryId', 'startMonth', 'repeats', 'defaultPaidFrom', 'automationDefault', 'targetAmount', 'cadence', 'cadenceRule', 'fundingLineId', 'defaultLineId'] as const)
+const basketDefaults = (input: BasketDefaults) => ({
+  ...Object.fromEntries(
+    (['categoryId', 'startMonth', 'repeats', 'defaultPaidFrom', 'automationDefault', 'targetAmount', 'cadence', 'cadenceRule', 'fundingLineId'] as const)
       .filter((k) => input[k] !== undefined)
       .map((k) => [k, input[k] ?? null])
-  );
+  ),
+  // A loan default is saved as defaultDebtId (money planning brief 3.3).
+  ...(input.defaultLineId !== undefined ? basketDefaultFields(input.defaultLineId ?? null) : {}),
+});
 
 export interface CreateBucketInput extends BasketDefaults {
   name: string;
@@ -1538,7 +1556,7 @@ function lineItemExtras(input: CreateBucketLineItemInput) {
   if (input.currency !== undefined) out.currency = input.currency || null;
   if (input.targetDate !== undefined) out.targetDate = input.targetDate ? Timestamp.fromDate(input.targetDate) : null;
   if (input.activeFrom !== undefined) out.activeFrom = input.activeFrom || null;
-  if (input.funding !== undefined) out.funding = input.funding;
+  if (input.funding !== undefined) out.funding = input.funding ? toStoredFunding(input.funding) : input.funding;
   return out;
 }
 

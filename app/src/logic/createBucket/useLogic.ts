@@ -31,7 +31,7 @@ import { useFormLink } from '@/src/shared/navigation/useFormLink';
 import { addMonths, monthKeyOf, monthTitleOf } from '@/src/shared/budget/monthBudget';
 import { useIncomeLines } from '@/src/logic/debtForm/planFields';
 import { useFundingLines, NOT_DECIDED } from '@/src/shared/hooks/useFundingLines';
-import { storedFundingIn } from '@/src/shared/budget/funding';
+import { basketDefaultKey, storedFundingIn } from '@/src/shared/budget/funding';
 import { isItemActiveIn } from '@/src/shared/budget/itemLife';
 import { setBasketDefaultLine } from '@/src/shared/firestore/funding';
 export { NOT_DECIDED };
@@ -118,7 +118,7 @@ export function useLogic(basketId: string | null = null) {
     setCadence(basketCadenceOf(existing));
     setCadenceRule(existing.cadenceRule ?? '');
     setPaidFrom(existing.defaultPaidFrom ?? '');
-    const startLine = existing.defaultLineId ?? existing.fundingLineId ?? '';
+    const startLine = basketDefaultKey(existing) ?? '';
     setFundingLineId(startLine);
     setSeededLineId(startLine);
     setTargetAmount(existing.targetAmount ? String(existing.targetAmount) : '');

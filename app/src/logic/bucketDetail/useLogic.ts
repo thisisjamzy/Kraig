@@ -57,7 +57,7 @@ import { isItemClosed } from '@/src/shared/budget/bucketProgress';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
 import { itemOccurrenceDetail, monthKeyOf } from '@/src/shared/budget/monthBudget';
 import { usePreferences } from '@/src/shared/firestore/preferences';
-import { storedFundingIn } from '@/src/shared/budget/funding';
+import { basketDefaultKey, storedFundingIn } from '@/src/shared/budget/funding';
 import { setItemFunding } from '@/src/shared/firestore/funding';
 import type { FundingEntry } from '@/src/shared/firestore/types';
 
@@ -401,7 +401,7 @@ export function useLogic(goalId: string, viewMonth?: string) {
     setItemInterval(1);
     setItemPaidFrom(bucket?.defaultPaidFrom && bucket.defaultPaidFrom !== 'savings' ? bucket.defaultPaidFrom : '');
     // New items start linked to the basket's "New items paid from" (or its 2 Dec 2026 link).
-    const startLine = bucketType === 'Income' ? null : (bucket?.defaultLineId ?? bucket?.fundingLineId ?? null);
+    const startLine = bucketType === 'Income' ? null : basketDefaultKey(bucket);
     setItemFunding_(startLine ? [{ lineId: startLine, amount: null }] : []);
     setSeededFunding('[]');
     setItemAutomationMode(bucket?.automationDefault ?? prefs.automationDefault);

@@ -83,8 +83,58 @@ export function storedFundingIn(item: FundingItem, month: string, basket?: Fundi
   return legacy ? [{ lineId: legacy, amount: null }] : [];
 }
 
-function clean(list: FundingEntry[] | null | undefined): FundingEntry[] {
-  return (list ?? []).filter((e) => e && typeof e.lineId === 'string' && e.lineId).map((e) => ({ lineId: e.lineId, amount: typeof e.amount === 'number' && e.amount >= 0 ? e.amount : null }));
+/**
+ * Loans as sources (money planning brief 3.3). A loan's money is never an
+ * income line: an item it pays for stores `{ debtId, amount }`. Read here,
+ * the one place stored entries come in, it becomes the key `debt:<id>` in
+ * `lineId`, so no income lookup ever finds it; fundingPatch and
+ * toStoredFunding turn it back into `{ debtId }` when it is saved.
+ * logic/funding.ts's fundingSource tells the two kinds apart.
+ */
+export const DEBT_KEY_PREFIX = 'debt:';
+export const debtFundingKey = (debtId: string) => `${DEBT_KEY_PREFIX}${debtId}`;
+export const isDebtKey = (lineId: string | null | undefined): boolean => Boolean(lineId?.startsWith(DEBT_KEY_PREFIX));
+export const debtIdOfKey = (lineId: string): string | null => (isDebtKey(lineId) ? lineId.slice(DEBT_KEY_PREFIX.length) : null);
+
+/**
+ * The key a debt's "pays for" uses: its old Debt financing line while it
+ * still has one (planned before 11 Dec 2026, not yet migrated), else its own.
+ */
+export function debtLineKey(debt: { id: string; incomeLineId?: string | null; fundingMovedAt?: unknown }): string {
+  return debt.incomeLineId && !debt.fundingMovedAt ? debt.incomeLineId : debtFundingKey(debt.id);
+}
+
+/** A basket's default source as saved: a loan goes in defaultDebtId, income in defaultLineId. */
+export function basketDefaultFields(key: string | null): { defaultLineId: string | null; defaultDebtId: string | null } {
+  const debtId = key ? debtIdOfKey(key) : null;
+  return debtId ? { defaultLineId: null, defaultDebtId: debtId } : { defaultLineId: key, defaultDebtId: null };
+}
+
+/** A basket's default source as the app keys it (its 2 Dec 2026 fundingLineId last). */
+export function basketDefaultKey(b: { defaultDebtId?: string | null; defaultLineId?: string | null; fundingLineId?: string | null } | null | undefined): string | null {
+  if (!b) return null;
+  return b.defaultDebtId ? debtFundingKey(b.defaultDebtId) : (b.defaultLineId ?? b.fundingLineId ?? null);
+}
+
+/** As stored: `{ lineId, amount }` for income, `{ debtId, amount }` for a loan. */
+export type StoredFundingEntry = { lineId: string; amount: number | null } | { debtId: string; amount: number | null };
+
+export function toStoredFunding(entries: FundingEntry[]): StoredFundingEntry[] {
+  return entries.map((e) => {
+    const amount = e.amount === null ? null : r2(e.amount);
+    const debtId = debtIdOfKey(e.lineId);
+    return debtId ? { debtId, amount } : { lineId: e.lineId, amount };
+  });
+}
+
+function clean(list: (FundingEntry | StoredFundingEntry)[] | null | undefined): FundingEntry[] {
+  return (list ?? [])
+    .map((e) => {
+      const raw = e as { lineId?: unknown; debtId?: unknown; amount?: unknown };
+      const lineId = typeof raw.debtId === 'string' && raw.debtId ? debtFundingKey(raw.debtId) : typeof raw.lineId === 'string' ? raw.lineId : '';
+      return { lineId, amount: typeof raw.amount === 'number' && raw.amount >= 0 ? raw.amount : null };
+    })
+    .filter((e) => e.lineId);
 }
 
 /**
@@ -332,7 +382,7 @@ export type LinkScope = 'month' | 'future';
  * An empty list stores "not linked" on purpose.
  */
 export function fundingPatch(month: string, entries: FundingEntry[], scope: LinkScope, recurring: boolean, existingChange?: Record<string, unknown> | null): { set: Record<string, unknown>; remove: string[] } {
-  const list = entries.map((e) => ({ lineId: e.lineId, amount: e.amount === null ? null : r2(e.amount) }));
+  const list = toStoredFunding(entries);
   if (!recurring) return { set: { funding: list }, remove: [] };
   if (scope === 'month') return { set: { [`fundingOverrides.${month}`]: list }, remove: [] };
   return { set: { [`changesFrom.${month}`]: { ...(existingChange ?? {}), funding: list } }, remove: [`fundingOverrides.${month}`] };

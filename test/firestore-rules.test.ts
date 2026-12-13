@@ -637,3 +637,31 @@ describe('debt repayments', () => {
     await assertSucceeds(deleteDoc(doc(testEnv.authenticatedContext(ACTIVE_UID).firestore(), ...path)));
   });
 });
+
+describe('money planning collections (brief dec 10, rev 4): owner only', () => {
+  beforeEach(async () => {
+    await seedActiveUser(ACTIVE_UID);
+    await seedActiveUser(OTHER_UID);
+  });
+
+  it('lets the owner write income lines, savings goals and move resolutions, and nobody else', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    await assertSucceeds(setDoc(doc(db, 'users', ACTIVE_UID, 'incomeLines', 'salary'), { name: 'Salary', amount: 600000, kind: 'salary', mode: 'lump_sum', walletId: 'sgc' }));
+    await assertSucceeds(setDoc(doc(db, 'users', ACTIVE_UID, 'savingsGoals', 'ef'), { name: 'Emergency fund', target: 1000000, walletId: 'afl', sources: [] }));
+    await assertSucceeds(setDoc(doc(db, 'users', ACTIVE_UID, 'moveResolutions', 'r1'), { fromWalletId: 'sgc', toWalletId: 'uba', month: '2026-12', how: 'from_wallet', amount: 54000 }));
+    await assertFails(setDoc(doc(db, 'users', OTHER_UID, 'incomeLines', 'x'), { name: 'X', amount: 1 }));
+    await assertFails(getDoc(doc(db, 'users', OTHER_UID, 'savingsGoals', 'x')));
+    await assertFails(setDoc(doc(db, 'users', OTHER_UID, 'moveResolutions', 'x'), { month: '2026-12', amount: 1 }));
+  });
+
+  it('refuses malformed documents and deleting lines and goals (they archive)', async () => {
+    const db = testEnv.authenticatedContext(ACTIVE_UID).firestore();
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'incomeLines', 'bad'), { name: 'No amount' }));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'savingsGoals', 'bad'), { name: 'No target', walletId: 'afl' }));
+    await assertFails(setDoc(doc(db, 'users', ACTIVE_UID, 'moveResolutions', 'bad'), { month: '2026-12', amount: 0 }));
+    await assertSucceeds(setDoc(doc(db, 'users', ACTIVE_UID, 'incomeLines', 'salary'), { name: 'Salary', amount: 1 }));
+    await assertFails(deleteDoc(doc(db, 'users', ACTIVE_UID, 'incomeLines', 'salary')));
+    await assertSucceeds(setDoc(doc(db, 'users', ACTIVE_UID, 'moveResolutions', 'r1'), { month: '2026-12', amount: 1 }));
+    await assertSucceeds(deleteDoc(doc(db, 'users', ACTIVE_UID, 'moveResolutions', 'r1')));
+  });
+});

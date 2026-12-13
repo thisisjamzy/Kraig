@@ -13,7 +13,9 @@
 import { useMemo } from 'react';
 import { query, where, limit, Timestamp } from 'firebase/firestore';
 import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
-import { allocationsRef, bucketsRef, overspendJustificationsRef, transactionsRef, transfersRef } from '@/src/shared/firestore/refs';
+import { allocationsRef, bucketsRef, incomeLinesRef, overspendJustificationsRef, transactionsRef, transfersRef } from '@/src/shared/firestore/refs';
+import { incomeLineView } from '@/src/shared/firestore/incomeLines';
+import { withIncomeLines } from '@/src/shared/budget/incomeLineItems';
 import { useAccounts, useCategories, useCurrencyContext } from '@/src/shared/firestore/queries';
 import { toDisplay } from '@/src/shared/firestore/currency';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
@@ -21,6 +23,7 @@ import { useBucketLineItemsByBucket } from '@/src/shared/hooks/useBucketLineItem
 import { buildMonthBudget, monthKeyOf, setAsideHistory } from '@/src/shared/budget/monthBudget';
 import { monthTotals } from '@/src/shared/budget/monthTotals';
 import type {
+  FirestoreIncomeLine,
   FirestoreAllocation,
   FirestoreBucket,
   FirestoreOverspendJustification,
@@ -83,6 +86,12 @@ export function useMonthBudget(monthOrNull: string | null) {
     useMemo(() => (uid ? query(overspendJustificationsRef(uid), where('month', '==', month)) : null), [uid, month])
   );
 
+  // Income lines (money planning 3.1): the month budget's Income items for
+  // lines with no live basket item (shared/budget/incomeLineItems.ts).
+  const { data: incomeLineDocs, loading: incomeLinesLoading } = useFirestoreCollection<FirestoreIncomeLine>(
+    useMemo(() => (uid ? query(incomeLinesRef(uid)) : null), [uid])
+  );
+
   const { data: accounts, loading: accountsLoading } = useAccounts();
   const { data: categoryDocs, loading: categoriesLoading } = useCategories();
   const { ctx, loading: ctxLoading } = useCurrencyContext();
@@ -95,7 +104,7 @@ export function useMonthBudget(monthOrNull: string | null) {
     const toMonthed = (t: FirestoreTransfer) => ({ ...t, month: monthKeyOf(t.date.toDate()) });
     const accountType = new Map(accounts.map((account) => [account.id, account.type]));
     const display = (amount: number, currency: string) => toDisplay(ctx, amount, currency);
-    return buildMonthBudget({
+    const built = buildMonthBudget({
       setAsideHistory: setAsideHistory({
         month,
         transactions: linkedEver.filter(countsInFigures),
@@ -120,7 +129,16 @@ export function useMonthBudget(monthOrNull: string | null) {
       baseCurrency: ctx.base,
       toDisplay: display,
     });
-  }, [month, buckets, itemsByBucket, datedTransactions, datedTransfers, linkedEver, allocations, justifications, accounts, categoryDocs, ctx]);
+    const lines = incomeLineDocs.map((d) => {
+      const v = incomeLineView(d.id, d);
+      const cur = d.currency ?? accountCurrency.get(d.walletId) ?? ctx.display;
+      return { ...v, amount: display(v.amount, cur), trickleAmount: v.trickleAmount == null ? null : display(v.trickleAmount, cur) };
+    });
+    const receipts = datedTransactions
+      .filter((t) => t.type === 'Income' && t.incomeLineId && t.incomeSubtype !== 'debt_financing' && !t.bucketItem)
+      .map((t) => ({ lineId: t.incomeLineId!, transactionId: t.id, amount: display(t.amount, accountCurrency.get(t.accountId) ?? ctx.base) }));
+    return withIncomeLines(built, lines, receipts);
+  }, [month, buckets, itemsByBucket, datedTransactions, datedTransfers, linkedEver, allocations, justifications, accounts, categoryDocs, ctx, incomeLineDocs]);
 
   // Per flow type: expected, received, spent, saved, moved, available.
   const totals = useMemo(() => monthTotals(budget, new Date()), [budget]);
@@ -143,6 +161,8 @@ export function useMonthBudget(monthOrNull: string | null) {
     transfersById,
     buckets,
     itemsByBucket: itemsByBucket,
+    /** Every income line, for pickers that offer lines with nothing this month. */
+    incomeLines: incomeLineDocs,
     allocations,
     justifications,
     accounts,
@@ -157,6 +177,7 @@ export function useMonthBudget(monthOrNull: string | null) {
       allocationsLoading ||
       justificationsLoading ||
       accountsLoading ||
+      incomeLinesLoading ||
       categoriesLoading ||
       ctxLoading,
   };

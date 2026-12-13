@@ -1,96 +1,30 @@
 'use client';
 
-// The month's planned transfers, live (brief "funding and planned debt",
-// Part 2): the month budget's lines (which already carry each item's
-// funding line), the wallets' fee schedules and the transfers recorded
-// this month, through viewmodels/plans/plannedTransfers.ts. Shared by
-// Payments ("Transfers to make") and the basket page.
+// The month's moves between wallets, live (money planning brief, revision
+// 4, 5.1): one per pair of wallets, from the money month (useMoneyMonth),
+// so Payments' "Moves to make", the basket page and Budget's Transfers
+// page read the same figures.
 
 import { useMemo } from 'react';
-import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
-import { plannedTransfers, type PlannedTransfer } from '@/src/viewmodels/plans/plannedTransfers';
-import { feeFor } from '@/src/viewmodels/walletFees';
+import { useMoneyMonth } from '@/src/shared/hooks/useMoneyMonth';
 import { walletSolid } from '@/src/viewmodels/wallets';
 
 export function usePlannedTransfers(month: string) {
-  const data = useMonthBudget(month);
-  const result = useMemo(() => {
-    const { budget, buckets, accounts, transactionsById, transfersById } = data;
-    const basketWallet = new Map(buckets.map((b) => [b.id, b.defaultPaidFrom?.startsWith('account:') ? b.defaultPaidFrom.slice(8) : null]));
-    const lines = budget.items
-      .filter((i) => i.type === 'Income')
-      .map((i) => {
-        let receivedAt: Date | null = null;
-        for (const id of i.transactionIds) {
-          const d = transactionsById.get(id)?.date?.toDate();
-          if (d && (!receivedAt || d > receivedAt)) receivedAt = d;
-        }
-        return { itemId: i.itemId, name: i.name, walletId: i.accountId, due: i.due, received: i.actual, receivedAt };
-      });
-    // Transfer items move money themselves: they need no transfer first.
-    const items = budget.items
-      .filter((i) => (i.type === 'Expense' || i.type === 'Savings') && !i.closed)
-      // A split item needs a move per income, each for its share of what is still to pay.
-      .flatMap((i) => {
-        const left = Math.max(0, Math.round((i.available - i.actual) * 100) / 100);
-        const walletId = i.automation.accountId ?? i.accountId ?? basketWallet.get(i.bucketId) ?? null;
-        const shares = i.funding.length ? i.funding : [{ lineId: null as string | null, amount: i.planned }];
-        const total = shares.reduce((sum, sh) => sum + sh.amount, 0) || 1;
-        return shares.map((sh) => ({
-          itemId: i.itemId,
-          name: i.name,
-          bucketName: i.bucketName,
-          fundingLineId: sh.lineId,
-          walletId,
-          amount: shares.length === 1 ? left : Math.round(((left * sh.amount) / total) * 100) / 100,
-          due: i.due,
-        }));
-      });
-    const recorded = [...transfersById.values()].map((t) => ({
-      id: t.id,
-      fromAccountId: t.fromAccountId,
-      toAccountId: t.toAccountId,
-      amount: t.amount,
-      date: t.date.toDate(),
-      fundingLineId: t.fundingLineId ?? null,
-    }));
-    const byId = new Map(accounts.map((a) => [a.id, a]));
-    return plannedTransfers({ lines, items, recorded, feeOf: (from, amount) => feeFor(byId.get(from), amount, 'transfer') });
-  }, [data]);
-
-  const accountName = useMemo(() => {
-    const names = new Map(data.accounts.map((a) => [a.id, a.name]));
-    return (id: string) => names.get(id) ?? 'A wallet';
-  }, [data.accounts]);
-  // Each wallet's colour (its label hue's solid), for the from and to dots.
+  const live = useMoneyMonth(month);
+  const moves = live.month.transfers.moves;
   const accountColour = useMemo(() => {
-    const colours = new Map(data.accounts.map((a) => [a.id, walletSolid(a)]));
+    const colours = new Map(live.accounts.map((a) => [a.id, walletSolid(a)]));
     return (id: string) => colours.get(id) ?? null;
-  }, [data.accounts]);
-
-  /** Add transaction as a Transfer, prefilled: both wallets, amount, fee and the funding line. */
-  function recordHref(t: PlannedTransfer, purpose: string) {
-    const params = new URLSearchParams({
-      type: 'transfer',
-      from: t.fromWalletId,
-      to: t.toWalletId,
-      amount: String(t.amount),
-      fee: String(t.fee),
-      fundingLine: t.fundingLineId,
-      note: purpose,
-    });
-    return `/add-transaction?${params.toString()}`;
-  }
-
+  }, [live.accounts]);
   return {
-    toMake: result.transfers.filter((t) => !t.waiting),
-    waiting: result.transfers.filter((t) => t.waiting),
-    all: result.transfers,
-    skipped: result.skipped,
-    skippedItems: result.skippedItems,
-    accountName,
+    /** Every move this month, soonest first. */
+    moves,
+    /** Money has arrived and something is left to move. */
+    toMake: moves.filter((m) => m.toGo > 0.004 && !m.waiting),
+    /** Left to move, but the income paying for it has not arrived. */
+    waiting: moves.filter((m) => m.toGo > 0.004 && m.waiting),
+    accountName: live.walletName,
     accountColour,
-    recordHref,
-    loading: data.loading,
+    loading: live.loading,
   };
 }

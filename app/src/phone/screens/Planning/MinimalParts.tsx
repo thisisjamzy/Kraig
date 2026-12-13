@@ -35,7 +35,7 @@ function shortCaption(month: string) {
  * (year arrows, a grid of months); a tap outside or Esc closes it. Shared
  * by the Budget section and Baskets.
  */
-export function MonthPicker({ month, onMonth }: { month: string; onMonth: (month: string) => void }) {
+export function MonthPicker({ month, onMonth, chip = false }: { month: string; onMonth: (month: string) => void; /** The Budget pages' chip, "Dec 2026" (money planning, section 2). */ chip?: boolean }) {
   const [year, setYear] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -54,6 +54,12 @@ export function MonthPicker({ month, onMonth }: { month: string; onMonth: (month
   const current = Number(month.slice(0, 4));
   return (
     <div className={m.monthWrap} ref={ref}>
+      {chip ? (
+        <button type="button" className={m.monthChip} onClick={() => setYear((open) => (open === null ? current : null))} aria-haspopup="menu" aria-expanded={year !== null} aria-label={`Month, ${monthTitle(month)}`}>
+          {MONTH_SHORT[Number(month.slice(5, 7)) - 1]} {month.slice(0, 4)}
+          <ChevronDown size={14} strokeWidth={2.5} aria-hidden />
+        </button>
+      ) : (
       <button type="button" className={m.monthPicker} onClick={() => setYear((open) => (open === null ? current : null))} aria-haspopup="menu" aria-expanded={year !== null}>
         <span className={m.monthPickerText}>
           <span className={m.monthPickerTitle}>
@@ -63,8 +69,9 @@ export function MonthPicker({ month, onMonth }: { month: string; onMonth: (month
           <span className={m.monthPickerCaption}>{shortCaption(month)}</span>
         </span>
       </button>
+      )}
       {year !== null && (
-        <div className={m.monthMenu} role="menu" aria-label="Choose month">
+        <div className={m.monthMenu} data-align={chip ? 'end' : undefined} role="menu" aria-label="Choose month">
           <div className={m.monthMenuYear}>
             <button type="button" className={m.weekNav} onClick={() => setYear(year - 1)} aria-label="Previous year">
               <ChevronLeft size={16} strokeWidth={2.25} />

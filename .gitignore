@@ -156,3 +156,6 @@ vite.config.ts.timestamp-*
 
 # Phase screenshots: kept on disk, not committed
 docs/screens/
+
+# Account data exports (personal financial data): never committed.
+docs/backups/

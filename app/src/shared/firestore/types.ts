@@ -71,8 +71,42 @@ export interface FirestoreAccount {
   // does not fetch operators' rates). Absent: no fees. See
   // viewmodels/walletFees.ts feeFor.
   feeSchedule?: FeeSchedule | null;
+  // The money planning brief's fee model (Appendix A, 10 Dec 2026): who
+  // runs the wallet and what each kind of move costs. Absent: the old
+  // feeSchedule is read instead (walletFees.ts ratesOf).
+  feeRates?: FeeRates | null;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+/** One amount range of a rate list (Appendix A, A2): `amount x percent / 100 + fixed`. */
+export interface RateBand {
+  min: number;
+  max: number | null;
+  percent?: number;
+  fixed?: number;
+}
+
+export type FeeProvider = 'mtn_momo' | 'orange_money' | 'bank' | 'cash' | 'other';
+export type MoveKind = 'withdrawal' | 'deposit' | 'sameProvider' | 'otherProvider' | 'toBank' | 'toMobile' | 'payment';
+
+/** A wallet's rates by kind of move. A missing list: no default (ask once); an empty list: free. */
+export interface FeeRates {
+  provider: FeeProvider;
+  bankName?: string | null;
+  source: 'dreda' | 'user';
+  tableVersion?: string | null;
+  withdrawal?: RateBand[];
+  deposit?: RateBand[];
+  sameProvider?: RateBand[];
+  otherProvider?: RateBand[];
+  toBank?: RateBand[];
+  toMobile?: RateBand[];
+  payment?: RateBand[];
+  limits?: { withdrawalPerOp?: number; transferPerOp?: number; withdrawalPerDay?: number; transferPerDay?: number } | null;
+  /** Lists taken from the built-in table whose figures are not published ("Check with your provider"). */
+  approximate?: MoveKind[];
+  updatedAt?: Timestamp | null;
 }
 
 export type WalletHue = 'purple' | 'blue' | 'teal' | 'green' | 'lime' | 'amber' | 'orange' | 'rose' | 'grey';
@@ -108,6 +142,12 @@ export interface FirestoreCategory {
 }
 
 export interface FirestoreTransaction {
+  // Money planning (brief section 2): the month this income counts for when
+  // it arrives early (Salary of 28 Nov for December). Default: its date's month.
+  forMonth?: string | null;
+  // Money planning (3.1): the income line this income was received on, for
+  // a line with no old Income basket item to link through bucketItem.
+  incomeLineId?: string | null;
   // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
   // the record is created with one or backfilled.
   ref?: string | null;
@@ -218,6 +258,12 @@ export function countsInFigures(transaction: { excluded?: boolean }): boolean {
 }
 
 export interface FirestoreTransfer {
+  // Money planning (brief section 2, 4.1, 4.4): the month whose items a move
+  // pays for (default: the month of its date), the goal it adds to, and the
+  // loan it came from. All optional.
+  forMonth?: string | null;
+  goalId?: string | null;
+  debtId?: string | null;
   // The record's short ID ("PJ-7K2QXM"), src/shared/refs. Absent until
   // the record is created with one or backfilled.
   ref?: string | null;
@@ -614,8 +660,14 @@ export interface FirestoreBucket {
   // the basket start linked to this income line. It never changes items
   // already there. Absent: new items start not linked.
   defaultLineId?: string | null;
+  // A loan as the basket's default source (money planning brief 3.3): saved
+  // as the debt's id, never as an income line. Read via funding.ts's
+  // basketDefaultKey.
+  defaultDebtId?: string | null;
   // Savings baskets: the amount to reach (by `deadline`).
   targetAmount?: number | null;
+  // Money planning (4.1): the owner said Not now to turning it into a goal.
+  goalOfferDismissed?: boolean | null;
   // When its items apply (src/shared/budget/cadence.ts). Items without a
   // recurrence of their own inherit it. Absent on older baskets: their
   // items keep their own recurrence (or are one-off on their due date).
@@ -1070,6 +1122,9 @@ export interface FirestoreDebt {
   confidence?: PlannedDebtConfidence;
   incomeLineId?: string | null;
   incomeBucketId?: string | null;
+  // Set when the loan's funding moved from its old income line to { debtId }
+  // entries (money planning brief 3.3); from then on its key is the debt's.
+  fundingMovedAt?: Timestamp | null;
   plannedRepayments?: { date: Timestamp; amount: number }[] | null;
   outcome?: { receivedAmount: number; receivedAt: Timestamp; transactionId: string | null } | null;
   archivedAt: Timestamp | null;
@@ -1684,4 +1739,85 @@ export interface FirestoreExportSnapshot {
   stage?: 'exported' | 'promptCopied' | 'imported' | 'dismissed';
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+
+// ---------------------------------------------------------------------------
+// Money planning (brief dreda-money-planning-build-dec-10.md, revision 4)
+// ---------------------------------------------------------------------------
+
+export type IncomeLineKind = 'salary' | 'business' | 'freelance' | 'investment_return' | 'other';
+
+/**
+ * users/{uid}/incomeLines/{id} (3.1). A migrated line keeps the id of the
+ * Income basket item it came from, so every funding entry still finds it.
+ * Loans are never income lines (3.3).
+ */
+export interface FirestoreIncomeLine {
+  id: string;
+  name: string;
+  kind: IncomeLineKind;
+  mode: 'lump_sum' | 'trickle';
+  /** Per occurrence, or per month for trickle. */
+  amount: number;
+  trickleEvery?: 'day' | 'week' | null;
+  trickleAmount?: number | null;
+  cadence?: string | null;
+  expectedOn?: Timestamp | null;
+  walletId: string;
+  currency?: string | null;
+  /** investment_return only: the expense that bought the investment. */
+  linkedExpenseId?: string | null;
+  legacyBucketId?: string | null;
+  archived?: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface GoalSource {
+  type: 'income' | 'loan' | 'one_off';
+  incomeLineId?: string | null;
+  debtId?: string | null;
+  amount?: number | null;
+  mode?: 'fixed' | 'left_over' | null;
+}
+
+/**
+ * users/{uid}/savingsGoals/{id} (4.1): money set aside in a savings wallet
+ * towards a target by a date. Not /goals, which has always held baskets.
+ */
+export interface FirestoreGoal {
+  id: string;
+  name: string;
+  target: number;
+  targetDate: Timestamp;
+  walletId: string;
+  sources: GoalSource[];
+  /** Already in the wallet for this goal when it was made (B8). */
+  alreadySaved?: number | null;
+  legacyBucketId?: string | null;
+  archived?: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type MoveResolutionHow = 'from_wallet' | 'cash' | 'other_wallet' | 'not_needed';
+
+/** users/{uid}/moveResolutions/{id} (5.3): part of a month's move that no longer has to move. */
+/** users/{uid}/settings/moves (Appendix A4): the way each wallet pair moves, "from>to". Absent: cheapest. */
+export interface FirestoreMoveSettings {
+  ways?: Record<string, 'direct' | 'cash'>;
+}
+
+export interface FirestoreMoveResolution {
+  id: string;
+  fromWalletId: string;
+  toWalletId: string;
+  month: string;
+  how: MoveResolutionHow;
+  amount: number;
+  itemIds?: string[] | null;
+  /** other_wallet: the wallet the money really came from. */
+  viaWalletId?: string | null;
+  at: Timestamp;
 }

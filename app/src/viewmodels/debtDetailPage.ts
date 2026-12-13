@@ -34,6 +34,8 @@ export interface DetailInput {
   priority: 'low' | 'medium' | 'high';
   notes: string;
   reference: string | null;
+  /** Part of the loan moved into savings goals (money planning 4.3), per goal. */
+  toGoals?: { goalId: string; name: string; amount: number }[];
 }
 
 export interface Tile {
@@ -57,6 +59,8 @@ export interface DetailPage {
   actions: { primary: { label: string; action: 'repay' | 'repayments' } | null; secondary: { label: string; action: 'plan' | 'archive' | 'reopen' } };
   tiles: Tile[] | null;
   where: { title: string; lines: { label: string; amount: number; tone: 'loan' | 'interest' }[] } | null;
+  /** Where the loan's money went: moved into goals (4.3). */
+  toGoals: { title: string; lines: { goalId: string; name: string; label: string; amount: number }[] } | null;
   noPlan: boolean;
   comingUp: { key: string; date: string; line: string | null; late: boolean; amount: number; scheduledId: string | null }[];
   recent: { id: string; date: string; line: string; amount: number; transactionId: string | null }[];
@@ -167,6 +171,12 @@ export function debtDetailPage(input: DetailInput, today: Date, format: (n: numb
     }
   }
 
+  const goalLines = (input.toGoals ?? []).filter((g) => g.amount > 0.005);
+  const goalTotal = goalLines.reduce((sum, g) => sum + g.amount, 0);
+  const toGoals: DetailPage['toGoals'] = goalLines.length
+    ? { title: `${format(Math.round(goalTotal * 100) / 100)} moved to ${goalLines.length === 1 ? 'a goal' : `${goalLines.length} goals`}`, lines: goalLines.map((g) => ({ goalId: g.goalId, name: g.name, label: `To ${g.name}`, amount: g.amount })) }
+    : null;
+
   // Coming up: the next 3, the overdue one first.
   const comingUp =
     settled || paidOff
@@ -208,6 +218,7 @@ export function debtDetailPage(input: DetailInput, today: Date, format: (n: numb
     actions,
     tiles,
     where,
+    toGoals,
     noPlan: state === 'noPlan',
     comingUp,
     recent,

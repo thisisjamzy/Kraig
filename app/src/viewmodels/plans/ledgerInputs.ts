@@ -9,6 +9,7 @@
 //     counts), spending, and transfers (a transfer that settles a Transfer
 //     item is that item's spending; any other is a transfer out).
 
+import { isBorrowing } from '@/src/viewmodels/incomeLines';
 import type { MonthBudget } from '@/src/shared/budget/monthBudget';
 import type { LedgerItem, LedgerLine, LedgerTransaction } from './incomeLedger';
 
@@ -73,7 +74,10 @@ export function ledgerInputs(
       fundingSource: t.fundingSource ?? null,
     };
     if (t.type === 'Income') {
-      if (t.direction === 'Inflow') out.push({ ...base, kind: 'income', itemId: incomeOf.get(t.id) ?? t.bucketItem?.itemId ?? null });
+      const lineItem = incomeOf.get(t.id) ?? t.bucketItem?.itemId ?? null;
+      // A loan's money with no income line (3.3) is borrowing, not income.
+      if (!lineItem && isBorrowing(t)) continue;
+      if (t.direction === 'Inflow') out.push({ ...base, kind: 'income', itemId: lineItem });
       continue;
     }
     if (t.direction !== 'Outflow') continue;

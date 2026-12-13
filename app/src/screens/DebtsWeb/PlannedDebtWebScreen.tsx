@@ -41,9 +41,8 @@ export interface PlannedSheets {
   UnfundedStep: ComponentType<{ v: Logic; onBack: () => void }>;
   DateSheet: ComponentType<{ v: Logic; onClose: () => void }>;
   EditSheet: ComponentType<{ v: Logic; onClose: () => void }>;
-  TransferSheet: ComponentType<{ v: Logic; onClose: () => void }>;
 }
-type Sheet = 'items' | 'transfer' | 'date' | 'cameIn' | 'partly' | 'not' | 'edit' | 'delete' | null;
+type Sheet = 'items' | 'date' | 'cameIn' | 'partly' | 'not' | 'edit' | 'delete' | null;
 
 const PAYS_COLUMNS: Column[] = [
   { key: 'name', label: 'Basket and item', width: 'minmax(0, 1fr)' },
@@ -54,7 +53,7 @@ const PAYS_COLUMNS: Column[] = [
 const short = (d: Date) => ukDate(d, { day: 'numeric', month: 'short' });
 
 export function PlannedDebtWebScreen({ debtId, sheets }: { debtId: string; sheets: PlannedSheets }) {
-  const { ReceivedSheet, CoverStep, UnfundedStep, DateSheet, EditSheet, TransferSheet } = sheets;
+  const { ReceivedSheet, CoverStep, UnfundedStep, DateSheet, EditSheet } = sheets;
   const router = useRouter();
   const v = useLogic(debtId);
   const [tab, setTab] = useState<Tab>('overview');
@@ -300,9 +299,6 @@ export function PlannedDebtWebScreen({ debtId, sheets }: { debtId: string; sheet
                 </span>
                 {v.planned && (
                   <span className={styles.headActions}>
-                    <button type="button" className={widget.buttonGhost} onClick={() => setSheet('transfer')}>
-                      Plan a transfer
-                    </button>
                     <button type="button" className={widget.buttonTonal} onClick={(e) => (setAnchor(e.currentTarget), setSheet('items'))}>
                       Add items
                     </button>
@@ -354,7 +350,6 @@ export function PlannedDebtWebScreen({ debtId, sheets }: { debtId: string; sheet
           onCancel={() => setSheet(null)}
         />
       )}
-      {sheet === 'transfer' && <TransferSheet v={v} onClose={() => setSheet(null)} />}
       {sheet === 'date' && <DateSheet v={v} onClose={() => setSheet(null)} />}
       {sheet === 'edit' && <EditSheet v={v} onClose={() => setSheet(null)} />}
       {(sheet === 'cameIn' || sheet === 'partly') && (

@@ -6,6 +6,7 @@
 // is expected. For the forecast engine (usePlanModel) and the Plan and
 // forecast page.
 
+import { debtLineKey } from '@/src/shared/budget/funding';
 import { useMemo } from 'react';
 import { query, where } from 'firebase/firestore';
 import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
@@ -37,7 +38,8 @@ export function usePlannedDebts() {
           confidence: d.confidence ?? 'likely',
           expectedDate: d.expectedDate?.toDate() ?? null,
           expectedAmount: d.expectedAmount ?? 0,
-          incomeLineId: d.incomeLineId ?? null,
+          // The loan's funding key (money planning brief 3.3).
+          incomeLineId: debtLineKey(d),
           plannedRepayments: (d.plannedRepayments ?? []).map((r) => ({ date: r.date.toDate(), amount: r.amount })),
         })),
     [docs]

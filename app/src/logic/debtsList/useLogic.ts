@@ -6,6 +6,7 @@
 // data only — a debt's repayment history/trend lives on its own detail
 // screen (src/logic/debtDetail).
 
+import { debtLineKey } from '@/src/shared/budget/funding';
 import { isRealDebt } from '@/src/viewmodels/plannedDebt';
 import { debtNextAndPlan } from '@/src/viewmodels/debtSchedule';
 import { useEffect, useMemo, useState } from 'react';
@@ -53,7 +54,7 @@ export function useLogic() {
           amount: round2(toDisplay(ctx, d.expectedAmount ?? 0, d.currency ?? ctx.base)),
           date: d.expectedDate?.toDate() ?? null,
           confidence: d.confidence ?? 'likely',
-          incomeLineId: d.incomeLineId ?? null,
+          incomeLineId: debtLineKey(d),
         }))
         .sort((a, b) => (a.date?.getTime() ?? Infinity) - (b.date?.getTime() ?? Infinity)),
     [debtDocs, ctx]
@@ -248,12 +249,13 @@ export function useLogic() {
     };
     // How many baskets a planned debt pays for, in its expected month.
     const basketsFor = (debt: FirestoreDebt) => {
-      if (debt.status !== 'planned' || !debt.incomeLineId) return 0;
+      if (debt.status !== 'planned') return 0;
+      const key = debtLineKey(debt);
       const month = monthOf(debt.expectedDate?.toDate() ?? today);
       const baskets = new Set<string>();
       for (const b of budget.buckets) {
         for (const item of budget.itemsByBucket[b.id] ?? []) {
-          if (storedFundingIn(item, month, b).some((f) => f.lineId === debt.incomeLineId)) baskets.add(b.id);
+          if (storedFundingIn(item, month, b).some((f) => f.lineId === key)) baskets.add(b.id);
         }
       }
       return baskets.size;

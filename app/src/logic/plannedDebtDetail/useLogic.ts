@@ -14,6 +14,7 @@
 // Every save toasts; a failed one keeps the sheet with "Could not save.
 // Check your connection and try again."
 
+import { debtLineKey, isDebtKey } from '@/src/shared/budget/funding';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { serverTimestamp, updateDoc } from 'firebase/firestore';
@@ -25,7 +26,6 @@ import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
 import {
   changePlannedDebtDate,
   deletePlannedDebt,
-  addPlannedTransfer,
   linkPlannedItems,
   restorePlannedItem,
   unlinkPlannedItem,
@@ -62,7 +62,8 @@ export function useLogic(debtId: string) {
   const expected = debt?.expectedDate?.toDate() ?? null;
   const month = expected ? monthOf(expected) : monthOf(today);
   const f = useFundingLines(month);
-  const lineId = debt?.incomeLineId ?? null;
+  // The loan's funding key: its old income line until migrated, else its own (3.3).
+  const lineId = debt ? debtLineKey({ ...debt, id: debtId }) : null;
   const planned = debt?.status === 'planned';
   const wallets = useMemo(() => accounts.filter((a) => !a.archived && !a.frozen), [accounts]);
   const wallet = accounts.find((a) => a.id === debt?.expectedWalletId)?.name ?? null;
@@ -201,14 +202,6 @@ export function useLogic(debtId: string) {
         showToast(ids.length === 1 ? '1 item added' : `${ids.length} items added`);
       }),
 
-    /** Part of the loan moved to another wallet (savings) when it comes in. */
-    addTransfer: (input: { amount: number; toAccountId: string; date: Date; name: string }, onError: (m: string) => void) =>
-      run(async () => {
-        await addPlannedTransfer(uid!, debtId, input);
-        const to = accounts.find((a) => a.id === input.toAccountId)?.name ?? 'the wallet';
-        showToast(`Transfer to ${to} planned`);
-      }, onError),
-
     /** Takes one item off this loan (other money paying for it stays), with Undo. */
     removeItem: (item: Funded) =>
       run(async () => {
@@ -229,7 +222,7 @@ export function useLogic(debtId: string) {
     ) =>
       run(async () => {
         await updateDoc(debtRef(uid!, debtId), { ...patch, accountId: patch.expectedWalletId, updatedAt: serverTimestamp() });
-        if (debt?.incomeBucketId && lineId) {
+        if (debt?.incomeBucketId && lineId && !isDebtKey(lineId)) {
           await updateDoc(bucketLineItemRef(uid!, debt.incomeBucketId, lineId), {
             name: patch.name,
             amount: patch.expectedAmount,
