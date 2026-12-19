@@ -15,6 +15,7 @@ import { query, where, limit, Timestamp } from 'firebase/firestore';
 import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
 import { allocationsRef, bucketsRef, incomeLinesRef, overspendJustificationsRef, transactionsRef, transfersRef } from '@/src/shared/firestore/refs';
 import { incomeLineView } from '@/src/shared/firestore/incomeLines';
+import { plansIn } from '@/src/viewmodels/incomeLines';
 import { withIncomeLines } from '@/src/shared/budget/incomeLineItems';
 import { useAccounts, useCategories, useCurrencyContext } from '@/src/shared/firestore/queries';
 import { toDisplay } from '@/src/shared/firestore/currency';
@@ -132,7 +133,7 @@ export function useMonthBudget(monthOrNull: string | null) {
     const lines = incomeLineDocs.map((d) => {
       const v = incomeLineView(d.id, d);
       const cur = d.currency ?? accountCurrency.get(d.walletId) ?? ctx.display;
-      return { ...v, amount: display(v.amount, cur), trickleAmount: v.trickleAmount == null ? null : display(v.trickleAmount, cur) };
+      return { ...v, amount: display(v.amount, cur), trickleAmount: v.trickleAmount == null ? null : display(v.trickleAmount, cur), changesFrom: plansIn(v.changesFrom, (n) => display(n, cur)), monthOverrides: plansIn(v.monthOverrides, (n) => display(n, cur)) };
     });
     const receipts = datedTransactions
       .filter((t) => t.type === 'Income' && t.incomeLineId && t.incomeSubtype !== 'debt_financing' && !t.bucketItem)

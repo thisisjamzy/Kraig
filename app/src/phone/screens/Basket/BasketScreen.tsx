@@ -5,14 +5,31 @@
 // (1.2). The hero is a white card (decision 8). Under the heading, the
 // month note; every item is listed, those not planned this month muted,
 // and the basket's own facts close the page (brief 19 Dec 2026).
+//
+// Basket edit (19 Dec 2026): Edit and a More menu in the header (Add item,
+// Print, Duplicate, Archive, and Delete only when nothing was ever linked),
+// the month switcher under the heading, every row opening its item (with
+// Edit and Plan for <Month> on a swipe), and About rows opening Edit at
+// that field. Every figure comes from basketMonthSummary.
 
 import Link from 'next/link';
-import { ChevronLeft } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Archive, CalendarPlus, ChevronLeft, ChevronRight, Copy, MoreHorizontal, Pencil, Plus, Printer, Trash2, Undo2 } from 'lucide-react';
 import { useBasketPage, type BasketView } from '@/src/logic/basketPage/useLogic';
+import { BASKET_DELETE_REFUSED, useBasketActions } from '@/src/logic/basketPage/useBasketActions';
+import { monthName } from '@/src/logic/basketPage/usePlanActions';
 import { MoneyList, MoneyRing, MoneyRow, SegmentedControl } from '@/src/widgets/MoneyPlanning/MoneyPlanning';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { formatMoney } from '@/src/widgets/Money/Money';
+import { ActionMenu, type ActionMenuItem } from '@/src/widgets/ActionMenu/ActionMenu';
+import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
+import { SwipeRow } from '@/src/widgets/SwipeRow/SwipeRow';
+import { PlanSheet } from '@/src/widgets/PlanSheet/PlanSheet';
+import { useArchiveBasket } from '@/src/widgets/ArchiveBasket/ArchiveBasket';
+import { useItemLife } from '@/src/widgets/ItemLife/ItemLife';
+import { ReceiptSheet } from '@/src/phone/screens/PlanningBucket/ReceiptSheet';
 import type { BasketDetail, BasketOverview } from '@/src/viewmodels/basketDetail';
+import type { FlowType } from '@/src/shared/budget/flow';
 import styles from '@/src/phone/screens/MoneyDetail/MoneyDetail.module.css';
 
 const VIEWS: { value: BasketView; label: string }[] = [
@@ -20,9 +37,91 @@ const VIEWS: { value: BasketView; label: string }[] = [
   { value: 'activity', label: 'Activity' },
 ];
 
+const BACK: Record<FlowType, { href: string; label: string }> = {
+  Expense: { href: '/budget/expenses', label: 'Back to Expenses' },
+  Income: { href: '/budget/income', label: 'Back to Income' },
+  Savings: { href: '/budget/savings', label: 'Back to Savings' },
+  Transfer: { href: '/budget/transfers', label: 'Back to Transfers' },
+};
+
+/** About rows open Edit at that field. */
+const FOCUS: Record<string, string> = { Kind: 'type', 'Fixed or Variable': 'kind', 'Funded by': 'funding', Notes: 'notes' };
+
+const addMonth = (month: string, by: number) => {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 1 + by, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
 export function BasketScreen({ basketId }: { basketId: string }) {
   const b = useBasketPage(basketId);
-  return <BasketLayout detail={b.detail} overview={b.overview} loading={b.loading} view={b.view} onView={b.setView} addHref={b.addHref} month={b.month} />;
+  const router = useRouter();
+  const name = b.basket?.name ?? 'This basket';
+  const a = useBasketActions(basketId, b.month, name);
+  const life = useItemLife(basketId);
+  const archive = useArchiveBasket(() => router.replace('/baskets'));
+  const editHref = `/baskets/${encodeURIComponent(basketId)}/edit`;
+  const basket = b.basket;
+  const menu: ActionMenuItem[] = basket
+    ? [
+        ...(basket.managed ? [] : [{ key: 'add', label: 'Add item', icon: <Plus size={16} strokeWidth={2} />, onSelect: () => router.push(b.addHref) }]),
+        { key: 'print', label: 'Print', icon: <Printer size={16} strokeWidth={2} />, onSelect: a.openPrint },
+        ...(basket.managed ? [] : [{ key: 'duplicate', label: 'Duplicate', icon: <Copy size={16} strokeWidth={2} />, onSelect: () => void a.duplicate() }]),
+        ...(basket.managed
+          ? []
+          : basket.archived
+            ? [{ key: 'unarchive', label: 'Unarchive', icon: <Undo2 size={16} strokeWidth={2} />, onSelect: () => void a.unarchive() }]
+            : [{ key: 'archive', label: 'Archive', icon: <Archive size={16} strokeWidth={2} />, divider: true, hint: life.basketLinked ? BASKET_DELETE_REFUSED : undefined, onSelect: () => archive.ask({ id: basketId, name: basket.name }) }]),
+        ...(basket.managed || life.basketLinked ? [] : [{ key: 'delete', label: 'Delete', icon: <Trash2 size={16} strokeWidth={2} />, danger: true, onSelect: a.askDelete }]),
+      ]
+    : [];
+  const sheet = b.plan.sheet && b.plan.sheetTarget;
+  return (
+    <>
+      <BasketLayout
+        detail={b.detail}
+        overview={b.overview}
+        loading={b.loading}
+        view={b.view}
+        onView={b.setView}
+        addHref={b.addHref}
+        month={b.month}
+        onMonth={b.setMonth}
+        editHref={basket ? editHref : undefined}
+        menu={menu}
+        onPlanItem={(itemId) => b.plan.openPlan(itemId)}
+        itemEditHref={(itemId) => b.plan.target(itemId)?.editHref ?? null}
+      />
+      {sheet && b.plan.sheet && (
+        <PlanSheet
+          mode={b.plan.sheet.mode}
+          name={sheet.name}
+          monthName={monthName(b.month)}
+          prefill={sheet.prefill}
+          label={sheet.label}
+          dueDay={sheet.dueDay}
+          showDue={sheet.showDue}
+          busy={b.plan.busy}
+          error={b.plan.error}
+          onSave={(amount, day, scope) => void b.plan.save(amount, day, scope)}
+          onCancel={b.plan.closeSheet}
+        />
+      )}
+      {a.printing && <ReceiptSheet bucketId={basketId} month={b.month} onClose={a.closePrint} />}
+      {a.deleting && (
+        <ConfirmDialog
+          title={`Delete ${name}?`}
+          message="Nothing has ever been recorded against it. It and its items are deleted for good."
+          confirmLabel={a.busy ? 'Deleting…' : 'Delete'}
+          cancelLabel="Keep it"
+          onConfirm={() => void a.confirmDelete()}
+          onCancel={a.cancelDelete}
+        />
+      )}
+      {archive.dialog}
+      {life.dialogs}
+    </>
+  );
 }
 
 /** Presentational: the dev preview renders it with the sample month. */
@@ -34,6 +133,11 @@ export function BasketLayout({
   onView,
   addHref,
   month,
+  onMonth,
+  editHref,
+  menu = [],
+  onPlanItem,
+  itemEditHref,
 }: {
   detail: BasketDetail | null;
   /** The basket itself, whatever the month (brief 19 Dec 2026): never a blank page. */
@@ -43,20 +147,49 @@ export function BasketLayout({
   onView: (v: BasketView) => void;
   addHref: string;
   month: string;
+  /** The month switcher (basket edit, Task 4.1). */
+  onMonth?: (month: string) => void;
+  editHref?: string;
+  menu?: ActionMenuItem[];
+  /** Swipe left on a row: Plan for <Month>. */
+  onPlanItem?: (itemId: string) => void;
+  /** Swipe right on a row: Edit. */
+  itemEditHref?: (itemId: string) => string | null;
 }) {
   const withMonth = (href?: string) => (href ? `${href}?month=${month}` : undefined);
-  const others = o?.otherItems ?? [];
-  const planned = d ? d.items : [];
-  const itemCount = planned.length + others.length;
+  const items = o?.items ?? [];
   const shown = view === 'activity' && d ? d.activity : null;
+  const back = BACK[o?.type ?? 'Expense'];
+  const title = d?.title ?? o?.title ?? 'Basket';
   return (
     <div className={styles.page}>
       <header className={styles.head}>
-        <Link href={`/budget/expenses?month=${month}`} className={styles.back} aria-label="Back to Expenses">
+        <Link href={`${back.href}?month=${month}`} className={styles.back} aria-label={back.label}>
           <ChevronLeft size={22} strokeWidth={2.25} aria-hidden />
         </Link>
-        <h1 className={styles.title}>{d?.title ?? o?.title ?? 'Basket'}</h1>
+        <h1 className={styles.title}>{title}</h1>
+        {editHref && (
+          <span className={styles.headActions}>
+            <Link href={editHref} className={styles.back} aria-label={`Edit ${title}`}>
+              <Pencil size={18} strokeWidth={2.25} aria-hidden />
+            </Link>
+            {menu.length > 0 && <ActionMenu items={menu} ariaLabel={`More for ${title}`} triggerIcon={<MoreHorizontal size={20} strokeWidth={2.25} />} triggerClassName={styles.back} />}
+          </span>
+        )}
       </header>
+      {onMonth && (
+        <nav className={styles.monthStep} aria-label="Month">
+          <button type="button" onClick={() => onMonth(addMonth(month, -1))} aria-label={`Previous month, ${monthName(addMonth(month, -1))}`}>
+            <ChevronLeft size={18} strokeWidth={2.25} aria-hidden />
+          </button>
+          <span aria-live="polite">
+            {monthName(month)} {month.slice(0, 4)}
+          </span>
+          <button type="button" onClick={() => onMonth(addMonth(month, 1))} aria-label={`Next month, ${monthName(addMonth(month, 1))}`}>
+            <ChevronRight size={18} strokeWidth={2.25} aria-hidden />
+          </button>
+        </nav>
+      )}
       <ScreenState loading={loading} />
       {!loading && !d && !o && <p className={styles.missing}>This basket could not be found.</p>}
       {!loading && o && (
@@ -92,7 +225,7 @@ export function BasketLayout({
           )}
           <div className={styles.listHead}>
             <h2>
-              {shown ? 'Paid this month' : 'Items'} <span>{shown ? shown.length : itemCount}</span>
+              {shown ? 'Paid this month' : 'Items'} <span>{shown ? shown.length : items.length}</span>
             </h2>
             {!shown && (
               <Link href={addHref} className={styles.linkButton}>
@@ -111,16 +244,29 @@ export function BasketLayout({
                   ))}
                 </MoneyList>
               )
-            ) : itemCount === 0 ? (
+            ) : items.length === 0 ? (
               <p className={styles.emptyRow}>No items yet.</p>
             ) : (
               <MoneyList>
-                {planned.map((r) => (
-                  <MoneyRow key={r.key} name={r.name} detail={r.detail} amount={formatMoney(r.amount)} caption={r.caption} captionTone={r.captionTone} ring={r.ring} href={withMonth(r.href)} />
-                ))}
-                {others.map((r) => (
-                  // An empty dashed ring keeps the names in line with this month's rows.
-                  <MoneyRow key={r.key} name={r.name} detail={r.detail} amount={formatMoney(r.amount)} muted ring={planned.length ? { share: 0, dashed: true } : null} href={withMonth(r.href)} />
+                {items.map((r) => (
+                  <SwipeRow
+                    key={r.key}
+                    label={r.name}
+                    editHref={itemEditHref?.(r.itemId) ?? null}
+                    action={onPlanItem ? { label: `Plan for ${monthName(month)}`, icon: <CalendarPlus size={18} strokeWidth={2} aria-hidden />, onSelect: () => onPlanItem(r.itemId) } : null}
+                  >
+                    <MoneyRow
+                      name={r.name}
+                      detail={r.detail || undefined}
+                      amount={formatMoney(r.amount)}
+                      caption={r.caption ?? undefined}
+                      muted={!r.active}
+                      // The ring is this month's progress (actual of planned); a dashed one keeps muted rows in line.
+                      ring={r.share !== null ? { share: Math.min(1, r.share), tone: r.share >= 1 ? 'good' : 'primary' } : { share: 0, dashed: true }}
+                      href={withMonth(r.href)}
+                      chevron
+                    />
+                  </SwipeRow>
                 ))}
               </MoneyList>
             )}
@@ -131,12 +277,22 @@ export function BasketLayout({
                 <h2>About</h2>
               </div>
               <dl className={styles.facts}>
-                {o.facts.map((f) => (
-                  <div key={f.label}>
-                    <dt>{f.label}</dt>
-                    <dd>{f.value}</dd>
-                  </div>
-                ))}
+                {o.facts.map((f) =>
+                  editHref && FOCUS[f.label] ? (
+                    <Link key={f.label} href={`${editHref}?focus=${FOCUS[f.label]}`} aria-label={`Edit ${f.label}`}>
+                      <dt>{f.label}</dt>
+                      <dd>
+                        {f.value}
+                        <ChevronRight size={16} strokeWidth={2} aria-hidden />
+                      </dd>
+                    </Link>
+                  ) : (
+                    <div key={f.label}>
+                      <dt>{f.label}</dt>
+                      <dd>{f.value}</dd>
+                    </div>
+                  )
+                )}
               </dl>
             </>
           )}

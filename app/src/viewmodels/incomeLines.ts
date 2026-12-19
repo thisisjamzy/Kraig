@@ -23,6 +23,10 @@ export interface IncomeLineView {
   legacy: boolean;
   legacyBucketId: string | null;
   archived: boolean;
+  /** "From <month> onwards" plan changes (for trickle: the trickle amount). */
+  changesFrom?: Record<string, { amount: number }>;
+  /** "Just <month>" plans: the month's whole expected amount. */
+  monthOverrides?: Record<string, { amount: number }>;
 }
 
 /** A transaction as income totals see it. */
@@ -65,13 +69,37 @@ function daysElapsed(month: string, today: Date): number {
 }
 
 /** What a line is expected to bring in `month`. */
-export function expectedIn(line: Pick<IncomeLineView, 'mode' | 'amount' | 'trickleEvery' | 'trickleAmount' | 'cadence' | 'expectedOn'>, month: string): number {
-  if (line.mode === 'trickle' && line.trickleAmount) {
+/** The latest "from this month onwards" amount on or before `month`, if any. */
+function changedAmount(changes: IncomeLineView['changesFrom'], month: string): number | null {
+  if (!changes) return null;
+  const key = Object.keys(changes)
+    .filter((k) => k <= month)
+    .sort()
+    .pop();
+  return key ? changes[key].amount : null;
+}
+
+/** The amount in force in `month` before any "just this month" plan: the trickle amount for a trickle line. */
+export function amountFrom(line: Pick<IncomeLineView, 'mode' | 'amount' | 'trickleAmount' | 'changesFrom'>, month: string): number {
+  return changedAmount(line.changesFrom, month) ?? (line.mode === 'trickle' && line.trickleAmount ? line.trickleAmount : line.amount);
+}
+
+export function expectedIn(
+  line: Pick<IncomeLineView, 'mode' | 'amount' | 'trickleEvery' | 'trickleAmount' | 'cadence' | 'expectedOn' | 'changesFrom' | 'monthOverrides'>,
+  month: string
+): number {
+  // Just this month (brief 19 Dec 2026, basket edit): the month's whole figure.
+  const override = line.monthOverrides?.[month];
+  if (override) return override.amount;
+  const changed = changedAmount(line.changesFrom, month);
+  const trickle = line.mode === 'trickle' ? (changed ?? line.trickleAmount) : null;
+  if (line.mode === 'trickle' && trickle) {
     const days = daysIn(month);
-    return line.trickleEvery === 'week' ? Math.round((line.trickleAmount * days) / 7) : line.trickleAmount * days;
+    return line.trickleEvery === 'week' ? Math.round((trickle * days) / 7) : trickle * days;
   }
-  if ((line.cadence ?? '').toLowerCase() === 'once') return line.expectedOn && monthOf(line.expectedOn) === month ? line.amount : 0;
-  return line.amount;
+  const amount = changed ?? line.amount;
+  if ((line.cadence ?? '').toLowerCase() === 'once') return line.expectedOn && monthOf(line.expectedOn) === month ? amount : 0;
+  return amount;
 }
 
 export interface IncomeProgress {
@@ -153,4 +181,10 @@ export function incomeLineFromLegacy(
     legacyBucketId: bucketId,
     archived: Boolean(item.archived),
   };
+}
+
+/** A line's stored plan changes in display money (brief 19 Dec 2026, basket edit). */
+export function plansIn(plans: Record<string, { amount: number }> | null | undefined, toDisplay: (n: number) => number): Record<string, { amount: number }> | undefined {
+  if (!plans) return undefined;
+  return Object.fromEntries(Object.entries(plans).map(([month, p]) => [month, { amount: toDisplay(p.amount) }]));
 }

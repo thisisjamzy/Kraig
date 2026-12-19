@@ -4,7 +4,7 @@
 // every funding entry and planned debt incomeLineId resolves before and
 // after the migration.
 
-import { doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
+import { doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, deleteField } from 'firebase/firestore';
 import { bucketLineItemRef, bucketsRef, incomeLineRef, incomeLinesRef } from './refs';
 import type { FirestoreIncomeLine } from './types';
 import { incomeLineFromLegacy, type IncomeLineView } from '@/src/viewmodels/incomeLines';
@@ -27,6 +27,8 @@ export function incomeLineView(id: string, d: Omit<FirestoreIncomeLine, 'id'>): 
     legacy: false,
     legacyBucketId: d.legacyBucketId ?? null,
     archived: Boolean(d.archived),
+    changesFrom: d.changesFrom ?? undefined,
+    monthOverrides: d.monthOverrides ?? undefined,
   };
 }
 
@@ -99,4 +101,25 @@ export async function saveIncomeLine(uid: string, id: string, fields: IncomeLine
 /** Archive (incomeLines has no delete): hidden from Budget, its history kept. */
 export async function archiveIncomeLine(uid: string, id: string): Promise<void> {
   await updateDoc(incomeLineRef(uid, id), { archived: true, updatedAt: serverTimestamp() });
+}
+
+/** Back from the archive (Restore on a basket's item panel). */
+export async function restoreIncomeLine(uid: string, id: string): Promise<void> {
+  await updateDoc(incomeLineRef(uid, id), { archived: false, updatedAt: serverTimestamp() });
+}
+
+/**
+ * A line's plan from a month, never rewriting history (brief 19 Dec 2026,
+ * basket edit, Task 3.3). "Just <month>" sets that month's whole expected
+ * figure; "From <month> onwards" sets the amount (the trickle amount for a
+ * trickle line) from that month on, keeping later months' own plans.
+ */
+export async function setIncomeLinePlan(uid: string, id: string, month: string, amount: number, scope: 'month' | 'future'): Promise<void> {
+  const value = { amount: Math.round(amount * 100) / 100 };
+  await updateDoc(incomeLineRef(uid, id), {
+    [scope === 'month' ? `monthOverrides.${month}` : `changesFrom.${month}`]: value,
+    ...(scope === 'future' ? { [`monthOverrides.${month}`]: deleteField() } : {}),
+    archived: false,
+    updatedAt: serverTimestamp(),
+  });
 }

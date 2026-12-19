@@ -81,3 +81,19 @@
   border: 0;
   background: var(--color-border-default);
 }
+
+/* A quiet second line (brief 19 Dec 2026, basket edit: why Delete is not offered). */
+.itemText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: start;
+}
+
+.itemHint {
+  max-width: 220px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: normal;
+}

@@ -61,8 +61,7 @@ import { basketItemColumns, statusGroup } from './itemColumns';
 import styles from './BucketPage.module.css';
 import { MonthNoteBar, OffMonthItems } from './OffMonth';
 import { basketOverview } from '@/src/viewmodels/basketDetail';
-import { isRetiredBy, planFor } from '@/src/shared/budget/itemLife';
-import { itemCurrencyOf, toDisplay } from '@/src/shared/firestore/currency';
+import { basketSummaryFor } from '@/src/logic/basketPage/basketSummary';
 import { useFormLink } from '@/src/shared/navigation/useFormLink';
 
 type BucketLogic = ReturnType<typeof useBucketLogic>;
@@ -167,27 +166,11 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
   const overview = useMemo(() => {
     if (!bucket) return null;
     const data = b.data;
-    const inMonth = new Set(lines.map((l) => l.itemId));
-    const lineList = data.budget.items.filter((i) => i.bucketId === bucketId);
-    const otherItems = (data.itemsByBucket[bucketId] ?? [])
-      .filter((item) => !inMonth.has(item.id) && !lineList.some((l) => l.itemId === item.id))
-      .sort((x, y) => Number(isRetiredBy(x, b.month)) - Number(isRetiredBy(y, b.month)) || x.name.localeCompare(y.name))
-      .map((item) => ({ id: item.id, name: item.name, amount: toDisplay(data.ctx, planFor(item, b.month).amount, itemCurrencyOf(item, bucket, data.ctx.base)), retired: isRetiredBy(item, b.month) }));
+    // One source for the month's figures (basketSummaryFor, basket edit Task 1).
+    const summary = basketSummaryFor({ basket: bucket, month: b.month, ctx: data.ctx, budget: data.budget, storedItems: data.itemsByBucket[bucketId] ?? [], incomeLines: data.incomeLines });
     const fundingName = bucket.fundingLineId ? (data.incomeLines.find((l) => l.id === bucket.fundingLineId)?.name ?? null) : null;
-    return basketOverview({
-      basket: bucket,
-      month: b.month,
-      lines: {
-        planned: lineList.reduce((s, i) => s + i.planned, 0),
-        actual: lineList.reduce((s, i) => s + i.actual, 0),
-        count: lineList.reduce((s, i) => s + i.transactionIds.length + i.transferIds.length, 0),
-      },
-      offPlan: data.budget.offPlanByBasket[bucketId] ?? { amount: 0, count: 0 },
-      otherItems,
-      fundingName,
-      fmt: (n) => `${formatAmountValue(n)} ${b.currency}`,
-    });
-  }, [bucket, b.data, b.month, b.currency, lines, bucketId]);
+    return basketOverview({ basket: bucket, month: b.month, summary, fundingName, fmt: (n) => `${formatAmountValue(n)} ${b.currency}` });
+  }, [bucket, b.data, b.month, b.currency, bucketId]);
 
   if (!bucket) return null;
   const planned = lines.reduce((s, l) => s + l.available, 0);

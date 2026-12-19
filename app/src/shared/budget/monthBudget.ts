@@ -207,7 +207,16 @@ export function itemOccurrenceDetail(item: BudgetItemLike, month: string, bucket
   if (item.excludedMonths?.includes(month)) return null;
   const [year, monthNum] = month.split('-').map(Number);
   const spec = itemSchedule(item, bucket);
-  if (!spec) return null;
+  const override = item.monthOverrides?.[month];
+  // Planned for just this month in a month it has no date of its own (an
+  // off month, or no schedule): the month's plan is the override (brief 19
+  // Dec 2026, basket edit, Task 1.3).
+  const lone = (): OccurrenceDetail | null => {
+    if (!override) return null;
+    const due = override.dueDate ? override.dueDate.toDate() : null;
+    return { planned: override.amount, isOverride: true, due, movedFrom: null, dates: due ? [due] : [], unitAmount: override.amount, frequency: spec?.frequency ?? 'Once', recurring: spec ? isRecurring(spec) : false };
+  };
+  if (!spec) return lone();
   const recurring = isRecurring(spec);
   // "This and future months" edits: the latest change on or before this month.
   const change = changeIn(item.changesFrom, month);
@@ -219,8 +228,7 @@ export function itemOccurrenceDetail(item: BudgetItemLike, month: string, bucket
   if (monthlyStyle && change?.dueDay && dates.length) {
     dates = [new Date(year, monthNum - 1, Math.min(change.dueDay, new Date(year, monthNum, 0).getDate()))];
   }
-  if (!dates.length) return null;
-  const override = item.monthOverrides?.[month];
+  if (!dates.length) return lone();
   let due: Date | null = dates[0];
   if (override?.dueDate) {
     due = override.dueDate.toDate();

@@ -76,5 +76,5 @@ export function useMoneyMonth(month: string) {
   }, [data.accounts]);
 
   // The month budget, every basket and every item (brief 19 Dec 2026): a basket page shows them all, whatever the month.
-  return { input, month: result, walletName, walletType, accounts: data.accounts, ways: ways ?? {}, currency: data.ctx.display, ctx: data.ctx, loading, budget: data.budget, buckets: data.buckets, itemsByBucket: data.itemsByBucket };
+  return { input, month: result, walletName, walletType, accounts: data.accounts, ways: ways ?? {}, currency: data.ctx.display, ctx: data.ctx, loading, budget: data.budget, buckets: data.buckets, itemsByBucket: data.itemsByBucket, incomeLines: lines.data };
 }

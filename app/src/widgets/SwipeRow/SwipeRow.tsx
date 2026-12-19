@@ -1,6 +1,7 @@
 'use client';
 
-// A list row you can swipe: right reveals Edit, left reveals Delete
+// A list row you can swipe: right reveals Edit, left reveals Delete (or one
+// other action, such as Plan for <Month>)
 // (touch and pen only; a mouse keeps clicking through to the row). A
 // short swipe springs back; past the threshold the action stays open
 // until it's tapped, the row is tapped, or another row is swiped. Delete
@@ -20,6 +21,7 @@ export function SwipeRow({
   children,
   editHref,
   onDelete,
+  action,
   label,
 }: {
   children: ReactNode;
@@ -27,6 +29,8 @@ export function SwipeRow({
   editHref?: string | null;
   /** Swipe left: delete it (rejects with the reason it couldn't). */
   onDelete?: (() => Promise<void>) | null;
+  /** Swipe left, in place of Delete: one other action, like "Plan for December" (brief 19 Dec 2026, basket edit). */
+  action?: { label: string; icon: ReactNode; onSelect: () => void } | null;
   /** What the row is, for the buttons' names. */
   label: string;
 }) {
@@ -50,7 +54,7 @@ export function SwipeRow({
     return () => window.removeEventListener(OPEN_EVENT, close);
   }, [id]);
 
-  const min = onDelete ? -ACTION : 0;
+  const min = onDelete || action ? -ACTION : 0;
   const max = editHref ? ACTION : 0;
   if (min === 0 && max === 0) return <>{children}</>;
 
@@ -111,6 +115,21 @@ export function SwipeRow({
           <Pencil size={18} strokeWidth={2} aria-hidden />
           Edit
         </Link>
+      )}
+      {offset < 0 && action && !onDelete && (
+        <button
+          type="button"
+          className={styles.action}
+          style={{ width: ACTION }}
+          aria-label={`${action.label}: ${label}`}
+          onClick={() => {
+            setOffset(0);
+            action.onSelect();
+          }}
+        >
+          {action.icon}
+          {action.label}
+        </button>
       )}
       {offset < 0 && onDelete && (
         <button type="button" className={styles.delete} style={{ width: ACTION }} aria-label={`Delete ${label}`} onClick={() => setConfirming(true)}>

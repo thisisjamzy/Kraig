@@ -136,6 +136,8 @@ export function useItemLife(bucketId: string) {
 
   return {
     canDelete,
+    /** Something was ever linked to one of the basket's items: the basket can be archived, not deleted. */
+    basketLinked: txs.length + trs.length > 0,
     /** Opens Retire, with `month` (the month in view) as the last month. */
     askRetire: (item: LifeItem, month: string, reason?: string) => setRetiring({ ...item, month, around: month, reason }),
     askDelete: (item: LifeItem) => (canDelete(item) ? setDeleting(item) : showToast(DELETE_REFUSED)),

@@ -15,6 +15,7 @@
 // Pure: reads the month's derived lines (monthBudget.ts's ItemMonth). Every
 // screen takes these figures from here. Tested in test/basketKinds.test.ts.
 
+import { lineTotals } from './basketTotals';
 import type { ExpenseKind, FlowType, IncomeMode, ItemKind } from '../firestore/types';
 import type { BucketGroup, ItemMonth } from './monthBudget';
 
@@ -319,8 +320,8 @@ export function basketMonthView(group: Pick<BucketGroup, 'items'>, today: Date):
   const items = group.items.filter((entry) => !entry.archived || entry.actual !== 0);
   const spending = items.filter((entry) => entry.type !== 'Income');
   const counted = spending.length ? spending : items;
-  const planned = r2(counted.reduce((s, e) => s + e.available, 0));
-  const used = r2(counted.reduce((s, e) => s + e.actual, 0));
+  // The same sum as the basket page (basketTotals.ts); the card shows what is available after Reallocate and Cover.
+  const { available: planned, actual: used } = lineTotals(counted);
   const left = r2(planned - used);
   const byKind = new Map<ItemKind | 'income' | 'move', number>();
   for (const entry of counted) {

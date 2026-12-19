@@ -21,7 +21,8 @@
 }
 
 .edit,
-.delete {
+.delete,
+.action {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -42,6 +43,14 @@
   left: 0;
   background: var(--ink-bg);
   color: var(--color-text-inverse);
+}
+
+.action {
+  right: 0;
+  padding: 0 6px;
+  background: var(--color-primary);
+  color: var(--color-brand-on);
+  text-align: center;
 }
 
 .delete {

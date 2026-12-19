@@ -398,6 +398,12 @@ a.row {
 
 .segment:focus-visible,
 .calloutButton:focus-visible,
+.rowChevron {
+  flex: none;
+  margin-left: -4px;
+  color: var(--color-text-tertiary);
+}
+
 .row:focus-visible,
 .seeAll:focus-visible {
   outline: 2px solid var(--color-border-focus);

@@ -8,6 +8,7 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
 import type { SplitPart } from '@/src/viewmodels/budgetCard';
 import styles from './MoneyPlanning.module.css';
 
@@ -145,12 +146,15 @@ export function MoneyRow({
   href,
   onClick,
   muted = false,
+  chevron = false,
 }: {
   name: string;
   detail?: ReactNode;
   amount: string;
   /** Not planned in the month in view: the amount in text/tertiary. */
   muted?: boolean;
+  /** A chevron at the end: the row opens something (brief 19 Dec 2026, basket edit). */
+  chevron?: boolean;
   caption?: ReactNode;
   captionTone?: CaptionTone;
   ring?: { share: number; tone?: RingTone; dashed?: boolean; label?: string } | null;
@@ -174,6 +178,7 @@ export function MoneyRow({
           </span>
         )}
       </span>
+      {chevron && <ChevronRight size={18} strokeWidth={2} className={styles.rowChevron} aria-hidden />}
     </>
   );
   if (href)
