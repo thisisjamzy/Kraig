@@ -97,3 +97,19 @@ test('with nothing to pick the picker says why, and New matches the type', () =>
   assert.deepEqual(newChoiceFor('savings'), { label: '+ New goal', href: '/budget/savings/new' });
   assert.equal(newChoiceFor('transfer'), null);
 });
+
+// Archived baskets (follow-up, 19 Dec 2026).
+import { basketMode, incomeLineHref, INCOME_HISTORY_NOTE } from '../app/src/viewmodels/basketDetail';
+
+test('a live basket allows everything; an archived Expense basket is Unarchive only', () => {
+  assert.equal(basketMode({ archived: false, type: 'Expense' }), 'live');
+  assert.equal(basketMode(null), 'live');
+  assert.equal(basketMode({ archived: true, type: 'Expense' }), 'archived');
+  assert.equal(basketMode({ archived: true, type: 'Transfer' }), 'archived');
+});
+
+test('an archived Income basket is read-only history whose items open their income lines', () => {
+  assert.equal(basketMode({ archived: true, type: 'Income' }), 'incomeHistory');
+  assert.equal(INCOME_HISTORY_NOTE, 'Income now lives on income lines.');
+  assert.equal(incomeLineHref('42df3640'), '/budget/income/42df3640');
+});

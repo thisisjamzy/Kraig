@@ -283,3 +283,26 @@ export function basketOverview(input: {
     otherItems: items.filter((i) => !i.active).map((i) => ({ key: i.key, name: i.name, detail: i.detail, amount: i.amount, href: i.href })),
   };
 }
+
+/**
+ * What an archived basket's pages allow (19 Dec 2026, income basket picker
+ * follow-up):
+ *   live           everything.
+ *   archived       an archived Expense (or other) basket: Unarchive only;
+ *                  no Edit, Duplicate, Delete, Add item or item actions.
+ *   incomeHistory  an archived Income basket, a shell since the 10 Dec
+ *                  migration: read-only history. No Unarchive, and nothing
+ *                  that writes to an income line; each item opens its line.
+ */
+export type BasketMode = 'live' | 'archived' | 'incomeHistory';
+
+export function basketMode(basket: { archived?: boolean | null; type?: string | null } | null | undefined): BasketMode {
+  if (!basket?.archived) return 'live';
+  return basket.type === 'Income' ? 'incomeHistory' : 'archived';
+}
+
+/** The note at the top of an archived Income basket. */
+export const INCOME_HISTORY_NOTE = 'Income now lives on income lines.';
+
+/** An archived Income basket's item opens its income line (same id). */
+export const incomeLineHref = (itemId: string) => `/budget/income/${encodeURIComponent(itemId)}`;

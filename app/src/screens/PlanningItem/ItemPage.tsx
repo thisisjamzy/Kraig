@@ -24,7 +24,7 @@ import bm from '@/src/screens/BudgetMonth/BudgetMonth.module.css';
 import { OffMonthItem } from '@/src/screens/PlanningBucket/OffMonth';
 import { usePlanActions } from '@/src/logic/basketPage/usePlanActions';
 import { basketSummaryFor } from '@/src/logic/basketPage/basketSummary';
-import { notPlannedText } from '@/src/viewmodels/basketDetail';
+import { basketMode, incomeLineHref, INCOME_HISTORY_NOTE, notPlannedText } from '@/src/viewmodels/basketDetail';
 import { PlanSheet } from '@/src/widgets/PlanSheet/PlanSheet';
 import { useItemLife } from '@/src/widgets/ItemLife/ItemLife';
 import type { FlowType } from '@/src/shared/budget/flow';
@@ -52,6 +52,23 @@ export function ItemPage({ bucketId, itemId, it }: { bucketId: string; itemId: s
     { label: it.bucket?.name ?? 'Basket', href: `/budget/basket/${bucketId}?month=${it.month}` },
     { label: line?.name ?? it.raw?.name ?? 'Item' },
   ]);
+
+  // An archived basket's item: read-only, no plan, restore, record or edits.
+  // An archived Income basket's item lives on its income line now.
+  const mode = basketMode(it.bucket);
+  if (mode !== 'live' && !it.loading && it.raw && it.bucket) {
+    return (
+      <OffMonthItem
+        name={summaryItem?.name ?? it.raw.name}
+        line={mode === 'incomeHistory' ? INCOME_HISTORY_NOTE : 'This basket is archived. Unarchive it to change this item.'}
+        amount={`${formatAmountValue(summaryItem?.lastPlan ?? 0)} ${it.currency}`}
+        basketName={it.bucket.name}
+        basketHref={`/budget/basket/${bucketId}?month=${it.month}`}
+        recordHref={null}
+        lineLink={mode === 'incomeHistory' ? { href: incomeLineHref(itemId), label: 'Open its income line.' } : undefined}
+      />
+    );
+  }
 
   if (!line) {
     // No line this month (not started, retired, another month's): the item

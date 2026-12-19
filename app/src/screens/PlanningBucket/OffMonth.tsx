@@ -20,12 +20,12 @@ export function MonthNoteBar({ note }: { note: BasketMonthNote }) {
 }
 
 /** The items not planned in the month in view; each opens its item page, with "Plan for <Month>" beside it (brief 19 Dec 2026, basket edit). */
-export function OffMonthItems({ rows, month, money, onPlan, planLabel }: { rows: OffMonthRow[]; month: string; money: (amount: number) => string; onPlan?: (itemId: string) => void; planLabel?: string }) {
+export function OffMonthItems({ rows, month, money, onPlan, planLabel, itemHref }: { rows: OffMonthRow[]; month: string; money: (amount: number) => string; onPlan?: (itemId: string) => void; planLabel?: string; itemHref?: (itemId: string) => string }) {
   return (
     <ul className={styles.list}>
       {rows.map((r) => (
         <li key={r.key} className={onPlan ? styles.withAction : undefined}>
-          <Link href={`${r.href}?month=${month}`} className={styles.row}>
+          <Link href={itemHref ? itemHref(r.key) : `${r.href}?month=${month}`} className={styles.row}>
             <span className={styles.name}>{r.name}</span>
             <span className={styles.detail}>{r.detail}</span>
             <span className={styles.amount}>{money(r.amount)}</span>
@@ -53,25 +53,39 @@ export function OffMonthItem({
   unplannedWord = 'unplanned spending',
   plan,
   onRestore,
+  lineLink,
 }: {
   name: string;
   line: string;
   amount: string;
   basketName: string;
   basketHref: string;
-  recordHref: string;
+  /** Null on an archived basket's item: nothing is recorded from here. */
+  recordHref: string | null;
   recordLabel?: string;
   unplannedWord?: string;
   /** Plan for <Month> (brief 19 Dec 2026, basket edit, Task 3.4). */
   plan?: { label: string; onSelect: () => void };
   /** Shown when the item is retired. */
   onRestore?: () => void;
+  /** An archived Income basket's item: where it lives now. */
+  lineLink?: { href: string; label: string };
 }) {
   return (
     <div className={styles.item}>
       <h1 className={styles.itemTitle}>{name}</h1>
       <p className={styles.note} data-tone="neutral">
-        {line} Anything recorded against it counts as {unplannedWord} in <Link href={basketHref}>{basketName}</Link>.
+        {line}
+        {recordHref && (
+          <>
+            {' '}Anything recorded against it counts as {unplannedWord} in <Link href={basketHref}>{basketName}</Link>.
+          </>
+        )}
+        {lineLink && (
+          <>
+            {' '}<Link href={lineLink.href}>{lineLink.label}</Link>
+          </>
+        )}
       </p>
       {(plan || onRestore) && (
         <div className={styles.itemActions}>
@@ -99,9 +113,11 @@ export function OffMonthItem({
           </dd>
         </div>
       </dl>
-      <Link href={recordHref} className={styles.plan}>
-        {recordLabel}
-      </Link>
+      {recordHref && (
+        <Link href={recordHref} className={styles.plan}>
+          {recordLabel}
+        </Link>
+      )}
     </div>
   );
 }

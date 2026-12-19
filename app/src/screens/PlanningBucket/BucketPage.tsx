@@ -64,7 +64,7 @@ import { BASKET_DELETE_REFUSED, useBasketActions } from '@/src/logic/basketPage/
 import { monthName, usePlanActions } from '@/src/logic/basketPage/usePlanActions';
 import { PlanSheet } from '@/src/widgets/PlanSheet/PlanSheet';
 import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
-import { basketOverview } from '@/src/viewmodels/basketDetail';
+import { basketMode, basketOverview, incomeLineHref, INCOME_HISTORY_NOTE } from '@/src/viewmodels/basketDetail';
 import { basketSummaryFor } from '@/src/logic/basketPage/basketSummary';
 import { useFormLink } from '@/src/shared/navigation/useFormLink';
 
@@ -119,10 +119,19 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
   const archive = useArchiveBasket(() => router.replace('/baskets'));
   const bucket = b.bucket;
   const type = (bucket?.type ?? 'Expense') as FlowType;
+  // Archived: Unarchive only; an archived Income basket is read-only
+  // history whose items open their income lines (basketMode).
+  const mode = basketMode(bucket);
+  const isLive = mode === 'live';
+  const locked = Boolean(bucket?.managed) || !isLive;
   useBreadcrumb([{ label: 'Money', href: '/home' }, { label: 'Baskets', href: '/baskets' }, { label: bucket?.name ?? 'Basket' }]);
   // The basket's actions live in the top bar's "..." menu.
   usePageMenu(
-    bucket
+    bucket && mode === 'archived'
+      ? [{ label: 'Unarchive basket', onSelect: () => void b.unarchiveBucket() }]
+      : bucket && mode === 'incomeHistory'
+        ? []
+        : bucket
       ? [
           { label: ADD_LABEL[type], href: b.addExpenseHref },
           ...(bucket.managed ? [] : [{ label: 'Add item', href: formLink('basket-item', { basket: bucketId, month: b.month }) }]),
@@ -258,7 +267,7 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
         >
           <PropertiesBlock
             visible={4}
-            properties={[
+            properties={readOnlyWhen(!isLive, [
               {
                 id: 'repeats',
                 label: 'Repeats',
@@ -289,15 +298,17 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
               { id: 'created', label: 'Created', display: created ? created.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null },
               { id: 'mix', label: 'Items mix', display: mix },
               { id: 'priority', label: 'Highest priority', display: highest },
-            ]}
+            ])}
           />
         </NotionPageHeader>
         <TopBarControls>
           <MonthPicker value={b.month} onChange={b.setMonth} allTime={{ active: b.allTime, onPick: () => b.setAllTime(true) }} />
-          <Link href={formLink('edit-basket', { id: bucketId })} scroll={false} className={styles.editButton} aria-label={`Edit ${bucket.name}`}>
-            <Pencil size={15} strokeWidth={2.25} aria-hidden />
-            Edit
-          </Link>
+          {isLive && (
+            <Link href={formLink('edit-basket', { id: bucketId })} scroll={false} className={styles.editButton} aria-label={`Edit ${bucket.name}`}>
+              <Pencil size={15} strokeWidth={2.25} aria-hidden />
+              Edit
+            </Link>
+          )}
         </TopBarControls>
 
         {!b.allTime && overview && <MonthNoteBar note={overview.note} />}
@@ -337,7 +348,8 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
           </section>
         )}
 
-        {bucket.archived && (
+        {mode === 'incomeHistory' && <p className={styles.managed}>{INCOME_HISTORY_NOTE} Open an item to see or change its income line.</p>}
+        {mode === 'archived' && (
           <p className={styles.managed}>
             This basket is archived. Its payments still count.{' '}
             <button type="button" className={bm.inlineAction} onClick={() => void b.unarchiveBucket()}>
@@ -355,7 +367,7 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
               currency={b.currency}
               loading={b.allTimeLoading}
               paidWord={type === 'Income' ? 'Received' : type === 'Savings' ? 'Saved' : 'Paid'}
-              onRestore={bucket.managed ? undefined : (i) => life.restore({ bucketId, itemId: i.id, name: i.name })}
+              onRestore={locked ? undefined : (i) => life.restore({ bucketId, itemId: i.id, name: i.name })}
             />
           </Block>
         ) : (
@@ -381,8 +393,8 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
                     title: (r) => r.name,
                     progress: (r) => (r.available > 0 ? { value: r.actual / r.available, over: type !== 'Income' && r.actual > r.available + 0.5 } : null),
                   }}
-                  onOpen={peek.open}
-                  {...(bucket.managed
+                  onOpen={mode === 'incomeHistory' ? (r: LineRow) => router.push(incomeLineHref(r.itemId)) : peek.open}
+                  {...(locked
                     ? {}
                     : {
                         onNew: () => router.push(formLink('basket-item', { basket: bucketId, month: b.month })),
@@ -391,7 +403,7 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
                           { id: 'import', label: 'Import items', onSelect: () => router.push('/settings/money-import') },
                         ],
                       })}
-                  rowActions={[
+                  rowActions={!isLive ? [] : [
                     ...(type !== 'Income' ? [{ id: 'paid', label: 'Mark paid', icon: Check, run: (r: LineRow) => v.markPaid(r), show: (r: LineRow) => r.left > 0.5 }] : []),
                     { id: 'edit', label: 'Edit', icon: Pencil, run: (r: LineRow) => router.push(formLink('basket-item', { basket: r.bucketId, item: r.itemId, month: b.month })) },
                     { id: 'move', label: 'Move to month', icon: MoveRight, run: (r: LineRow) => setMoving(r), show: (r: LineRow) => !r.recurring && r.actual <= 0 },
@@ -401,7 +413,7 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
                     { id: 'retire-instead', label: 'Retire (has payments)', icon: Archive, run: (r: LineRow) => life.askRetire(lifeItem(r), b.month, DELETE_REFUSED), show: (r: LineRow) => !bucket.managed && !life.canDelete(lifeItem(r)) },
                     { id: 'delete', label: 'Delete', icon: Trash2, danger: true, run: (r: LineRow) => life.askDelete(lifeItem(r)), show: (r: LineRow) => !bucket.managed && life.canDelete(lifeItem(r)) },
                   ]}
-                  bulkActions={[
+                  bulkActions={!isLive ? [] : [
                     ...(type !== 'Income' ? [{ id: 'paid', label: 'Mark paid', run: (rows: LineRow[]) => v.bulkMarkPaid(rows) }] : []),
                     { id: 'skip', label: `Delete from ${monthTitle(b.month).split(' ')[0]}`, danger: true, run: (rows: LineRow[]) => v.bulkSkip(rows) },
                   ]}
@@ -416,7 +428,7 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
 
             {overview && overview.otherItems.length > 0 && (
               <Block title={`Not planned for ${monthTitle(b.month).split(' ')[0]}`}>
-                <OffMonthItems rows={overview.otherItems} month={b.month} money={(n) => `${formatAmountValue(n)} ${b.currency}`} onPlan={bucket.managed ? undefined : plan.openPlan} planLabel={`Plan for ${monthName(b.month)}`} />
+                <OffMonthItems rows={overview.otherItems} month={b.month} money={(n) => `${formatAmountValue(n)} ${b.currency}`} onPlan={locked ? undefined : plan.openPlan} itemHref={mode === 'incomeHistory' ? incomeLineHref : undefined} planLabel={`Plan for ${monthName(b.month)}`} />
               </Block>
             )}
 
@@ -562,7 +574,7 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
             <div className={styles.sideHead}>
               <h2>Notes</h2>
             </div>
-            <NotesBlock bucketId={bucketId} initial={bucket.notes ?? ''} />
+            <NotesBlock bucketId={bucketId} initial={bucket.notes ?? ''} readOnly={!isLive} />
           </section>
         </aside>
       )}
@@ -680,7 +692,7 @@ function SpentBar({ planned, actual, label }: { planned: number; actual: number;
 }
 
 /** Free-text notes, like a Notion page body. Saved when it loses focus. */
-export function NotesBlock({ bucketId, itemId, initial }: { bucketId: string; itemId?: string; initial: string }) {
+export function NotesBlock({ bucketId, itemId, initial, readOnly = false }: { bucketId: string; itemId?: string; initial: string; readOnly?: boolean }) {
   const { user } = useFirebaseUser();
   const [text, setText] = useState(initial);
   const [saved, setSaved] = useState(initial);
@@ -693,7 +705,8 @@ export function NotesBlock({ bucketId, itemId, initial }: { bucketId: string; it
   return (
     <textarea
       className={styles.notes}
-      placeholder="Add notes…"
+      placeholder={readOnly ? 'No notes.' : 'Add notes…'}
+      readOnly={readOnly}
       value={text}
       aria-label="Notes"
       onChange={(e) => setText(e.target.value)}
@@ -712,4 +725,9 @@ export function NotesBlock({ bucketId, itemId, initial }: { bucketId: string; it
       }}
     />
   );
+}
+
+/** An archived basket's properties: shown, never edited or opened for editing. */
+function readOnlyWhen<P extends { edit?: unknown; onOpen?: unknown }>(readOnly: boolean, properties: P[]): P[] {
+  return readOnly ? properties.map((p) => ({ ...p, edit: undefined, onOpen: undefined })) : properties;
 }
