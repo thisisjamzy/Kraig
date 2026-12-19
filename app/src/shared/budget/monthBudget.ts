@@ -408,6 +408,21 @@ export interface MonthBudget {
   pool: number;
   unplannedTotal: number;
   unfundedTotal: number;
+  /**
+   * Per basket: money recorded this month against one of its items that
+   * has no planned line in the month (not started, retired, a one-time
+   * basket for another month, closed for the month, or nothing planned).
+   * It still counts, as unplanned spending in that basket (brief 19 Dec
+   * 2026); it is already inside the unplanned totals above.
+   */
+  offPlanByBasket: Record<string, OffPlan>;
+}
+
+export interface OffPlan {
+  amount: number;
+  count: number;
+  transactionIds: string[];
+  transferIds: string[];
 }
 
 export interface MonthBudgetInput {
@@ -617,6 +632,8 @@ export function buildMonthBudget(input: MonthBudgetInput): MonthBudget {
   let withdrawnTotal = 0;
   let borrowedTotal = 0;
   let spentFromSetAside = 0;
+  const offPlanByBasket: Record<string, OffPlan> = {};
+  const offPlan = (bucketId: string) => (offPlanByBasket[bucketId] ??= { amount: 0, count: 0, transactionIds: [], transferIds: [] });
   const seenTransactions = new Set<string>();
   for (const t of input.transactions) {
     if (seenTransactions.has(t.id)) continue;
@@ -660,6 +677,13 @@ export function buildMonthBudget(input: MonthBudgetInput): MonthBudget {
     // real spend, so it falls through to unplanned rather than vanishing.
     if (t.month !== month) continue;
     if (link && link.month !== month) continue;
+    // Linked to a basket item with no line this month: unplanned spending in that basket.
+    if (link && !(isSavings && sign < 0)) {
+      const entry = offPlan(link.bucketId);
+      entry.amount += amount;
+      entry.count += 1;
+      entry.transactionIds.push(t.id);
+    }
     if (isSavings) {
       if (sign < 0) withdrawnTotal += amount;
       else unplannedSaved += amount;
@@ -697,6 +721,12 @@ export function buildMonthBudget(input: MonthBudgetInput): MonthBudget {
       continue;
     }
     if (t.month !== month || (link && link.month !== month)) continue;
+    if (link) {
+      const off = offPlan(link.bucketId);
+      off.amount += amount;
+      off.count += 1;
+      off.transferIds.push(t.id);
+    }
     if (savingsSignOf > 0) savedByTransfer += amount;
     else if (savingsSignOf < 0) withdrawnTotal += amount;
     else transferredTotal += amount;
@@ -917,6 +947,7 @@ export function buildMonthBudget(input: MonthBudgetInput): MonthBudget {
     pool: round2(plannedIncome - plannedOutflow + poolDelta),
     unplannedTotal: round2(unplannedOutflow),
     unfundedTotal: round2(sum(items, (entry) => entry.unfunded)),
+    offPlanByBasket: Object.fromEntries(Object.entries(offPlanByBasket).map(([id, entry]) => [id, { ...entry, amount: round2(entry.amount) }])),
     flows: {
       receivedBorrowed: round2(borrowedTotal),
       unplannedIncome: round2(unplannedIncome),

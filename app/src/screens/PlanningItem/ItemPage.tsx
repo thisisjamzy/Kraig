@@ -21,6 +21,11 @@ import { useScopeChooser } from '@/src/screens/BudgetMonth/ScopeChooser';
 import type { ColumnContext } from '@/src/screens/BudgetMonth/columns';
 import { NotesBlock } from '@/src/screens/PlanningBucket/BucketPage';
 import bm from '@/src/screens/BudgetMonth/BudgetMonth.module.css';
+import { OffMonthItem } from '@/src/screens/PlanningBucket/OffMonth';
+import { isRetiredBy, planFor } from '@/src/shared/budget/itemLife';
+import { itemCurrencyOf } from '@/src/shared/firestore/currency';
+import { monthTitle } from '@/src/viewmodels/planning';
+import { formatAmountValue } from '@/src/widgets/Database/format';
 
 type ItemLogic = ReturnType<typeof useItemLogic>;
 type PaymentRow = ItemLogic['rows'][number];
@@ -39,7 +44,22 @@ export function ItemPage({ bucketId, itemId, it }: { bucketId: string; itemId: s
   ]);
 
   if (!line) {
-    return <ScreenState loading={it.loading} error={!it.loading ? 'This line is not in the budget for that month.' : null} />;
+    // No line this month (not started, retired, another month's): the item
+    // still opens (brief 19 Dec 2026), with its usual plan.
+    if (!it.loading && it.raw && it.bucket) {
+      const monthName = monthTitle(it.month).split(' ')[0];
+      return (
+        <OffMonthItem
+          name={it.raw.name}
+          line={isRetiredBy(it.raw, it.month) ? `Retired. Not planned for ${monthName}.` : `Not planned for ${monthName}.`}
+          amount={`${formatAmountValue(planFor(it.raw, it.month).amount)} ${itemCurrencyOf(it.raw, it.bucket, it.currency)}`}
+          basketName={it.bucket.name}
+          basketHref={`/budget/basket/${bucketId}?month=${it.month}`}
+          recordHref={it.addExpenseHref}
+        />
+      );
+    }
+    return <ScreenState loading={it.loading} error={!it.loading ? 'This item could not be found.' : null} />;
   }
 
   const ctx: ColumnContext = {

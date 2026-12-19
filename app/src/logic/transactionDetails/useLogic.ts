@@ -15,7 +15,8 @@ import { useAccounts, useCategories, useCurrencyContext } from '@/src/shared/fir
 import { toDisplay } from '@/src/shared/firestore/currency';
 import { assignTransactionToItem } from '@/src/shared/firestore/aggregation';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
-import { useBucketItemOptions, bucketItemKey } from '@/src/shared/hooks/useBucketItemOptions';
+import { useBucketItemOptions, bucketItemKey, type BucketItemOption } from '@/src/shared/hooks/useBucketItemOptions';
+import { pickerMonthName } from '@/src/shared/budget/pickerGroups';
 import { useBucketLineItemsByBucket } from '@/src/shared/hooks/useBucketLineItemsByBucket';
 import { monthKeyOf, monthLabel } from '@/src/shared/budget/monthBudget';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
@@ -153,6 +154,8 @@ export function useLogic(id: string, opts: { transfer?: boolean; assign?: boolea
     bucketHref: link ? `/budget/basket/${link.bucketId}${linkDate ? `?month=${monthKeyOf(linkDate)}` : ''}` : null,
     canAssign: Boolean(transaction && transaction.categoryId && !transaction.isDebtRepayment && !transaction.isUnjustifiedAdjustment),
     options,
+    /** Planned for the month of its date first, then the rest (brief 19 Dec 2026). */
+    optionSections: optionSections(options, transaction ? dateValue(transaction.date.toDate()) : ''),
     currentKey: bucketItemKey(transaction?.bucketItem),
     picking,
     setPicking,
@@ -164,4 +167,14 @@ export function useLogic(id: string, opts: { transfer?: boolean; assign?: boolea
     loading: authLoading || txLoading || trLoading,
     missing: !authLoading && Boolean(uid) && !txLoading && !trLoading && !view,
   };
+}
+
+/** The assign list's sections: "Planned for <Month>", then "Not planned for <Month>". */
+function optionSections(options: BucketItemOption[], day: string): { label: string; options: BucketItemOption[] }[] {
+  if (!day) return [{ label: '', options }];
+  const name = pickerMonthName(day.slice(0, 7));
+  return [
+    { label: `Planned for ${name}`, options: options.filter((o) => o.planned) },
+    { label: `Not planned for ${name}`, options: options.filter((o) => !o.planned) },
+  ].filter((section) => section.options.length > 0);
 }

@@ -133,7 +133,7 @@ export function useLogic(transactionId: string) {
   const bucketItemOptions = useBucketItemOptions({ categoryId, dateValue, current: original?.bucketItem });
   // The chosen item isn't planned in the month of the date: say so, never block.
   const chosenItem = bucketItemOptions.find((option) => option.key === bucketItemKey);
-  const bucketItemNote = chosenItem && !chosenItem.planned && dateValue ? notPlannedNote(chosenItem.itemName, dateValue.slice(0, 7)) : null;
+  const bucketItemNote = chosenItem && !chosenItem.planned && dateValue ? notPlannedNote(chosenItem, dateValue.slice(0, 7)) : null;
 
   // Paid from income (brief "income links", 7 Dec 2026, 4.2).
   const paidFrom = usePaidFromIncome({

@@ -20,7 +20,8 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowDownToLine, ArrowLeftRight, ArrowUpRight, Check, ChevronRight, FileText, X } from 'lucide-react';
-import { ListSheet, useFormPeek } from '@/src/widgets/FormFrame/FormFrame';
+import { ListSheet, optionText, useFormPeek } from '@/src/widgets/FormFrame/FormFrame';
+import { ListPopover } from '@/src/widgets/FormFrame/ListPopover';
 import { useLayout } from '@/src/shared/hooks/useLayout';
 import { useSubmitState } from '@/src/shared/hooks/useSubmitState';
 import { TimePicker } from '@/src/shared/ui/TimePicker/TimePicker';
@@ -248,6 +249,8 @@ export function RowShell({ icon, label, children, chevron = true, className }: {
 export interface RowOption {
   value: string;
   label: string;
+  /** A small tag beside the label ("Retired"). */
+  tag?: string;
 }
 
 /**
@@ -265,6 +268,7 @@ export function SelectRow({
   placeholder = 'Choose',
   display,
   long = false,
+  searchable = false,
 }: {
   icon: ReactNode;
   label: string;
@@ -276,13 +280,31 @@ export function SelectRow({
   /** What the row shows, when not the option's own label ("Groceries · 15,000 left"). */
   display?: string;
   long?: boolean;
+  /** A search box over every group: a popover on tablet and web, the full-screen list on a phone. */
+  searchable?: boolean;
 }) {
   const { isWide } = useLayout();
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const all = [...options, ...(groups ?? []).flatMap((g) => g.options)];
   const chosen = all.find((o) => o.value === value);
   const text = display ?? chosen?.label;
-  if (long && !isWide) {
+  // Searchable on tablet and web: a popover anchored to the row (brief 19 Dec 2026).
+  if (searchable && isWide) {
+    return (
+      <>
+        <button ref={triggerRef} type="button" className={styles.rowButton} onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open}>
+          <RowShell icon={icon} label={label} className={styles.pickRow}>
+            <span className={styles.value} data-placeholder={text ? undefined : ''}>
+              {text ?? placeholder}
+            </span>
+          </RowShell>
+        </button>
+        {open && <ListPopover anchor={triggerRef.current} label={label} value={value} groups={[{ label: '', options }, ...(groups ?? [])]} onPick={onChange} onClose={() => setOpen(false)} />}
+      </>
+    );
+  }
+  if ((long && !isWide) || searchable) {
     return (
       <>
         <button type="button" className={styles.rowButton} onClick={() => setOpen(true)} aria-haspopup="dialog">
@@ -292,7 +314,7 @@ export function SelectRow({
             </span>
           </RowShell>
         </button>
-        {open && <ListSheet label={label} value={value} options={options} groups={groups} onPick={onChange} onClose={() => setOpen(false)} />}
+        {open && <ListSheet label={label} value={value} options={options} groups={groups} searchable={searchable} onPick={onChange} onClose={() => setOpen(false)} />}
       </>
     );
   }
@@ -305,19 +327,25 @@ export function SelectRow({
         <option value="">{placeholder}</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
-            {o.label}
+            {optionText(o)}
           </option>
         ))}
-        {(groups ?? []).map((g) =>
-          g.options.length ? (
-            <optgroup key={g.label} label={g.label}>
+        {(groups ?? []).map((g, index) =>
+          !g.options.length ? null : !g.label ? (
+            g.options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {optionText(o)}
+              </option>
+            ))
+          ) : (
+            <optgroup key={`${index}-${g.label}`} label={g.label}>
               {g.options.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {optionText(o)}
                 </option>
               ))}
             </optgroup>
-          ) : null
+          )
         )}
       </select>
     </RowShell>

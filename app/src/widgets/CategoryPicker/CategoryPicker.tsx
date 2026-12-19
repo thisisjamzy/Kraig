@@ -25,6 +25,7 @@ export function CategoryRow({
   onChange,
   categories,
   planned,
+  month,
   kind,
   placeholder = "Choose one",
 }: {
@@ -34,11 +35,13 @@ export function CategoryRow({
   onChange: (id: string) => void;
   categories: PickerCategory[];
   planned?: ReadonlySet<string> | null;
+  /** yyyy-MM of the transaction's date: "Planned for December", "Not planned for December". */
+  month?: string | null;
   kind: CategoryKind | null;
   placeholder?: string;
 }) {
   const { isWide } = useLayout();
-  const p = useCategoryPicker({ categories, planned, kind, onPick: onChange });
+  const p = useCategoryPicker({ categories, planned, month, kind, onPick: onChange });
   const chosen = categories.find((c) => c.id === value);
   const { setOpen } = p;
 

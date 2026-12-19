@@ -43,7 +43,7 @@ function rowStatus(type: FlowType, card: BucketCard, lines: LineRow[]): Pick<Buc
   if (card.prompt?.kind === 'over' || card.prompt?.kind === 'uncovered') return { status: 'Over plan', statusTone: 'bad' };
   if (lines.some((l) => l.state === 'Overdue' || l.state === 'Late')) return { status: type === 'Income' ? 'Late' : 'Overdue', statusTone: 'bad' };
   if (card.prompt?.kind === 'leftover') return { status: 'Leftover', statusTone: 'watch' };
-  if (!lines.length) return { status: 'Nothing this month', statusTone: 'neutral' };
+  if (!lines.length) return { status: 'Not planned this month', statusTone: 'neutral' };
   const done = lines.every((l) => ['Received', 'Paid', 'Saved', 'Moved'].includes(l.state) || l.closed);
   if (done) return { status: type === 'Income' ? 'Received' : type === 'Savings' ? 'Saved' : type === 'Transfer' ? 'Moved' : 'Paid', statusTone: 'good' };
   return { status: type === 'Income' ? 'Expected' : 'On track', statusTone: 'neutral' };
@@ -77,8 +77,9 @@ export function useLogic() {
     const out = Object.fromEntries(FLOW_TYPES.map((t) => [t, [] as BucketRow[]])) as Record<FlowType, BucketRow[]>;
     for (const bucket of buckets) {
       const group = groups.get(bucket.id);
-      // Archived buckets only where something was recorded this month.
-      if (bucket.archived && !group) continue;
+      // Every basket that isn't archived, whatever the month (brief 19 Dec
+      // 2026); archived ones live in Settings > Archived baskets.
+      if (bucket.archived) continue;
       const type = (bucket.type ?? 'Expense') as FlowType;
       const bucketLines = lines[type].filter((l) => l.bucketId === bucket.id);
       const card: BucketCard = group

@@ -27,7 +27,7 @@ export interface BasketListRow {
   /** 0 to 1, for the thin line under the row. */
   progress: number;
   archived: boolean;
-  /** Nothing planned in it this month. */
+  /** Nothing planned in it this month: still listed (brief 19 Dec 2026). */
   empty: boolean;
   /** A Fixed basket (set bills), or Variable (spent through the month). */
   fixed: boolean;
@@ -79,7 +79,7 @@ export function basketList(
     if (!group && (bucket.archived || !includeEmpty)) continue;
     const type = (bucket.type ?? 'Expense') as FlowType;
     if (!group) {
-      rows.push({ id: bucket.id, name: bucket.name, type, line: 'Nothing planned this month', used: 0, planned: 0, problem: false, progress: 0, archived: Boolean(bucket.archived), empty: true, fixed: bucket.kind === 'Fixed' });
+      rows.push({ id: bucket.id, name: bucket.name, type, line: 'Not planned this month', used: 0, planned: 0, problem: false, progress: 0, archived: Boolean(bucket.archived), empty: true, fixed: bucket.kind === 'Fixed' });
       continue;
     }
     const view = basketMonthView(group, today);

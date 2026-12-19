@@ -388,6 +388,7 @@ export function BasketRow({
   planned,
   problem,
   progress,
+  empty = false,
 }: {
   href: string;
   type: string;
@@ -397,26 +398,30 @@ export function BasketRow({
   planned: number;
   problem: boolean;
   progress: number;
+  /** Nothing planned this month: still listed, its line in text/tertiary, no figures. */
+  empty?: boolean;
 }) {
   return (
     <Link href={href} className={m.row}>
       <IconCircle type={type} />
       <span className={m.main}>
         <span className={m.name}>{name}</span>
-        <span className={m.line} data-tone={problem ? 'problem' : undefined}>
+        <span className={m.line} data-tone={problem ? 'problem' : empty ? 'quiet' : undefined}>
           {line}
         </span>
       </span>
-      <span className={m.side}>
-        <span className={m.figure}>
-          {money(used)}
-          <small> / {money(planned)}</small>
+      {!empty && (
+        <span className={m.side}>
+          <span className={m.figure}>
+            {money(used)}
+            <small> / {money(planned)}</small>
+          </span>
+          {/* Just under the amounts, as wide as they are. */}
+          <span className={m.sideBar} aria-hidden>
+            <span style={{ width: `${progress * 100}%` }} data-tone={problem ? 'problem' : undefined} />
+          </span>
         </span>
-        {/* Just under the amounts, as wide as they are. */}
-        <span className={m.sideBar} aria-hidden>
-          <span style={{ width: `${progress * 100}%` }} data-tone={problem ? 'problem' : undefined} />
-        </span>
-      </span>
+      )}
     </Link>
   );
 }
@@ -459,6 +464,7 @@ export function BasketGroups({ groups, month, newHref }: { groups: BasketListGro
                     planned={row.planned}
                     problem={row.problem}
                     progress={row.progress}
+                    empty={row.empty}
                   />
                 ))}
               </div>

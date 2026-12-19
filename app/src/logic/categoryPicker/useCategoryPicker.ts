@@ -12,6 +12,7 @@ import {
   type CategoryKind,
 } from "@/src/shared/firestore/categoryWrites";
 import { useFirebaseUser } from "@/src/shared/hooks/useFirebaseUser";
+import { pickerMonthName } from "@/src/shared/budget/pickerGroups";
 
 export interface PickerCategory {
   id: string;
@@ -20,17 +21,29 @@ export interface PickerCategory {
 
 const norm = (s: string) => s.trim().toLowerCase();
 
-/** The groups shown for a search: planned this month first, then the rest. */
+/**
+ * The groups shown for a search: planned first, then the rest. With the
+ * month of the transaction's date (Add transaction, brief 19 Dec 2026) they
+ * read "Planned for December" and "Not planned for December".
+ */
 export function categoryGroups(
   categories: PickerCategory[],
   planned: ReadonlySet<string> | null,
   search: string,
+  month?: string | null,
 ): { label: string; options: PickerCategory[] }[] {
   const q = norm(search);
   const shown = [...categories]
     .filter((c) => !q || norm(c.name).includes(q))
     .sort((a, b) => a.name.localeCompare(b.name));
   if (!planned) return shown.length ? [{ label: "", options: shown }] : [];
+  if (month) {
+    const name = pickerMonthName(month);
+    return [
+      { label: `Planned for ${name}`, options: shown.filter((c) => planned.has(c.id)) },
+      { label: `Not planned for ${name}`, options: shown.filter((c) => !planned.has(c.id)) },
+    ].filter((g) => g.options.length);
+  }
   return [
     {
       label: "Planned this month",
@@ -46,10 +59,13 @@ export function categoryGroups(
 export function useCategoryPicker({
   categories,
   planned = null,
+  month = null,
   kind,
   onPick,
 }: {
   categories: PickerCategory[];
+  /** yyyy-MM of the transaction's date: names the month in the group labels. */
+  month?: string | null;
   /** Ids planned this month (Add transaction); null lists them all as one. */
   planned?: ReadonlySet<string> | null;
   /** The money type a new category gets; null: categories can't be added here (transfers). */
@@ -65,7 +81,7 @@ export function useCategoryPicker({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const groups = categoryGroups(categories, planned, search);
+  const groups = categoryGroups(categories, planned, search, month);
   const exact = categories.find((c) => norm(c.name) === norm(newName));
 
   function setOpen(next: boolean) {

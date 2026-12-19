@@ -144,10 +144,13 @@ export function MoneyRow({
   ring,
   href,
   onClick,
+  muted = false,
 }: {
   name: string;
   detail?: ReactNode;
   amount: string;
+  /** Not planned in the month in view: the amount in text/tertiary. */
+  muted?: boolean;
   caption?: ReactNode;
   captionTone?: CaptionTone;
   ring?: { share: number; tone?: RingTone; dashed?: boolean; label?: string } | null;
@@ -162,7 +165,9 @@ export function MoneyRow({
         {detail && <span className={styles.rowDetail}>{detail}</span>}
       </span>
       <span className={styles.rowRight}>
-        <span className={styles.rowAmount}>{amount}</span>
+        <span className={styles.rowAmount} data-muted={muted ? '' : undefined}>
+          {amount}
+        </span>
         {caption && (
           <span className={styles.rowCaption} data-tone={captionTone}>
             {caption}

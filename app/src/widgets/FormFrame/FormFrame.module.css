@@ -451,6 +451,51 @@
   cursor: pointer;
 }
 
+.listOptionText {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* "Retired" beside an item's name. */
+.listTag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.listSearch {
+  padding: 0 16px 12px;
+}
+
+.listSearch input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background);
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.listSearch input:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -1px;
+}
+
+.listEmpty {
+  margin: 0;
+  padding: 12px 20px;
+  color: var(--color-text-secondary);
+}
+
 .listOption[aria-pressed='true'] {
   color: var(--color-brand);
   font-weight: 600;
