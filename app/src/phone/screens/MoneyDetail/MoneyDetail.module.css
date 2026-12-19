@@ -606,14 +606,18 @@
   background: var(--color-bg-surface);
 }
 
-.facts > div {
+.facts > div,
+.facts > a {
   display: flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
   justify-content: space-between;
   gap: 16px;
   padding: 12px 14px;
 }
 
-.facts > div + div {
+.facts > * + * {
   border-top: 1px solid var(--color-border-subtle);
 }
 
@@ -627,4 +631,58 @@
   color: var(--color-text-primary);
   font-size: 14px;
   text-align: right;
+}
+
+.facts dd svg {
+  vertical-align: middle;
+  margin-left: 4px;
+  color: var(--color-text-tertiary);
+}
+
+/* Basket edit (19 Dec 2026): header actions, the month switcher, "Not planned" on an item. */
+.headActions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.monthStep {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.monthStep > span {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.monthStep > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.notPlannedCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--color-bg-surface);
+}
+
+.notPlannedCard > p {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 500;
 }

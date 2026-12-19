@@ -1770,6 +1770,13 @@ export interface FirestoreIncomeLine {
   linkedExpenseId?: string | null;
   legacyBucketId?: string | null;
   archived?: boolean;
+  /**
+   * Plan changes that never rewrite history (brief 19 Dec 2026, basket
+   * edit, Task 3.3): "From <month> onwards" in changesFrom, "Just <month>"
+   * in monthOverrides. For a trickle line the amount is the trickle amount.
+   */
+  changesFrom?: Record<string, { amount: number }>;
+  monthOverrides?: Record<string, { amount: number }>;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

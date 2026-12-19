@@ -26,6 +26,8 @@ export interface ActionMenuItem {
   danger?: boolean;
   /** A hairline above this item (a destructive action set apart at the end). */
   divider?: boolean;
+  /** One quiet line under the label, such as why Delete is not offered. */
+  hint?: string;
 }
 
 export function ActionMenu({
@@ -112,7 +114,14 @@ export function ActionMenu({
                 }}
               >
                 <span className={styles.itemIcon}>{item.icon}</span>
-                {item.label}
+                {item.hint ? (
+                  <span className={styles.itemText}>
+                    {item.label}
+                    <span className={styles.itemHint}>{item.hint}</span>
+                  </span>
+                ) : (
+                  item.label
+                )}
               </button>
               </Fragment>
             ))}

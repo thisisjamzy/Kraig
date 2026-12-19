@@ -1257,6 +1257,46 @@ export async function restoreBucket(uid: string, goalId: string): Promise<void> 
   await updateDoc(bucketRef(uid, goalId), { archived: false, updatedAt: serverTimestamp() });
 }
 
+/**
+ * A copy of a basket and its items, under "<name> copy" (brief 19 Dec 2026,
+ * basket edit, Task 2.3). It copies the plan (amounts, dates, life, plan
+ * changes, funding) and never the money: no payments, links or closed
+ * months come across, so nothing is counted twice.
+ */
+export async function duplicateBucket(uid: string, goalId: string): Promise<string> {
+  const snap = await getDoc(bucketRef(uid, goalId));
+  if (!snap.exists()) throw new Error('That basket no longer exists.');
+  const source = snap.data() as unknown as Record<string, unknown>;
+  const { ref: _ref, id: _id, closedMonths: _closed, createdAt: _created, updatedAt: _updated, managed: _managed, ...fields } = source;
+  const id = crypto.randomUUID();
+  await setDocWithRef(uid, 'basket', bucketRef(uid, id), {
+    ...fields,
+    name: `${String(source.name ?? 'Basket')} copy`,
+    archived: false,
+    amountCompleted: 0,
+    completedLineItemCount: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  const items = await getDocs(bucketLineItemsRef(uid, goalId));
+  for (const item of items.docs) {
+    const data = item.data() as unknown as Record<string, unknown>;
+    const { ref: _r, id: _i, payments: _p, expenseId: _e, transferId: _t, completed: _c, completedAt: _ca, closedMonths: _cm, createdAt: _cr, updatedAt: _u, ...rest } = data;
+    await setDocWithRef(uid, 'basketItem', bucketLineItemRef(uid, id, crypto.randomUUID()), {
+      ...rest,
+      goalId: id,
+      completed: false,
+      completedAt: null,
+      expenseId: null,
+      transferId: null,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  await recalcBucketTotals(uid, id);
+  return id;
+}
+
 export interface UpdateBucketInput extends BasketDefaults {
   name: string;
   description: string;

@@ -30,6 +30,7 @@ import { accountRef, allocationRef, bucketLineItemRef, bucketRef, paymentQueueRe
 import { keysAfter } from '@/src/shared/budget/itemLife';
 import { convert, round2, type CurrencyContext } from './currency';
 import { writeTransferContribution } from './aggregation';
+import type { PlanPatch } from '@/src/shared/budget/planPatch';
 import type { AllocationEndpoint, AllocationReason, ItemKind, JustificationReason } from './types';
 import { guardWrite } from './writeGuard';
 
@@ -465,4 +466,19 @@ export async function reschedulePayment(
   }
   await editMonthLine(uid, bucketId, itemId, month, { dueDate: to }, 'future', current);
   await updateDoc(ref, { [`scheduleOverrides.${month}`]: deleteField(), updatedAt: serverTimestamp() });
+}
+
+/**
+ * "Plan for <month>" and "Change amount" on a basket item, as planPatch
+ * describes them (brief 19 Dec 2026, basket edit): one update, history
+ * never rewritten.
+ */
+export async function planItem(uid: string, bucketId: string, itemId: string, patch: PlanPatch) {
+  const stored = (v: unknown): unknown =>
+    v instanceof Date ? Timestamp.fromDate(v) : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, stored(x)])) : v;
+  const update: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  for (const [path, value] of Object.entries(patch.set)) update[path] = stored(value);
+  for (const path of patch.clear) update[path] = deleteField();
+  if (patch.unskip) update.excludedMonths = arrayRemove(patch.month);
+  await updateDoc(bucketLineItemRef(uid, bucketId, itemId), update);
 }

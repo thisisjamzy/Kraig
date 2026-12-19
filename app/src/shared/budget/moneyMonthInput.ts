@@ -17,7 +17,7 @@ import type { ItemMonth } from './monthBudget';
 import { convert } from '@/src/shared/firestore/currency';
 import type { CurrencyContext } from '@/src/shared/firestore/currency';
 import type { FirestoreAccount, FirestoreGoal, FirestoreIncomeLine, FirestoreMoveResolution, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
-import { incomeLineFromLegacy, isBorrowing, type IncomeLineView, type IncomeTx } from '@/src/viewmodels/incomeLines';
+import { incomeLineFromLegacy, isBorrowing, plansIn, type IncomeLineView, type IncomeTx } from '@/src/viewmodels/incomeLines';
 import { moveMonth } from '@/src/viewmodels/plans/plannedTransfers';
 import type { MoneyMonthInput, MonthItem } from '@/src/viewmodels/moneyMonth';
 
@@ -63,6 +63,8 @@ export function moneyMonthInput(live: LiveMonth): MoneyMonthInput {
     legacy: false,
     legacyBucketId: d.legacyBucketId ?? null,
     archived: Boolean(d.archived),
+    changesFrom: plansIn(d.changesFrom, (n) => display(n, d.currency ?? accountCurrency.get(d.walletId))),
+    monthOverrides: plansIn(d.monthOverrides, (n) => display(n, d.currency ?? accountCurrency.get(d.walletId))),
   }));
   const ownIds = new Set(own.map((l) => l.id));
   const legacy = live.items

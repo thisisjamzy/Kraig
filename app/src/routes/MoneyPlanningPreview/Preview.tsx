@@ -31,6 +31,7 @@ import { BasketForm } from '@/src/phone/screens/Basket/BasketForm';
 import { MovePaymentSheet } from '@/src/widgets/MovePayment/MovePaymentSheet';
 import { PaymentsCalendar } from '@/src/phone/screens/Payments/PaymentsCalendar';
 import type { MonthPayment } from '@/src/logic/planning/usePaymentsTab';
+import { basketMonthSummary } from '@/src/viewmodels/basketMonthSummary';
 import { basketDetail, basketOverview, itemDetail } from '@/src/viewmodels/basketDetail';
 import { chargeHint, forecastCharge, moveDetail, resolutionAmount, resolutionChoices } from '@/src/viewmodels/moveDetail';
 import { IncomeLineLayout } from '@/src/phone/screens/IncomeLine/IncomeLineScreen';
@@ -160,9 +161,18 @@ function SampleBasket({ view }: { view: 'items' | 'activity' }) {
   const overview = basketOverview({
     basket: { id: 'bills', name: 'Bills', type: 'Expense', kind: 'Fixed', notes: 'Paid on the first working day.' },
     month: '2026-12',
-    lines: { planned: 520_000, actual: 312_000, count: 3 },
-    offPlan: { amount: 0, count: 0 },
-    otherItems: [{ id: 'gym', name: 'Gym', amount: 15_000, retired: true }],
+    summary: basketMonthSummary({
+      lines: [
+        { itemId: 'rent', name: 'Rent', planned: 250_000, actual: 250_000, transactionIds: ['t1'], transferIds: [] },
+        { itemId: 'internet', name: 'Internet', planned: 50_000, actual: 0, transactionIds: [], transferIds: [] },
+        { itemId: 'electricity', name: 'Electricity', planned: 12_000, actual: 0, transactionIds: [], transferIds: [] },
+        { itemId: 'water', name: 'Water', planned: 8_000, actual: 8_000, transactionIds: ['t2'], transferIds: [] },
+        { itemId: 'tv', name: 'TV subscription', planned: 54_000, actual: 54_000, transactionIds: ['t3'], transferIds: [] },
+        { itemId: 'phone', name: 'Phone plan', planned: 146_000, actual: 0, transactionIds: [], transferIds: [] },
+      ],
+      items: [{ id: 'gym', name: 'Gym', retired: true, lastPlan: 15_000 }],
+      offPlan: { amount: 0, count: 0 },
+    }),
     fundingName: 'Salary',
     fmt: formatMoney,
   });
@@ -174,12 +184,14 @@ function SampleBasketNotPlanned() {
   const overview = basketOverview({
     basket: { id: 'car', name: 'Car', type: 'Expense', kind: 'Variable' },
     month: '2026-12',
-    lines: { planned: 0, actual: 0, count: 0 },
-    offPlan: { amount: 12_000, count: 2 },
-    otherItems: [
-      { id: 'fuel', name: 'Fuel', amount: 40_000, retired: false },
-      { id: 'service', name: 'Service', amount: 60_000, retired: false },
-    ],
+    summary: basketMonthSummary({
+      lines: [],
+      items: [
+        { id: 'fuel', name: 'Fuel', retired: false, lastPlan: 40_000 },
+        { id: 'service', name: 'Service', retired: false, lastPlan: 60_000 },
+      ],
+      offPlan: { amount: 12_000, count: 2 },
+    }),
     fundingName: null,
     fmt: formatMoney,
   });

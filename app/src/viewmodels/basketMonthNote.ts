@@ -16,7 +16,7 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 
 const NOUN: Record<FlowType, [string, string]> = {
   Expense: ['expense', 'expenses'],
-  Income: ['payment', 'payments'],
+  Income: ['income', 'incomes'],
   Savings: ['saving', 'savings'],
   Transfer: ['move', 'moves'],
 };
@@ -40,12 +40,16 @@ export function basketMonthNote(input: {
   const href = `/transactions?month=${month}&bucket=${encodeURIComponent(basketId)}`;
   const count = plannedCount + offPlan.count;
   const [one, many] = NOUN[type];
-  const recorded = `${count} ${count === 1 ? one : many} recorded`;
-  const unplanned = offPlan.amount > 0.004 ? ` (${fmt(offPlan.amount)} unplanned)` : '';
+  // An income basket receives money against what was expected (brief 19 Dec 2026, basket edit, Task 4.2).
+  const income = type === 'Income';
+  const did = income ? 'received' : 'recorded';
+  const plannedWord = income ? 'expected' : 'planned';
+  const recorded = `${count} ${count === 1 ? one : many} ${did}`;
+  const unplanned = offPlan.amount > 0.004 ? ` (${fmt(offPlan.amount)} ${income ? 'not expected' : 'unplanned'})` : '';
   if (planned > 0.004) {
-    if (count > 0) return { text: `${name}: ${recorded}, ${fmt(actual)} of ${fmt(planned)} planned${unplanned}.`, tone: 'neutral', href };
-    return { text: `${name}: ${fmt(planned)} planned, nothing recorded yet.`, tone: 'neutral', href };
+    if (count > 0) return { text: `${name}: ${recorded}, ${fmt(actual)} of ${fmt(planned)} ${plannedWord}${unplanned}.`, tone: 'neutral', href };
+    return { text: `${name}: ${fmt(planned)} ${plannedWord}, nothing ${did} yet.`, tone: 'neutral', href };
   }
-  if (count > 0) return { text: `${name}: not planned, ${recorded}${unplanned}.`, tone: 'warning', href };
-  return { text: `${name}: nothing planned or recorded for this basket.`, tone: 'neutral', href };
+  if (count > 0) return { text: `${name}: not ${plannedWord}, ${recorded}${unplanned}.`, tone: 'warning', href };
+  return { text: `${name}: nothing ${plannedWord} or ${did} for this basket.`, tone: 'neutral', href };
 }

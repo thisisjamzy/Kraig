@@ -2,8 +2,11 @@
 //
 // - isItemActiveIn: does the item apply to a month at all? From its
 //   `activeFrom` month (absent: since the basket started) to its
-//   `retiredAfter` month (absent: still active). Every list of a month's
-//   items goes through it, by way of monthBudget.ts's itemOccurrenceDetail.
+//   `retiredAfter` month (absent: still active). A month with its own
+//   "just this month" plan (`monthOverrides`) is active whatever the range
+//   says (brief 19 Dec 2026, basket edit, Task 1.3). Every list of a
+//   month's items goes through it, by way of monthBudget.ts's
+//   itemOccurrenceDetail.
 // - planFor: the item's plan figures in a month, never rewriting history:
 //   the latest "from this month onwards" change on or before it
 //   (`changesFrom`), then that month's own "just this month" override
@@ -11,7 +14,7 @@
 
 import type { FirestoreBucketLineItem, ItemKind } from '@/src/shared/firestore/types';
 
-export type ItemLifeLike = Partial<Pick<FirestoreBucketLineItem, 'activeFrom' | 'retiredAfter'>>;
+export type ItemLifeLike = Partial<Pick<FirestoreBucketLineItem, 'activeFrom' | 'retiredAfter' | 'monthOverrides'>>;
 
 export type ItemPlanLike = Pick<FirestoreBucketLineItem, 'amount' | 'dueDate'> &
   Partial<Pick<FirestoreBucketLineItem, 'changesFrom' | 'monthOverrides' | 'itemKind'>>;
@@ -32,6 +35,7 @@ export function monthOf(date: Date): string {
 }
 
 export function isItemActiveIn(item: ItemLifeLike, month: string): boolean {
+  if (item.monthOverrides?.[month]) return true;
   if (item.activeFrom && month < item.activeFrom) return false;
   if (item.retiredAfter && month > item.retiredAfter) return false;
   return true;

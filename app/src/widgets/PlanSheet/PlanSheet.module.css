@@ -1,0 +1,140 @@
+/* Plan for a month, Change amount, Move to another basket (brief 19 Dec 2026, basket edit). Semantic tokens only. */
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lead {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 15px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.field input {
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 16px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 20px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.choice[aria-checked='true'] {
+  border: 2px solid var(--color-primary);
+}
+
+.choice > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.choice strong {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.choice > span:last-child > span {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.radio {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--color-border-default);
+  border-radius: var(--radius-full);
+}
+
+.choice[aria-checked='true'] .radio {
+  border: 7px solid var(--color-primary);
+}
+
+.note {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--color-bg-page);
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.error {
+  margin: 0;
+  color: var(--color-status-danger-fg);
+  font-size: 14px;
+}
+
+.primary,
+.secondary {
+  min-height: 52px;
+  border: none;
+  border-radius: var(--radius-full);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--color-primary);
+  color: var(--color-brand-on);
+}
+
+.primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.secondary {
+  background: var(--color-bg-sunken);
+  color: var(--color-link);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 112px;
+  gap: 10px;
+}
+
+.field select {
+  min-height: 52px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 16px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+}
