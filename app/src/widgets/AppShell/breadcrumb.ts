@@ -84,6 +84,8 @@ export interface PageMenuItem {
   href?: string;
   onSelect?: () => void;
   danger?: boolean;
+  /** One quiet line under the label, such as why Delete is not offered. */
+  hint?: string;
   /** The page prints its own document (a basket's receipt): the menu's
    * whole-page "Export as PDF" is left out. */
   replacesPageExport?: boolean;
@@ -96,7 +98,7 @@ const menuListeners = new Set<() => void>();
 /** Registers the page's menu items while it's mounted. */
 export function usePageMenu(items: PageMenuItem[] | undefined) {
   // Functions can't be compared; the labels and links say when the list changed.
-  const key = items ? JSON.stringify(items.map((i) => [i.label, i.href ?? '', Boolean(i.danger), Boolean(i.replacesPageExport)])) : '';
+  const key = items ? JSON.stringify(items.map((i) => [i.label, i.href ?? '', Boolean(i.danger), Boolean(i.replacesPageExport), i.hint ?? ''])) : '';
   const latest = items;
   useEffect(() => {
     if (!key || !latest?.length) return;

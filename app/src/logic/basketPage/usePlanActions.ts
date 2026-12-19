@@ -20,7 +20,8 @@ import { amountFrom, expectedIn } from '@/src/viewmodels/incomeLines';
 import { planLineOf } from './basketSummary';
 import { showToast } from '@/src/widgets/Toast/Toast';
 
-type Live = ReturnType<typeof useMoneyMonth>;
+/** The month's data it reads: the phone page's useMoneyMonth or the web page's useMonthBudget. */
+type Live = Pick<ReturnType<typeof useMoneyMonth>, 'buckets' | 'itemsByBucket' | 'incomeLines'>;
 
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const monthName = (month: string) => MONTH_LONG[Number(month.slice(5, 7)) - 1] ?? month;

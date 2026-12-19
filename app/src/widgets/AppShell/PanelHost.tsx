@@ -64,7 +64,7 @@ const PEEK_FORMS: Partial<Record<FormKind, ComponentType<{ params: Record<string
   'edit-transaction': ({ params }) => <EditTransactionScreen transactionId={params.id} />,
   'edit-transfer': ({ params }) => <EditTransferScreen transferId={params.id} />,
   basket: () => <CreateBucketScreen />,
-  'edit-basket': ({ params }) => <EditBucketScreen basketId={params.id} />,
+  'edit-basket': ({ params }) => <EditBucketScreen basketId={params.id} focus={params.focus || undefined} />,
   category: () => <CreateCategoryScreen />,
   'edit-category': ({ params }) => <CategoryEditScreen categoryId={params.id} />,
   wallet: ({ params }) => <WalletEditScreen walletId={params.id} />,

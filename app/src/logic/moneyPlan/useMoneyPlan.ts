@@ -8,6 +8,7 @@
 // short toast. "Apply to my records" is the only write to real data, and
 // only after the user confirms the exact list.
 
+import { monthOf as planMonthOf, planFor } from '@/src/shared/budget/itemLife';
 import { useCallback, useMemo } from 'react';
 import { Timestamp, arrayUnion, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { usePlansData } from '@/src/logic/plans/usePlansData';
@@ -97,7 +98,7 @@ export function useMoneyPlan() {
           confidence: item.confidence ?? (earned ? 'Confirmed' : 'Expected'),
           fundedByGoalId: item.fundedByGoalId ?? null,
           done: (bucket.kind !== 'Fixed' && item.completed) || item.status === 'dropped',
-          amount: toDisplay(ctx, item.amount, currencyOf),
+          amount: toDisplay(ctx, planFor(item, planMonthOf(new Date())).amount, currencyOf),
           hasDueDate: Boolean(item.dueDate),
           months: byMonth,
           paid,

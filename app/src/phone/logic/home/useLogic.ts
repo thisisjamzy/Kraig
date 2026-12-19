@@ -1,5 +1,6 @@
 'use client';
 
+import { monthOf as planMonthOf, planFor } from '@/src/shared/budget/itemLife';
 import { maskAmount } from '@/src/shared/hooks/usePrivacy';
 import { useMemo, useState } from 'react';
 import { query, where, orderBy, limit, updateDoc, Timestamp } from 'firebase/firestore';
@@ -139,7 +140,8 @@ export function useLogic() {
     for (const bucket of bucketDocs) {
       for (const item of itemsByBucket[bucket.id] ?? []) {
         if (isItemClosed(item, bucket.kind, bucket) || !item.accountId) continue;
-        totals.set(item.accountId, (totals.get(item.accountId) ?? 0) + toDisplay(ctx, item.amount, bucket.currency));
+        // This month's plan, not the stored base amount.
+        totals.set(item.accountId, (totals.get(item.accountId) ?? 0) + toDisplay(ctx, planFor(item, planMonthOf(new Date())).amount, bucket.currency));
       }
     }
     return totals;

@@ -4,6 +4,7 @@
 // (B7 Plan, B7b History, with the view in the URL as ?view=history), Add
 // money (B14), and New goal / Edit (B8).
 
+import { planFor } from '@/src/shared/budget/itemLife';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getDoc, query, updateDoc, where } from 'firebase/firestore';
@@ -284,7 +285,7 @@ export function useGoalOffers() {
       buckets
         .map((b) => ({ ...b, type: b.type ?? '', deadline: b.deadline?.toDate() ?? null }))
         .filter(isOffered)
-        .map((b) => goalOffer(b, (itemsByBucket[b.id] ?? []).map((i) => ({ id: i.id, name: i.name, amount: i.amount, funding: i.funding as OfferItem['funding'] })), (id) => savingsIds.has(id))),
+        .map((b) => goalOffer(b, (itemsByBucket[b.id] ?? []).map((i) => ({ id: i.id, name: i.name, amount: planFor(i, monthOf(new Date())).amount, funding: i.funding as OfferItem['funding'] })), (id) => savingsIds.has(id))),
     [buckets, itemsByBucket, savingsIds]
   );
   const [busy, setBusy] = useState<string | null>(null);

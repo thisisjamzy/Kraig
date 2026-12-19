@@ -18,6 +18,7 @@
 //  - Planned (one-off): "how much of the whole plan is paid?" — every
 //    month's spend against each item's amount.
 
+import { monthOf as planMonthOf, planFor } from './itemLife';
 import { itemCurrencyOf } from '../firestore/currency';
 import { isRecurring, itemSchedule, type CadenceBasket, type CadenceItem } from './cadence';
 import { buildLegacyLinks, resolveLink, monthKeyOf, type BudgetItemLike, type MonthBudget } from './monthBudget';
@@ -175,7 +176,8 @@ export function bucketProgress(
     }
   } else {
     for (const item of items) {
-      const itemPlanned = toDisplay(item.amount, itemCurrencyOf(item, bucket));
+      // Its plan in its own month (planFor), not the stored base amount.
+      const itemPlanned = toDisplay(planFor(item, planMonthOf(item.dueDate?.toDate() ?? new Date())).amount, itemCurrencyOf(item, bucket));
       const itemSpent = spend.get(item.id)?.total ?? 0;
       itemCount += 1;
       planned += itemPlanned;

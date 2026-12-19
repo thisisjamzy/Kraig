@@ -10,14 +10,27 @@
 // Impact, then "Create basket" and the text button "Create and add items".
 // No corner checkmark.
 
+import { useEffect, useRef } from 'react';
 import { useLogic, BASKET_TYPES, BASKET_TYPE_LABEL, CADENCE_OPTIONS, NOT_DECIDED } from '@/src/logic/createBucket/useLogic';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
 import { FieldCard, FieldRow, FormFrame, ImpactCard, MoreOptions, SegmentedField, SelectField, formFrameStyles as ff } from '@/src/widgets/FormFrame/FormFrame';
 import styles from './BasketForm.module.css';
 
-export function BasketForm({ basketId = null }: { basketId?: string | null }) {
+/** A field to open at (brief 19 Dec 2026, basket edit, Task 2.4): name, type, kind, funding or notes. */
+export type BasketFormFocus = 'name' | 'type' | 'kind' | 'funding' | 'notes';
+
+export function BasketForm({ basketId = null, focus }: { basketId?: string | null; focus?: string }) {
   const v = useLogic(basketId);
+  const root = useRef<HTMLDivElement>(null);
+  // Once loaded, scroll to the field an About row asked for and put the cursor in it.
+  useEffect(() => {
+    if (v.loading || !focus) return;
+    const field = root.current?.querySelector<HTMLElement>(`[data-field="${focus}"]`);
+    if (!field) return;
+    field.scrollIntoView({ block: 'center' });
+    field.querySelector<HTMLElement>('input, textarea, select, button')?.focus();
+  }, [v.loading, focus]);
 
   return (
     <FormFrame
@@ -41,6 +54,7 @@ export function BasketForm({ basketId = null }: { basketId?: string | null }) {
         ) : null
       }
     >
+      <div ref={root} className={styles.fields}>
       <ScreenState loading={v.loading} />
       {v.applyAsk && (
         <ConfirmDialog
@@ -56,10 +70,13 @@ export function BasketForm({ basketId = null }: { basketId?: string | null }) {
       {!v.loading && (
         <>
           {v.managed && <p className={ff.hint}>Dreda keeps this basket up to date from your debts.</p>}
+          <div data-field="name">
           <FieldCard label="Name">
-            <input className={ff.input} value={v.name} onChange={(e) => v.setName(e.target.value)} placeholder="e.g. Emergency fund" autoFocus={!v.editing} />
+            <input className={ff.input} value={v.name} onChange={(e) => v.setName(e.target.value)} placeholder="e.g. Emergency fund" autoFocus={!v.editing && !focus} />
           </FieldCard>
+          </div>
 
+          <div data-field="type">
           <SegmentedField
             label="Type"
             value={v.type}
@@ -67,8 +84,10 @@ export function BasketForm({ basketId = null }: { basketId?: string | null }) {
             options={BASKET_TYPES.map((t) => ({ value: t, label: BASKET_TYPE_LABEL[t] }))}
             hint={v.typeLocked ? 'The type can change only while the basket has no items.' : undefined}
           />
+          </div>
 
           {v.showKind && (
+            <div data-field="kind">
             <SegmentedField
               label="Kind"
               value={v.kind}
@@ -79,10 +98,12 @@ export function BasketForm({ basketId = null }: { basketId?: string | null }) {
               ]}
               hint={v.kind === 'Fixed' ? 'Set bills: rent, school fees, subscriptions.' : 'A limit used through the month: food, transport.'}
             />
+            </div>
           )}
 
           {/* New items paid from: the income line new items start linked to (brief "income links"). */}
           {v.showPaidFrom && (
+            <div data-field="funding">
             <SelectField
               label="New items paid from"
               value={v.fundingLineId}
@@ -90,6 +111,7 @@ export function BasketForm({ basketId = null }: { basketId?: string | null }) {
               groups={[...v.fundingGroups, { label: ' ', options: [{ value: '', label: NOT_DECIDED }] }]}
               placeholder={NOT_DECIDED}
             />
+            </div>
           )}
 
           <FieldRow>
@@ -116,10 +138,12 @@ export function BasketForm({ basketId = null }: { basketId?: string | null }) {
             </FieldRow>
           )}
 
-          <MoreOptions>
+          <MoreOptions defaultOpen={focus === 'notes'}>
+            <div data-field="notes">
             <FieldCard label="Description">
               <textarea className={ff.input} rows={3} value={v.description} onChange={(e) => v.setDescription(e.target.value)} placeholder="What this basket is for" />
             </FieldCard>
+            </div>
             <SelectField label="Currency" value={v.currency} onChange={v.setCurrency} options={v.currencyOptions.map((c) => ({ value: c.code, label: c.name }))} />
             <SelectField
               label="Automation default for its items"
@@ -134,6 +158,7 @@ export function BasketForm({ basketId = null }: { basketId?: string | null }) {
           </MoreOptions>
         </>
       )}
+      </div>
     </FormFrame>
   );
 }

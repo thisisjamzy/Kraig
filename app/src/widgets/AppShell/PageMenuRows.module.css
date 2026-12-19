@@ -1,0 +1,15 @@
+/* A page menu row's quiet second line (brief 19 Dec 2026, basket edit). Semantic tokens only. */
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: start;
+}
+
+.hint {
+  max-width: 240px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: normal;
+}

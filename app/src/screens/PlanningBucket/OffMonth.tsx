@@ -19,17 +19,22 @@ export function MonthNoteBar({ note }: { note: BasketMonthNote }) {
   );
 }
 
-/** The items not planned in the month in view; each opens its item page. */
-export function OffMonthItems({ rows, month, money }: { rows: OffMonthRow[]; month: string; money: (amount: number) => string }) {
+/** The items not planned in the month in view; each opens its item page, with "Plan for <Month>" beside it (brief 19 Dec 2026, basket edit). */
+export function OffMonthItems({ rows, month, money, onPlan, planLabel }: { rows: OffMonthRow[]; month: string; money: (amount: number) => string; onPlan?: (itemId: string) => void; planLabel?: string }) {
   return (
     <ul className={styles.list}>
       {rows.map((r) => (
-        <li key={r.key}>
+        <li key={r.key} className={onPlan ? styles.withAction : undefined}>
           <Link href={`${r.href}?month=${month}`} className={styles.row}>
             <span className={styles.name}>{r.name}</span>
             <span className={styles.detail}>{r.detail}</span>
             <span className={styles.amount}>{money(r.amount)}</span>
           </Link>
+          {onPlan && (
+            <button type="button" className={styles.plan} onClick={() => onPlan(r.key)} aria-label={`${planLabel}: ${r.name}`}>
+              {planLabel}
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -37,13 +42,51 @@ export function OffMonthItems({ rows, month, money }: { rows: OffMonthRow[]; mon
 }
 
 /** An item with no line in the month: what it usually is, and a way to record against it. */
-export function OffMonthItem({ name, line, amount, basketName, basketHref, recordHref }: { name: string; line: string; amount: string; basketName: string; basketHref: string; recordHref: string }) {
+export function OffMonthItem({
+  name,
+  line,
+  amount,
+  basketName,
+  basketHref,
+  recordHref,
+  recordLabel = 'Record a payment',
+  unplannedWord = 'unplanned spending',
+  plan,
+  onRestore,
+}: {
+  name: string;
+  line: string;
+  amount: string;
+  basketName: string;
+  basketHref: string;
+  recordHref: string;
+  recordLabel?: string;
+  unplannedWord?: string;
+  /** Plan for <Month> (brief 19 Dec 2026, basket edit, Task 3.4). */
+  plan?: { label: string; onSelect: () => void };
+  /** Shown when the item is retired. */
+  onRestore?: () => void;
+}) {
   return (
     <div className={styles.item}>
       <h1 className={styles.itemTitle}>{name}</h1>
       <p className={styles.note} data-tone="neutral">
-        {line} Anything recorded against it counts as unplanned spending in <Link href={basketHref}>{basketName}</Link>.
+        {line} Anything recorded against it counts as {unplannedWord} in <Link href={basketHref}>{basketName}</Link>.
       </p>
+      {(plan || onRestore) && (
+        <div className={styles.itemActions}>
+          {plan && (
+            <button type="button" className={styles.record} onClick={plan.onSelect}>
+              {plan.label}
+            </button>
+          )}
+          {onRestore && (
+            <button type="button" className={styles.plan} onClick={onRestore}>
+              Restore
+            </button>
+          )}
+        </div>
+      )}
       <dl className={styles.facts}>
         <div>
           <dt>Usual plan</dt>
@@ -56,8 +99,8 @@ export function OffMonthItem({ name, line, amount, basketName, basketHref, recor
           </dd>
         </div>
       </dl>
-      <Link href={recordHref} className={styles.record}>
-        Record a payment
+      <Link href={recordHref} className={styles.plan}>
+        {recordLabel}
       </Link>
     </div>
   );

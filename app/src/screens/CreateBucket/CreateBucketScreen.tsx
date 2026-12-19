@@ -9,6 +9,7 @@ export function CreateBucketScreen() {
   return <BasketForm />;
 }
 
-export function EditBucketScreen({ basketId }: { basketId: string }) {
-  return <BasketForm basketId={basketId} />;
+/** `focus`: the field to open at (an About row on the basket's page): name, type, kind, funding or notes. */
+export function EditBucketScreen({ basketId, focus }: { basketId: string; focus?: string }) {
+  return <BasketForm basketId={basketId} focus={focus} />;
 }

@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { usePageMenuItems } from './breadcrumb';
 import menu from './Sidebar.module.css';
+import rows from './PageMenuRows.module.css';
 
 export function PageMenuRows({ onDone }: { onDone: () => void }) {
   const items = usePageMenuItems();
@@ -29,7 +30,14 @@ export function PageMenuRows({ onDone }: { onDone: () => void }) {
               item.onSelect?.();
             }}
           >
-            {item.label}
+            {item.hint ? (
+              <span className={rows.text}>
+                {item.label}
+                <span className={rows.hint}>{item.hint}</span>
+              </span>
+            ) : (
+              item.label
+            )}
           </button>
         )
       )}

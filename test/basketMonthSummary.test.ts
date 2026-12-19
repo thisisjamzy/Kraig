@@ -88,3 +88,30 @@ test('income wording when nothing is expected', () => {
   assert.equal(n.text, 'December: not expected, 1 income received (5,000 not expected).');
   assert.equal(n.tone, 'warning');
 });
+
+// Plan for <Month> and Change amount (basket edit, Task 3).
+import { planPatch } from '../app/src/shared/budget/planPatch';
+const stamp = (d: Date) => ({ toDate: () => d }) as never;
+const monthly = { id: 'net', goalId: 'b', name: 'Internet', amount: 50_000, dueDate: stamp(new Date(2026, 0, 12)), recurrence: { frequency: 'Monthly', interval: 1 } } as never;
+
+test('Just December: only that month, nothing else touched', () => {
+  const p = planPatch(monthly, '2026-12', { amount: 60_000, dueDay: null }, 'month');
+  assert.deepEqual(Object.keys(p.set), ['monthOverrides.2026-12']);
+  assert.equal((p.set['monthOverrides.2026-12'] as { amount: number }).amount, 60_000);
+  assert.deepEqual(p.clear, []);
+});
+
+test('From December onwards restores a retired item and changes the plan from then', () => {
+  const retired = { ...(monthly as object), retiredAfter: '2026-10' } as never;
+  const p = planPatch(retired, '2026-12', { amount: 55_000, dueDay: 5 }, 'future');
+  assert.ok(p.clear.includes('retiredAfter'));
+  assert.deepEqual(p.set['changesFrom.2026-12'], { amount: 55_000, dueDay: 5 });
+  assert.equal(p.set['monthOverrides.2026-12'], undefined, 'the schedule covers December, no override needed');
+});
+
+test('From December onwards on a yearly item off its month still plans December', () => {
+  const yearly = { ...(monthly as object), recurrence: { frequency: 'Yearly', interval: 1 }, dueDate: stamp(new Date(2026, 2, 10)) } as never;
+  const p = planPatch(yearly, '2026-12', { amount: 90_000, dueDay: null }, 'future');
+  assert.equal((p.set['monthOverrides.2026-12'] as { amount: number }).amount, 90_000);
+  assert.ok(!p.clear.includes('monthOverrides.2026-12'));
+});
