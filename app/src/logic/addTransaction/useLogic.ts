@@ -5,11 +5,12 @@ import { useTimeZone } from '@/src/shared/hooks/useAccountability';
 import { markTemplateUsed } from '@/src/shared/firestore/templateWrites';
 import { recentFirst } from '@/src/viewmodels/templates';
 import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { orderBy, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { getFirebaseAuth } from '@/src/shared/config/firebaseClient';
 import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { useFirestoreCollection, useFirestoreDoc } from '@/src/shared/firestore/hooks';
-import { categoryRef, bucketsRef, transactionRef, transactionTemplateRef, transactionTemplatesRef, transferRef, unjustifiedWalletRef } from '@/src/shared/firestore/refs';
+import { categoryRef, bucketsRef, savingsGoalsRef, transactionRef, transactionTemplateRef, transactionTemplatesRef, transferRef, unjustifiedWalletRef } from '@/src/shared/firestore/refs';
 import { useAccounts, useCategories, useCurrencyContext } from '@/src/shared/firestore/queries';
 import { itemCurrencyOf, toDisplay } from '@/src/shared/firestore/currency';
 import { useMonthUnaccounted } from '@/src/shared/hooks/useMonthUnaccounted';
@@ -19,6 +20,25 @@ import { inferIncomeSubtype, type IncomeSubtype } from '@/src/shared/budget/flow
 import { recordHistoricEntry } from '@/src/shared/firestore/unaccountedBalance';
 import { useBucketLineItemsByBucket } from '@/src/shared/hooks/useBucketLineItemsByBucket';
 import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
+import { useMoneyMonth } from '@/src/shared/hooks/useMoneyMonth';
+import { incomeLineView } from '@/src/shared/firestore/incomeLines';
+import { expectedIn } from '@/src/viewmodels/incomeLines';
+import {
+  GOAL_CHOICE,
+  basketPickerGroups,
+  emptyBaskets,
+  emptyPickerNote,
+  goalPicks,
+  incomePicks,
+  lineNotPlannedNote,
+  linesNotPlannedNote,
+  moveNote,
+  newChoiceFor,
+  newItemSchedule,
+  pickerSourceFor,
+  scopeOptions,
+  type NewItemScope,
+} from '@/src/shared/budget/pickerSource';
 import { usePaidFromIncome } from './usePaidFromIncome';
 import { basketItemFormFields, recordHint } from '@/src/shared/budget/itemKinds';
 import { itemMonthKey, itemOccurrence } from '@/src/shared/budget/monthBudget';
@@ -28,7 +48,7 @@ import { markPlannedDebtReceived } from '@/src/shared/firestore/plannedDebt';
 import { TRANSFER_CATEGORIES } from '@/src/viewmodels/categories';
 import { isSavingsAccount } from '@/src/viewmodels/wallets';
 import { feeFor, hasFeesFor } from '@/src/viewmodels/walletFees';
-import type { FeeKind, FirestoreCategory, FirestoreAccount, BudgetLineType, FirestoreBucket, FirestoreTransactionTemplate, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
+import type { FeeKind, FirestoreCategory, FirestoreAccount, BudgetLineType, FirestoreBucket, FirestoreGoal, FirestoreTransactionTemplate, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
 import { useFormFinish } from '@/src/shared/navigation/formPeekContext';
 import { peekAwareParams } from '@/src/shared/navigation/formPeek';
@@ -81,6 +101,12 @@ export function formatMoney(amountString: string) {
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
+}
+
+/** The basket item a link writes: an income line's old item, else the item. */
+function linkOf(entry: { goalId: string; itemId: string; incomeLine: boolean; legacyBucketId: string | null }): { bucketId: string; itemId: string } | null {
+  if (!entry.incomeLine) return { bucketId: entry.goalId, itemId: entry.itemId };
+  return entry.legacyBucketId ? { bucketId: entry.legacyBucketId, itemId: entry.itemId } : null;
 }
 
 function pad2(n: number) {
@@ -401,6 +427,46 @@ export function useLogic() {
   const bucketById = useMemo(() => new Map(activeBuckets.map((bucket) => [bucket.id, bucket])), [activeBuckets]);
   const [dateYear, dateMonth] = dateValue.split('-').map(Number);
   const dateMonthKey = `${dateYear}-${pad2(dateMonth)}`;
+  // What the link picker offers for this type (pickerSource.ts): Expense
+  // baskets, income lines, savings goals, or nothing for a transfer, which
+  // counts toward its pair's Money to move line by itself. The month data
+  // is the basket page's own (useMoneyMonth): lines, goals and moves.
+  const pickerSource = pickerSourceFor(type);
+  const money = useMoneyMonth(dateMonthKey);
+  // Income baskets are archived since 10 Dec; their names still head their lines.
+  const { data: incomeBaskets } = useFirestoreCollection<FirestoreBucket>(
+    useMemo(() => (uid ? query(bucketsRef(uid), where('type', '==', 'Income')) : null), [uid])
+  );
+  const { data: savingsGoals } = useFirestoreCollection<FirestoreGoal>(useMemo(() => (uid ? query(savingsGoalsRef(uid)) : null), [uid]));
+  const incomeEntries = useMemo(() => {
+    if (pickerSource !== 'incomeLines') return [];
+    const basketById = new Map(incomeBaskets.map((b) => [b.id, b]));
+    const views = new Map(money.incomeLines.map((l) => [l.id, incomeLineView(l.id, l)]));
+    const picks = incomePicks([...views.values()], new Map(incomeBaskets.map((b) => [b.id, b.name])), (l) => expectedIn(l, dateMonthKey));
+    return picks.map((p) => {
+      const view = views.get(p.id)!;
+      const expected = expectedIn(view, dateMonthKey);
+      return {
+        id: p.id,
+        itemId: p.id,
+        // The group it is listed under (its old basket, else "Income").
+        goalId: p.group,
+        planned: p.planned,
+        retired: false,
+        bucketName: p.groupName,
+        name: p.name,
+        amount: expected > 0 ? toDisplay(ctx, expected, view.currency ?? ctx.base) : 0,
+        categoryId: (p.legacyBucketId ? basketById.get(p.legacyBucketId)?.categoryId : null) ?? '',
+        accountId: view.walletId,
+        toAccountId: null,
+        charges: null,
+        isFixed: true,
+        isTransfer: false,
+        incomeLine: true,
+        legacyBucketId: p.legacyBucketId,
+      };
+    });
+  }, [pickerSource, money.incomeLines, incomeBaskets, dateMonthKey, ctx]);
   const budgetedCategoryIds = useMemo(() => {
     const ids = new Set<string>();
     for (const item of Object.values(itemsByBucket).flat()) {
@@ -488,6 +554,8 @@ export function useLogic() {
     // are only offered for a transfer; every other bucket's only for its
     // own category type, via fetchedCategories.
     const isTransferType = type === 'transfer';
+    // Transfer baskets were removed on 11 Dec: a transfer links to nothing.
+    if (isTransferType) return [];
     const fetchedCategoryIds = new Set<string>(isTransferType ? TRANSFER_CATEGORIES : fetchedCategories.map((cat) => cat.id));
     return Object.values(itemsByBucket)
       .flat()
@@ -525,11 +593,14 @@ export function useLogic() {
           toAccountId: item.toAccountId ?? null,
           charges: item.charges ?? null,
           isFixed: bucketKindById.get(item.goalId) === 'Fixed',
-          isTransfer: isTransferType,
+          isTransfer: false as boolean,
+          incomeLine: false,
+          legacyBucketId: null as string | null,
         };
       })
-      .sort((a, b) => a.bucketName.localeCompare(b.bucketName) || a.name.localeCompare(b.name));
-  }, [type, itemsByBucket, fetchedCategories, bucketById, bucketNameById, bucketKindById, bucketTypeById, dateMonthKey, ctx]);
+      .sort((a, b) => a.bucketName.localeCompare(b.bucketName) || a.name.localeCompare(b.name))
+      .concat(incomeEntries);
+  }, [type, incomeEntries, itemsByBucket, fetchedCategories, bucketById, bucketNameById, bucketKindById, bucketTypeById, dateMonthKey, ctx]);
   const linkedBucketItem = linkableBucketItems.find((item) => item.id === linkedBucketItemId) ?? null;
   // A linked Expense/Income/Savings item is settled as a direct write against
   // its own accountId (see handleConfirm below) even when savingsMode still
@@ -565,14 +636,37 @@ export function useLogic() {
   const pickerBaskets = useMemo(() => {
     const ids = new Set(linkableBucketItems.map((item) => item.goalId));
     return [...ids]
-      .map((id) => ({ id, name: bucketNameById.get(id) ?? 'Basket', planned: linkableBucketItems.some((item) => item.goalId === id && item.planned) }))
+      .map((id) => ({ id, name: linkableBucketItems.find((item) => item.goalId === id)?.bucketName ?? bucketNameById.get(id) ?? 'Basket', planned: linkableBucketItems.some((item) => item.goalId === id && item.planned) }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [linkableBucketItems, bucketNameById]);
-  const basketOptions = useMemo(() => pickerBaskets.map((basket) => ({ value: basket.id, label: basket.name })), [pickerBaskets]);
-  const basketGroups = useMemo(
-    () => plannedGroups(pickerBaskets, dateMonthKey, (basket) => basket.planned, (basket) => ({ value: basket.id, label: basket.name })),
-    [pickerBaskets, dateMonthKey]
+  // Expense baskets with no items yet: listed last, muted, never dropped.
+  const emptyExpenseBaskets = useMemo(
+    () => (type === 'expense' ? emptyBaskets(activeBuckets, new Set(pickerBaskets.map((b) => b.id))) : []),
+    [type, activeBuckets, pickerBaskets]
   );
+  const goals = useMemo(() => (pickerSource === 'goals' ? goalPicks(savingsGoals) : []), [pickerSource, savingsGoals]);
+  const basketOptions = useMemo(
+    () => [...pickerBaskets.map((b) => ({ value: b.id, label: b.name })), ...goals.map((g) => ({ value: g.value, label: g.name })), ...emptyExpenseBaskets.map((b) => ({ value: b.id, label: b.name }))],
+    [pickerBaskets, goals, emptyExpenseBaskets]
+  );
+  const basketGroups = useMemo(
+    () => [
+      ...basketPickerGroups(pickerBaskets, emptyExpenseBaskets, dateMonthKey),
+      ...(goals.length ? [{ label: 'Savings goals', options: goals.map((g) => ({ value: g.value, label: g.name })) }] : []),
+    ],
+    [pickerBaskets, emptyExpenseBaskets, goals, dateMonthKey]
+  );
+  const chosenGoal = goals.find((g) => g.value === basketChoice) ?? null;
+  const emptyChosen = emptyExpenseBaskets.find((b) => b.id === basketChoice) ?? null;
+  const newChoice = newChoiceFor(type);
+  const emptyNote = basketOptions.length === 0 ? emptyPickerNote(type) : null;
+  const router = useRouter();
+  // A Money to move line for this pair of wallets this month, said under a transfer.
+  const transferMoveNote = useMemo(() => {
+    if (type !== 'transfer' || !fromAccountId || !toAccountId) return null;
+    const move = money.month.transfers.moves.find((m) => m.fromWalletId === fromAccountId && m.toWalletId === toAccountId);
+    return move ? moveNote(move, dateMonthKey, money.walletName) : null;
+  }, [type, fromAccountId, toAccountId, money.month, money.walletName, dateMonthKey]);
   // ---- Templates (owner, 23 Nov 2026) ----
   // The picker opens in the form itself: choosing one fills the form and
   // sets the date to today; the user changes anything, then records.
@@ -640,7 +734,20 @@ export function useLogic() {
   }
 
   function chooseBasket(id: string) {
+    // "+ New income" and "+ New goal" are made on their own page.
+    if (id === 'new' && newChoice?.href) {
+      router.push(newChoice.href);
+      return;
+    }
     setBasketChoice(id);
+    if (id.startsWith(GOAL_CHOICE)) {
+      // Money into a goal moves to the goal's wallet.
+      const goal = goals.find((g) => g.value === id);
+      setLinkedBucketItemIdState('');
+      setSavingsModeState('moved');
+      if (goal) setToAccountId(goal.walletId);
+      return;
+    }
     if (id !== 'unsure') setShowUnplanned(false);
     const current = linkableBucketItems.find((entry) => entry.id === linkedBucketItemId);
     if (!current || current.goalId !== id) {
@@ -659,9 +766,13 @@ export function useLogic() {
   const linkedItemNote = linkedBucketItem
     ? linkedBucketItem.planned
       ? null
-      : notPlannedNote(linkedBucketItem.name, dateMonthKey, linkedBucketItem.bucketName)
+      : linkedBucketItem.incomeLine
+        ? lineNotPlannedNote(linkedBucketItem.name, dateMonthKey)
+        : notPlannedNote(linkedBucketItem.name, dateMonthKey, linkedBucketItem.bucketName)
     : chosenBasket && !chosenBasket.planned
-      ? basketNotPlannedNote(chosenBasket.name, dateMonthKey)
+      ? type === 'income'
+        ? linesNotPlannedNote(chosenBasket.name, dateMonthKey)
+        : basketNotPlannedNote(chosenBasket.name, dateMonthKey)
       : null;
 
   // "New basket" (basketChoice 'new'): the basket isn't in the list, so it
@@ -672,7 +783,8 @@ export function useLogic() {
   const [creatingBasket, setCreatingBasket] = useState(false);
   const [newBasketError, setNewBasketError] = useState<string | null>(null);
   const [pendingLink, setPendingLink] = useState('');
-  const canCreateBasket = !isSavingsMoved;
+  // Only an Expense basket is made right here; income and goals have their own pages.
+  const canCreateBasket = type === 'expense';
   const newBasketCategoryId = newBasketCategory || category;
   const newBasketReady = Boolean(newBasketName.trim() && newBasketCategoryId && Number(amountString) > 0 && !creatingBasket);
   async function createBasketHere() {
@@ -715,6 +827,50 @@ export function useLogic() {
     } finally {
       setCreatingBasket(false);
     }
+  }
+  // "Add an item to <Basket>" for a basket with no items yet: name,
+  // amount, Just <Month> or From <Month> onwards, then linked.
+  const [newItemName, setNewItemName] = useState('');
+  const [newItemAmount, setNewItemAmount] = useState('');
+  const [newItemScope, setNewItemScope] = useState<NewItemScope>('month');
+  const [addingItem, setAddingItem] = useState(false);
+  const [addItemError, setAddItemError] = useState<string | null>(null);
+  const newItemAmountValue = Number(newItemAmount || amountString) || 0;
+  const newItemReady = Boolean(emptyChosen && (newItemName.trim() || description.trim()) && newItemAmountValue > 0 && !addingItem);
+  async function addItemHere() {
+    if (!uid || !emptyChosen || !newItemReady) return;
+    const basket = bucketById.get(emptyChosen.id);
+    setAddingItem(true);
+    setAddItemError(null);
+    try {
+      const kind = basket?.kind ?? 'Variable';
+      const itemId = await createBucketLineItem(uid, emptyChosen.id, kind, {
+        name: newItemName.trim() || description.trim(),
+        description: '',
+        amount: newItemAmountValue,
+        priority: 'Medium',
+        necessity: 'MustHave',
+        categoryId: category || basket?.categoryId || '',
+        categoryType: 'Expense',
+        accountId: fromAccountId || null,
+        toAccountId: null,
+        dueDate: new Date(`${dateValue}T00:00:00`),
+        ...newItemSchedule(newItemScope),
+      });
+      setPendingLink(itemId);
+      setNewItemName('');
+      setNewItemAmount('');
+    } catch (error) {
+      setAddItemError(error instanceof Error ? error.message : 'Could not add this item.');
+    } finally {
+      setAddingItem(false);
+    }
+  }
+  // "Record" on an income line (?incomeLine=) opens with that line picked.
+  const [incomeLineApplied, setIncomeLineApplied] = useState(false);
+  if (!incomeLineApplied && planPrefill.incomeLine && type === 'income' && !planPrefill.debt && linkableBucketItems.some((item) => item.incomeLine && item.itemId === planPrefill.incomeLine)) {
+    setIncomeLineApplied(true);
+    selectLinkedBucketItem(planPrefill.incomeLine);
   }
   // Link the new basket's item as soon as the live list has it.
   useEffect(() => {
@@ -1007,26 +1163,48 @@ export function useLogic() {
               transactionId: clientId,
               categoryId: category || linkedBucketItem?.categoryId || null,
               description,
-              bucketItem: linkedBucketItem
-                ? { bucketId: linkedBucketItem.goalId, itemId: linkedBucketItem.itemId }
-                : null,
+              bucketItem: linkedBucketItem ? linkOf(linkedBucketItem) : null,
             },
           },
           ctx
         );
+      } else if (linkedBucketItem?.incomeLine && !linkedBucketItem.legacyBucketId) {
+        // An income line with no basket: received on the line itself.
+        await recordHistoricEntry(
+          {
+            date,
+            ...timeFields,
+            type: 'Income',
+            description,
+            accountId: fromAccountId,
+            categoryId: category,
+            amount: Number(amountString),
+            direction: 'Inflow',
+            createdBy: uid,
+            incomeSubtype,
+            ...fundingFields,
+            incomeLineId: linkedBucketItem.itemId,
+          },
+          paysFromUnaccounted || (canExplainUnjustifiedBalance && explainsUnjustifiedBalance),
+          ctx
+        );
       } else if (linkedBucketItem) {
+        // An income line from an archived Income basket is received the way
+        // past receipts were: on its old item (same id), so the basket's
+        // history and the line's totals both count it.
         // A Fixed item's occurrence never closes the item (the write path
         // ignores fullyPaid for Fixed buckets); a Planned item closes once
         // what's paid covers its planned amount. A Transfer item records a
         // real transfer (recordBucketLineItemPayment's Transfer branch).
         await recordBucketLineItemPayment(
           uid,
-          linkedBucketItem.goalId,
+          linkedBucketItem.legacyBucketId ?? linkedBucketItem.goalId,
           linkedBucketItem.itemId,
           Number(amountString),
           // Fully paid only when this clears what's still due on the line
-          // this month (what was paid before counts), never on a part.
-          Number(amountString) >= (linkedEntry ? Math.max(0, linkedEntry.available - linkedEntry.actual) : linkedBucketItem.amount) - 0.5,
+          // this month (what was paid before counts), never on a part. A
+          // line keeps coming in, so never.
+          !linkedBucketItem.incomeLine && Number(amountString) >= (linkedEntry ? Math.max(0, linkedEntry.available - linkedEntry.actual) : linkedBucketItem.amount) - 0.5,
           {
             accountId: fromAccountId,
             categoryId: category || linkedBucketItem.categoryId || null,
@@ -1045,6 +1223,7 @@ export function useLogic() {
             incomeSubtype: type === 'income' ? incomeSubtype : null,
             fromUnaccounted: paysFromUnaccounted || (canExplainUnjustifiedBalance && explainsUnjustifiedBalance),
             ...fundingFields,
+            ...(linkedBucketItem.incomeLine ? { incomeLineId: linkedBucketItem.itemId } : {}),
           },
           ctx
         );
@@ -1077,6 +1256,8 @@ export function useLogic() {
           kind: 'Wallet to savings',
           createdBy: uid,
           ...fundingFields,
+          // Into a savings goal (11 Dec): counted by the goal for this month.
+          ...(chosenGoal ? { goalId: chosenGoal.id, forMonth: dateMonthKey } : {}),
         });
       } else {
         const direction = type === 'income' ? 'Inflow' : 'Outflow';
@@ -1167,6 +1348,28 @@ export function useLogic() {
     linkedBucketItem,
     basketOptions,
     basketGroups,
+    pickerSource,
+    pickerLabel: pickerSource === 'goals' ? 'Savings goal' : 'Basket',
+    itemLabel: pickerSource === 'incomeLines' ? 'Income' : 'Budget item',
+    newChoice,
+    emptyNote,
+    chosenGoal,
+    emptyChosen,
+    transferMoveNote,
+    newItem: {
+      name: newItemName,
+      setName: setNewItemName,
+      amount: newItemAmount,
+      setAmount: setNewItemAmount,
+      amountPlaceholder: amountString,
+      scope: newItemScope,
+      setScope: setNewItemScope,
+      scopes: scopeOptions(dateMonthKey),
+      ready: newItemReady,
+      adding: addingItem || Boolean(pendingLink),
+      error: addItemError,
+      add: addItemHere,
+    },
     basketChoice,
     chooseBasket,
     itemOptions,

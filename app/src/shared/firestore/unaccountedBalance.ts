@@ -421,6 +421,10 @@ export interface ExplainHistoricEntryInput {
   // Paid from income (brief "income links", 7 Dec 2026).
   fundingLineId?: string | null;
   fundingSource?: 'item' | 'suggested' | 'user' | null;
+  // Money planning: the month it counts for and the income line it was
+  // received on (passed through to createTransactionWithAggregation).
+  forMonth?: string | null;
+  incomeLineId?: string | null;
 }
 
 async function recordHistoricEntryWrite(
