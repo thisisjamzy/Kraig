@@ -148,3 +148,67 @@
     animation: none;
   }
 }
+
+/* ==== Motion (19 Dec 2026): enter and exit ==== */
+.backdrop,
+.sheetBackdrop {
+  animation: modalScrimIn var(--duration-popover) var(--ease-snap);
+}
+
+.sheet {
+  animation: modalIn 220ms var(--ease-snap);
+}
+
+.backdrop[data-centred] .sheet {
+  animation-name: modalPop;
+}
+
+.backdrop[data-exiting],
+.sheetBackdrop[data-exiting] {
+  animation: motion-fade-out var(--duration-exit) var(--ease-snap) forwards;
+  pointer-events: none;
+}
+
+.backdrop[data-exiting] .sheet,
+.sheetBackdrop[data-exiting] .bottomSheet {
+  animation: modalOut var(--duration-exit) var(--ease-snap) forwards;
+}
+
+.closeButton:active {
+  scale: 0.92;
+}
+
+@keyframes modalScrimIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+@keyframes modalOut {
+  to {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .backdrop,
+  .sheetBackdrop {
+    animation: none;
+  }
+}

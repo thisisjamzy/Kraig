@@ -15,24 +15,28 @@
 // visitor.
 
 import { useEffect, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useExitThen } from '@/src/shared/hooks/usePresence';
 import styles from './WebFormPanel.module.css';
 
 /** 560px from the right edge (60% of the width on a tablet held upright). */
 export function WebFormPanel({ children, onClose, width = 560 }: { children: ReactNode; onClose: () => void; width?: number }) {
+  // Escape and a click outside slide the panel out before it closes.
+  const { exiting, close } = useExitThen(onClose);
+
   useEffect(() => {
     function handleKeydown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') close();
     }
     document.addEventListener('keydown', handleKeydown);
     return () => document.removeEventListener('keydown', handleKeydown);
-  }, [onClose]);
+  }, [close]);
 
   function handleBackdropClick(event: MouseEvent<HTMLDivElement>) {
-    if (event.target === event.currentTarget) onClose();
+    if (event.target === event.currentTarget) close();
   }
 
   return (
-    <div className={styles.backdrop} onClick={handleBackdropClick} data-panel-open>
+    <div className={styles.backdrop} onClick={handleBackdropClick} data-panel-open data-exiting={exiting || undefined}>
       <div className={styles.panel} style={{ '--panel-width': `${width}px` } as CSSProperties}>
         {children}
       </div>

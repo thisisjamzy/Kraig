@@ -81,6 +81,8 @@
 
 .newButton:active {
   transform: scale(0.92);
+  /* Own press already; skip the global one (19 Dec 2026). */
+  scale: none;
 }
 
 .menuButton:focus-visible,

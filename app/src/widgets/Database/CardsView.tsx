@@ -76,7 +76,7 @@ export function CardsView<T>({
           if (!section.rows.length) return null;
           const collapsed = groups !== null && isCollapsed(db, section.key);
           return (
-            <div key={section.key} className={styles.cardSection} role="presentation">
+            <div key={section.key} className={styles.cardSection} role="presentation" data-motion="stagger">
               {groups !== null && (
                 <button type="button" className={styles.cardGroupHead} aria-expanded={!collapsed} onClick={() => db.toggleGroup(section.key)}>
                   <ChevronDown size={14} strokeWidth={2.5} aria-hidden style={{ transform: collapsed ? 'rotate(-90deg)' : undefined }} />

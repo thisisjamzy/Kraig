@@ -160,7 +160,7 @@ export function ListView<T>({
                 </button>
               )}
               {!collapsed && (
-                <ul className={styles.list}>
+                <ul className={styles.list} data-motion="stagger">
                   {section.rows.map((row) => {
                     const key = rowKey(row);
                     const actions = actionsFor(row);

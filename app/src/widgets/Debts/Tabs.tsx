@@ -4,6 +4,7 @@
 //   - PageTabs: the web detail page's text tabs, a 2px primary underline
 //     under the selected one and a hairline under the row.
 
+import { useGlide } from '@/src/shared/hooks/useGlide';
 import styles from './Debts.module.css';
 
 export interface TabOption<T extends string> {
@@ -24,8 +25,9 @@ export function ListTabs<T extends string>({
   variant: 'phone' | 'web';
   label: string;
 }) {
+  const glide = useGlide<HTMLDivElement>(value);
   return (
-    <div className={styles.listTabs} data-variant={variant} role="tablist" aria-label={label}>
+    <div ref={glide} className={styles.listTabs} data-variant={variant} role="tablist" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -53,8 +55,9 @@ export function PageTabs<T extends string>({
   onChange: (value: T) => void;
   label: string;
 }) {
+  const glide = useGlide<HTMLDivElement>(value);
   return (
-    <div className={styles.pageTabs} role="tablist" aria-label={label}>
+    <div ref={glide} className={styles.pageTabs} role="tablist" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" role="tab" aria-selected={o.value === value} className={styles.pageTab} onClick={() => onChange(o.value)}>
           {o.label}

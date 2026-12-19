@@ -16,6 +16,7 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreVertical } from 'lucide-react';
+import { usePresence } from '@/src/shared/hooks/usePresence';
 import styles from './ActionMenu.module.css';
 
 export interface ActionMenuItem {
@@ -46,6 +47,8 @@ export function ActionMenu({
   const [place, setPlace] = useState<CSSProperties>({});
   const containerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  // Stays on screen for its exit after it closes.
+  const { shown, exiting } = usePresence(open || null);
 
   useEffect(() => {
     if (!open) return;
@@ -88,6 +91,8 @@ export function ActionMenu({
               setPlace({
                 ...(start ? { left: rect.left } : { right: window.innerWidth - rect.right }),
                 ...(up ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
+                // It grows out of the trigger's corner.
+                transformOrigin: `${up ? 'bottom' : 'top'} ${start ? 'left' : 'right'}`,
               });
             }
           }
@@ -99,9 +104,9 @@ export function ActionMenu({
         {triggerIcon ?? <MoreVertical size={16} strokeWidth={2} />}
       </button>
 
-      {open &&
+      {shown &&
         createPortal(
-          <div ref={popoverRef} className={styles.popover} style={place} onClick={(event) => event.stopPropagation()}>
+          <div ref={popoverRef} className={styles.popover} data-exiting={exiting || undefined} style={place} onClick={(event) => event.stopPropagation()}>
             {items.map((item) => (
               <Fragment key={item.key}>
               {item.divider && <hr className={styles.divider} aria-hidden />}

@@ -190,11 +190,24 @@
 .cardLink {
   border-radius: 22px;
   text-decoration: none;
-  transition: transform 120ms ease;
+  transition:
+    transform var(--duration-hover) var(--ease-snap),
+    scale var(--duration-press) var(--ease-snap),
+    box-shadow var(--duration-hover) var(--ease-snap);
 }
 
-.cardLink:hover {
-  transform: translateY(-2px);
+/* Lift only where there is a real hover; a tap gets the press instead. */
+@media (hover: hover) and (pointer: fine) {
+  .cardLink:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px color-mix(in srgb, var(--sg-neutral-900) 12%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardLink:hover {
+    transform: none;
+  }
 }
 
 .cardLink[data-archived] {

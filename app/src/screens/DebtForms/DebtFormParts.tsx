@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { Calendar as HeroCalendar } from '@heroui/react';
 import { parseDate } from '@internationalized/date';
 import { FieldCard, cardFormStyles as cf } from '@/src/widgets/CardForm/CardForm';
+import { SegmentThumb } from '@/src/widgets/CardForm/SegmentThumb';
 import { FormChrome } from '@/src/widgets/FormFrame/FormFrame';
 import { Modal } from '@/src/widgets/Modal/Modal';
 import { WebFormPanel } from '@/src/widgets/WebFormPanel/WebFormPanel';
@@ -73,7 +74,8 @@ export function SegmentedCard<T extends string>({
   return (
     <div className={cf.card}>
       <span className={cf.label}>{label}</span>
-      <div className={cf.segmented} role="radiogroup" aria-label={label}>
+      <div className={cf.segmented} role="radiogroup" aria-label={label} data-thumb>
+        <SegmentThumb index={options.findIndex((option) => option.value === value)} count={options.length} />
         {options.map((option) => (
           <button
             key={option.value}

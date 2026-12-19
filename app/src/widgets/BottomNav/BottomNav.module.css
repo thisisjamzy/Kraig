@@ -35,7 +35,7 @@
   border-radius: 50%;
   color: var(--ink-text-secondary);
   text-decoration: none;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color var(--duration-hover) var(--ease-snap), color var(--duration-hover) var(--ease-snap), scale var(--duration-press) var(--ease-snap);
 }
 
 .item:hover {
@@ -76,15 +76,20 @@
   color: var(--color-text-inverse);
   text-decoration: none;
   box-shadow: 0 8px 24px color-mix(in srgb, var(--sg-neutral-900) 20%, transparent);
-  transition: transform 0.15s ease;
+  transition: transform var(--duration-hover) var(--ease-snap);
 }
 
-.fabButton:hover {
-  transform: scale(1.05);
+/* Only where there is a real hover (a tap on a phone would stick). */
+@media (hover: hover) and (pointer: fine) {
+  .fabButton:hover {
+    transform: scale(1.05);
+  }
 }
 
 .fabButton:active {
   transform: scale(0.96);
+  /* Own press already; skip the global one (19 Dec 2026). */
+  scale: none;
 }
 
 .itemButton {
@@ -105,3 +110,60 @@
   }
 }
 
+
+/* ==== Motion (19 Dec 2026): the active tab's highlight glides ==== */
+.pill {
+  position: relative;
+  isolation: isolate;
+}
+
+.item {
+  position: relative;
+  z-index: 1;
+}
+
+/* The tab itself no longer paints the highlight; the thumb does. Items are
+   48px with a 16px gap after 8px of padding. */
+.itemActive,
+.itemActive:hover {
+  background: transparent;
+}
+
+.thumb {
+  position: absolute;
+  z-index: 0;
+  top: var(--space-xs);
+  left: var(--space-sm);
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  transform: translateX(calc(var(--i) * (48px + var(--space-md))));
+  transition:
+    transform var(--duration-spring) var(--spring),
+    opacity var(--duration-hover) var(--ease-snap),
+    scale var(--duration-hover) var(--ease-snap);
+  pointer-events: none;
+}
+
+.thumb[data-hidden] {
+  opacity: 0;
+  scale: 0.6;
+}
+
+@media (max-width: 767.98px) {
+  .itemActive,
+  .itemActive:hover {
+    background: transparent;
+  }
+
+  .thumb {
+    background: var(--sg-accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thumb {
+    transition: none;
+  }
+}

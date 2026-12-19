@@ -313,7 +313,7 @@ export function TableView<T>({
             const collapsed = groups !== null && isCollapsed(db, section.key);
             if (groups !== null && section.rows.length === 0 && draft?.group !== section.key) return null;
             return (
-              <tbody key={section.key}>
+              <tbody key={section.key} data-motion="stagger">
                 {groups !== null && group && (
                   <tr className={styles.groupRow}>
                     <td colSpan={colSpan}>

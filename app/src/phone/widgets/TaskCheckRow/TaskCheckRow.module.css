@@ -66,6 +66,8 @@
 
 .check:active::before {
   transform: scale(0.88);
+  /* Own press already; skip the global one (19 Dec 2026). */
+  scale: none;
 }
 
 .check:focus-visible {

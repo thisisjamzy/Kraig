@@ -98,6 +98,8 @@
 
 .fabButton:active {
   transform: scale(0.96);
+  /* Own press already; skip the global one (19 Dec 2026). */
+  scale: none;
 }
 
 .itemButton {

@@ -78,7 +78,7 @@ export function WalletsScreen() {
               </button>
             )}
           </div>
-          <div className={styles.cards}>
+          <div className={styles.cards} data-motion="stagger">
             {active.map(card)}
             <button type="button" className={styles.addWallet} onClick={() => v.openAddWallet()}>
               <Plus size={20} strokeWidth={2} aria-hidden />

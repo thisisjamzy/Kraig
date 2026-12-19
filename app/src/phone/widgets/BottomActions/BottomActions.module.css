@@ -53,6 +53,8 @@
 .menu:active,
 .add:active {
   transform: scale(0.97);
+  /* Own press already; skip the global one (19 Dec 2026). */
+  scale: none;
 }
 
 .menu:focus-visible,
