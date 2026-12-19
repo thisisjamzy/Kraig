@@ -11,7 +11,7 @@ import { useMoneyMonth } from '@/src/shared/hooks/useMoneyMonth';
 import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
 import { movePayment } from '@/src/shared/firestore/movePayment';
 import type { MoveScope } from '@/src/shared/budget/movePayment';
-import { basketDetail, basketOverview, itemDetail, notPlannedText } from '@/src/viewmodels/basketDetail';
+import { basketDetail, basketMode, basketOverview, itemDetail, notPlannedText } from '@/src/viewmodels/basketDetail';
 import type { FlowType } from '@/src/shared/budget/flow';
 import { usePlanActions } from './usePlanActions';
 import { basketSummaryFor } from './basketSummary';
@@ -159,5 +159,7 @@ export function useItemPage(basketId: string, itemId: string) {
   const plan = usePlanActions(basketId, month, live);
 
   const payHref = detail && !detail.paid ? `/add-transaction?bucketItem=${encodeURIComponent(`${basketId}:${itemId}:${month}`)}&amount=${Math.round(detail.left * 100) / 100}` : null;
-  return { month, detail, panel, plan, target: plan.target(itemId), loading: live.loading, payHref, payment, changing, openChange: () => (setError(null), setChanging(true)), closeChange: () => setChanging(false), move, busy, error };
+  // Archived: no item actions; an archived Income basket's item lives on its line.
+  const mode = basketMode(live.buckets.find((b) => b.id === basketId));
+  return { month, mode, detail, panel, plan, target: plan.target(itemId), loading: live.loading, payHref, payment, changing, openChange: () => (setError(null), setChanging(true)), closeChange: () => setChanging(false), move, busy, error };
 }

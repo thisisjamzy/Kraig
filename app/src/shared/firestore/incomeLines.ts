@@ -5,7 +5,8 @@
 // after the migration.
 
 import { doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, deleteField } from 'firebase/firestore';
-import { bucketLineItemRef, bucketsRef, incomeLineRef, incomeLinesRef } from './refs';
+import { bucketLineItemRef, bucketRef, bucketsRef, incomeLineRef, incomeLinesRef } from './refs';
+import { legacyCadence } from '@/src/shared/budget/moneyPlanningMigration';
 import type { FirestoreIncomeLine } from './types';
 import { incomeLineFromLegacy, type IncomeLineView } from '@/src/viewmodels/incomeLines';
 
@@ -45,7 +46,8 @@ export async function getIncomeLine(uid: string, lineId: string, bucketId?: stri
     const item = await getDoc(bucketLineItemRef(uid, b, lineId));
     if (!item.exists()) continue;
     const d = item.data();
-    return incomeLineFromLegacy(item.id, b, { ...d, dueDate: d.dueDate?.toDate() ?? null, incomeMode: d.incomeMode ?? null, incomeSubtype: d.incomeSubtype ?? null });
+    const basket = (await getDoc(bucketRef(uid, b))).data();
+    return incomeLineFromLegacy(item.id, b, { ...d, dueDate: d.dueDate?.toDate() ?? null, incomeMode: d.incomeMode ?? null, incomeSubtype: d.incomeSubtype ?? null }, basket ? legacyCadence(basket) : 'Monthly');
   }
   return null;
 }

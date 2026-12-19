@@ -18,6 +18,7 @@
 //   6. Savings baskets with a target and deadline, and wallets with a locked
 //      amount, are offered as goals once, never converted silently.
 
+import { basketRepeats } from './flow';
 import { kindFromLegacy } from '@/src/viewmodels/incomeLines';
 
 type Doc = Record<string, unknown> & { id: string };
@@ -95,7 +96,9 @@ export function planMoneyPlanningMigration(input: MigrationInput): MigrationPlan
         plan.alreadyMigrated += 1;
         continue;
       }
-      const freq = (it.recurrence as { frequency?: string } | null)?.frequency ?? 'Monthly';
+      // No repeat of its own: its basket's schedule (a one-off basket gives
+      // a one-off line, due on the item's date), never a blanket Monthly.
+      const freq = (it.recurrence as { frequency?: string } | null)?.frequency ?? legacyCadence(b);
       plan.incomeLines.push({
         id: it.id,
         bucketId: b.id,
@@ -188,4 +191,10 @@ export function migrationCounts(plan: MigrationPlan): Record<string, number> {
     'Savings baskets to offer as goals': plan.savingsBasketsToOffer.length,
     'Wallets with a locked amount to offer as goals': plan.lockedWalletsToOffer.length,
   };
+}
+
+/** An old income item with no repeat of its own repeats as its basket does (flow.ts basketRepeats). */
+export function legacyCadence(basket: { readonly [key: string]: unknown }): 'Once' | 'Monthly' {
+  const repeats = basket.repeats === 'once' || basket.repeats === 'monthly' ? basket.repeats : null;
+  return basketRepeats({ repeats, kind: basket.kind === 'Fixed' ? 'Fixed' : 'Variable' }) === 'once' ? 'Once' : 'Monthly';
 }

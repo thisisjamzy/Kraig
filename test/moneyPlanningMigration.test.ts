@@ -64,3 +64,38 @@ test('test 6: migrated lines keep their ids, and loan entries resolve to the deb
   assert.deepEqual(storedFundingIn(after, '2026-12'), [{ lineId: 'debt:d1', amount: 100_000 }]);
   assert.deepEqual(storedFundingIn(after, '2026-11'), [{ lineId: 'salary', amount: null }]);
 });
+
+// Fix (19 Dec 2026): an income item with no repeat of its own takes its
+// basket's schedule, never a blanket Monthly.
+import { legacyCadence } from '../app/src/shared/budget/moneyPlanningMigration';
+
+test('a one-off basket gives one-off lines, due on the item date; a recurring one stays monthly', () => {
+  const due = new Date(2026, 9, 2);
+  const plan = planMoneyPlanningMigration({
+    baskets: [
+      { id: 'once', type: 'Income', kind: 'Variable', cadence: 'Once', name: 'Outstanding payments from AIMS' },
+      { id: 'monthly', type: 'Income', kind: 'Fixed', cadence: 'Monthly', name: 'Income streams' },
+    ],
+    items: {
+      once: [{ id: 'salary', name: 'Unpaid half of July salary', amount: 500_000, dueDate: due, accountId: 'w1', recurrence: null }],
+      monthly: [
+        { id: 'aims', name: 'AIMS', amount: 1_013_381, dueDate: due, accountId: 'w1', recurrence: { frequency: 'Monthly' } },
+        { id: 'plain', name: 'Other salary', amount: 10, dueDate: due, accountId: 'w1', recurrence: null },
+      ],
+    },
+    debts: [],
+    accounts: [],
+    existingIncomeLineIds: new Set(),
+  });
+  const cadence = Object.fromEntries(plan.incomeLines.map((l) => [l.id, [l.data.cadence, l.data.expectedOn]]));
+  assert.deepEqual(cadence.salary, ['Once', due]);
+  assert.equal(cadence.aims[0], 'Monthly');
+  assert.equal(cadence.plain[0], 'Monthly');
+});
+
+test('legacyCadence: repeats first, else Fixed is monthly and Variable one-off', () => {
+  assert.equal(legacyCadence({ repeats: 'once', kind: 'Fixed' }), 'Once');
+  assert.equal(legacyCadence({ repeats: 'monthly', kind: 'Variable' }), 'Monthly');
+  assert.equal(legacyCadence({ kind: 'Variable' }), 'Once');
+  assert.equal(legacyCadence({ kind: 'Fixed' }), 'Monthly');
+});

@@ -5,7 +5,8 @@ export const metadata: Metadata = {
   title: 'Edit basket · Dreda',
 };
 
-export default async function EditBasketPage({ params }: PageProps<'/baskets/[id]/edit'>) {
+export default async function EditBasketPage({ params, searchParams }: PageProps<'/baskets/[id]/edit'>) {
   const { id } = await params;
-  return <EditBucketScreen basketId={decodeURIComponent(id)} />;
+  const { focus } = await searchParams;
+  return <EditBucketScreen basketId={decodeURIComponent(id)} focus={typeof focus === 'string' ? focus : undefined} />;
 }

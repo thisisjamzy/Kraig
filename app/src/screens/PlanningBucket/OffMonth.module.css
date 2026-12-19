@@ -38,6 +38,38 @@ a.note:hover {
   text-decoration: none;
 }
 
+.withAction {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.withAction > .row {
+  flex: 1;
+  min-width: 0;
+  border-bottom: none;
+}
+
+.plan {
+  flex: none;
+  align-self: flex-start;
+  text-decoration: none;
+  padding: 6px 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  color: var(--color-link);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plan:hover {
+  background: var(--color-bg-sunken);
+}
+
 .row:hover {
   background: var(--color-bg-surface);
 }
@@ -97,9 +129,17 @@ a.note:hover {
 .record {
   align-self: flex-start;
   padding: 10px 16px;
+  border: none;
+  font: inherit;
+  cursor: pointer;
   border-radius: var(--radius-md);
   background: var(--color-brand);
   color: var(--color-text-inverse);
   font-weight: 600;
   text-decoration: none;
+}
+
+.itemActions {
+  display: flex;
+  gap: 10px;
 }

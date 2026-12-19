@@ -187,7 +187,9 @@ export function useLogic(goalId: string, viewMonth?: string) {
           const spent = itemSpend.get(item.id)?.total ?? 0;
           // In the basket's currency, like every figure on this page (an
           // item may be in its own: 24 USD in an XAF basket).
-          const amount = item.currency && item.currency !== currency ? round2(convert(item.amount, item.currency, currency, ctx.rates)) : item.amount;
+          // This month's plan (planFor), never the stored base amount (brief 19 Dec 2026, basket editing web).
+          const base = planFor(item, thisMonth).amount;
+          const amount = item.currency && item.currency !== currency ? round2(convert(base, item.currency, currency, ctx.rates)) : base;
           return {
           ...item,
           amount,
@@ -755,7 +757,7 @@ export function useLogic(goalId: string, viewMonth?: string) {
     setCompleteCategoryId(lineItem.categoryId ?? categoryOptions[0]?.id ?? '');
     setCompleteToAccountId(lineItem.toAccountId ?? '');
     setCompleteCharges(lineItem.charges ? String(lineItem.charges) : '');
-    setCompleteAmount(String(Math.max(0, round2(lineItem.amount - (itemSpend.get(lineItem.id)?.total ?? 0)))));
+    setCompleteAmount(String(Math.max(0, round2(planFor(lineItem, thisMonth).amount - (itemSpend.get(lineItem.id)?.total ?? 0)))));
     setCompleteFullyPaid(true);
     setCompleteDate(todayIso());
     setCompleteDescription(`${bucket?.name ?? 'Basket'}: ${lineItem.name}`);

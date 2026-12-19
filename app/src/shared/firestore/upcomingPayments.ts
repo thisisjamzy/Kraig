@@ -10,6 +10,7 @@
 // cap for a category, not a schedule, and several planned payments can
 // share one category (see FirestorePlannedPayment's header in types.ts).
 
+import { monthOf as planMonthOf, planFor } from '@/src/shared/budget/itemLife';
 import { nextOccurrenceOnOrAfter } from '@dreda/shared-recurrence';
 import { toDisplay, type CurrencyContext } from './currency';
 import { toRecurrenceRule } from './recurrence';
@@ -151,7 +152,8 @@ export function computeUpcomingPaymentsFromBucketItems(
         categoryId: item.categoryId ?? '',
         accountId: item.accountId ?? null,
         account: (item.accountId && accountName.get(item.accountId)) || '',
-        amount: toDisplay(ctx, item.amount, native),
+        // The plan in the month it falls due, not the stored base amount.
+        amount: toDisplay(ctx, planFor(item, planMonthOf(due)).amount, native),
         currency: ctx.display,
         dueDate: isoDate(due),
         necessity: item.necessity ?? 'NiceToHave',

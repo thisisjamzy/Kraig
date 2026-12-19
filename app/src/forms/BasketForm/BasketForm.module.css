@@ -15,3 +15,8 @@
   color: var(--color-text-secondary);
   cursor: default;
 }
+
+/* Wraps the fields so an About row can open the form at one (basket edit, 19 Dec 2026). */
+.fields {
+  display: contents;
+}

@@ -79,7 +79,9 @@ export function AddTransactionScreen() {
   // A basket item says what the money does to it: "Hangouts will have 12,000 left."
   const impactText = [impact, v.itemImpact].filter(Boolean).join(' ') || null;
   const showCategory = v.categoriesForType.length > 0 || !v.hasBudgetedCategories;
-  const showBasket = v.basketOptions.length > 0 || Boolean(v.linkedBucketItem) || v.canCreateBasket;
+  // A transfer links to nothing (it counts toward its Money to move line);
+  // every other type always shows the picker, with a reason when it is empty.
+  const showBasket = v.pickerSource !== 'moves';
   const { isWide } = useLayout();
   const [picking, setPicking] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
@@ -193,19 +195,19 @@ export function AddTransactionScreen() {
               <SelectRow
                 long
                 icon={<ShoppingBasket />}
-                label="Basket"
+                label={v.pickerLabel}
                 value={v.basketChoice}
                 onChange={v.chooseBasket}
-                groups={[...v.basketGroups, { label: '', options: [...(v.canCreateBasket ? [{ value: 'new', label: '+ New basket' }] : []), { value: 'unsure', label: 'Not sure yet' }] }]}
-                placeholder="Choose a basket"
+                groups={[...v.basketGroups, { label: v.emptyNote ?? '', options: [...(v.newChoice ? [{ value: 'new', label: v.newChoice.label }] : []), { value: 'unsure', label: 'Not sure yet' }] }]}
+                placeholder={v.pickerSource === 'goals' ? 'Choose a goal' : 'Choose a basket'}
                 searchable
               />
             )}
-            {showBasket && v.basketChoice && v.basketChoice !== 'unsure' && v.basketChoice !== 'new' && (
+            {showBasket && v.basketChoice && v.basketChoice !== 'unsure' && v.basketChoice !== 'new' && !v.chosenGoal && !v.emptyChosen && (
               <SelectRow
                 long
                 icon={<Target />}
-                label="Budget item"
+                label={v.itemLabel}
                 value={v.linkedBucketItem?.id ?? ''}
                 onChange={(id) => (id ? v.selectLinkedBucketItem(id) : v.clearLinkedBucketItem())}
                 groups={v.itemGroups}
@@ -214,6 +216,7 @@ export function AddTransactionScreen() {
               />
             )}
             {v.linkedItemNote && <RowNote>{v.linkedItemNote}</RowNote>}
+            {v.transferMoveNote && <RowNote>{v.transferMoveNote}</RowNote>}
             {/* Paid from income (brief "income links", 7 Dec 2026): prefilled, always changeable. */}
             {v.paidFrom.enabled && !v.paidFrom.loading && (
               <IncomePicker
@@ -229,7 +232,7 @@ export function AddTransactionScreen() {
             )}
             {v.paidFrom.enabled && v.paidFrom.problem && <RowNote tone="error">{v.paidFrom.problem}</RowNote>}
             {v.paidFrom.enabled && !v.paidFrom.problem && v.paidFrom.note && <RowNote>{v.paidFrom.note}</RowNote>}
-            {showCategory && !v.linkedBucketItem && !v.isTransferLike && (
+            {showCategory && (!v.linkedBucketItem || v.linkedBucketItem.incomeLine) && !v.isTransferLike && (
               <CategoryRow
                 icon={<Tag />}
                 label="Category"
@@ -267,6 +270,21 @@ export function AddTransactionScreen() {
             <RowNote>
               {t.noBudgetTitle} {t.noBudgetBody} <Link href={v.budgetHref}>{t.addBudgetCta}</Link>
             </RowNote>
+          )}
+
+          {v.emptyChosen && (
+            <>
+              <RowGroup label={`Add an item to ${v.emptyChosen.name}`}>
+                <InputRow icon={<Target />} label="Item name" value={v.newItem.name} onChange={v.newItem.setName} placeholder={v.description || 'Groceries'} />
+                <InputRow icon={<Tag />} label="Amount" inputMode="decimal" value={v.newItem.amount} onChange={v.newItem.setAmount} placeholder={v.newItem.amountPlaceholder || '0'} />
+                <SelectRow icon={<CalendarDays />} label="Planned" value={v.newItem.scope} onChange={(x) => x && v.newItem.setScope(x as typeof v.newItem.scope)} options={v.newItem.scopes} />
+              </RowGroup>
+              <RowNote>{v.emptyChosen.name} has no items yet. Add one and this is linked to it.</RowNote>
+              {v.newItem.error && <RowNote tone="error">{v.newItem.error}</RowNote>}
+              <RowChip onClick={v.newItem.add} disabled={!v.newItem.ready}>
+                {v.newItem.adding ? 'Adding item…' : 'Add item and link'}
+              </RowChip>
+            </>
           )}
 
           {v.basketChoice === 'new' && (

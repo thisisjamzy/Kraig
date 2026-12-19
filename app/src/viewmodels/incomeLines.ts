@@ -160,7 +160,9 @@ export function incomeLineFromLegacy(
     dueDate?: Date | null;
     recurrence?: { frequency: string } | null;
     archived?: boolean;
-  }
+  },
+  /** Its basket's schedule, for an item with no repeat of its own. */
+  basketCadence: 'Once' | 'Monthly' = 'Monthly'
 ): IncomeLineView | null {
   const kind = kindFromLegacy(item.name, item.incomeSubtype);
   if (!kind) return null;
@@ -172,7 +174,7 @@ export function incomeLineFromLegacy(
     amount: item.amount,
     trickleEvery: null,
     trickleAmount: null,
-    cadence: item.recurrence?.frequency ?? 'Monthly',
+    cadence: item.recurrence?.frequency ?? basketCadence,
     expectedOn: item.dueDate ?? null,
     walletId: item.accountId,
     currency: item.currency ?? null,

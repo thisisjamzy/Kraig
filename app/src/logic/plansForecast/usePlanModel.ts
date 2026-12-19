@@ -10,6 +10,7 @@
 // notification rules read). Also the cushion, the cushion streak and the
 // facts the forecast notifications need.
 
+import { monthOf as planMonthOf, planFor } from '@/src/shared/budget/itemLife';
 import { useMemo } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { getFirebaseFirestore } from '@/src/shared/config/firebaseClient';
@@ -123,7 +124,7 @@ export function usePlanModel() {
           priority: item.priority === 'Urgent' || item.priority === 'High' ? 'High' : item.priority === 'Low' ? 'Low' : 'Medium',
           month: null,
           due: null,
-          amount: r2(convert(item.amount, itemCurrencyOf(item, bucket), ctx.display, ctx.rates)),
+          amount: r2(convert(planFor(item, planMonthOf(new Date())).amount, itemCurrencyOf(item, bucket), ctx.display, ctx.rates)),
           accountId: item.accountId ?? null,
           recurring: false,
           incomeItemId: item.automation?.mode === 'prepare' && item.automation.trigger === 'income' ? (item.automation.incomeItemId ?? null) : null,

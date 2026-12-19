@@ -19,7 +19,7 @@ import { MovePaymentSheet } from '@/src/widgets/MovePayment/MovePaymentSheet';
 import { ActionMenu, type ActionMenuItem } from '@/src/widgets/ActionMenu/ActionMenu';
 import { MoveItemSheet, PlanSheet } from '@/src/widgets/PlanSheet/PlanSheet';
 import { useItemLife } from '@/src/widgets/ItemLife/ItemLife';
-import type { ItemDetail, ItemRowView } from '@/src/viewmodels/basketDetail';
+import { incomeLineHref, INCOME_HISTORY_NOTE, type ItemDetail, type ItemRowView } from '@/src/viewmodels/basketDetail';
 import styles from '@/src/phone/screens/MoneyDetail/MoneyDetail.module.css';
 
 type Logic = ReturnType<typeof useItemPage>;
@@ -31,8 +31,10 @@ export function ItemScreen({ basketId, itemId }: { basketId: string; itemId: str
   const t = i.target;
   const p = i.panel;
   const lifeItem = { bucketId: basketId, itemId, name: p?.title ?? t?.name ?? 'This item' };
+  // An archived basket's item has no actions (Unarchive the basket first).
+  const live = i.mode === 'live';
   const menu: ActionMenuItem[] =
-    t && p
+    t && p && live
       ? [
           { key: 'amount', label: 'Change amount', icon: <Coins size={16} strokeWidth={2} />, onSelect: () => i.plan.openChange(itemId) },
           p.retired
@@ -50,14 +52,15 @@ export function ItemScreen({ basketId, itemId }: { basketId: string; itemId: str
       <ItemLayout
         detail={i.detail}
         panel={p}
-        target={t}
+        target={live ? t : null}
         menu={menu}
-        onPlan={() => i.plan.openPlan(itemId)}
-        onRestore={p?.retired && t ? () => (t.onLine ? void i.plan.restore(itemId) : life.restore(lifeItem)) : null}
+        onPlan={live ? () => i.plan.openPlan(itemId) : undefined}
+        lineHref={i.mode === 'incomeHistory' ? incomeLineHref(itemId) : null}
+        onRestore={live && p?.retired && t ? () => (t.onLine ? void i.plan.restore(itemId) : life.restore(lifeItem)) : null}
         loading={i.loading}
         month={i.month}
-        payHref={i.payHref}
-        onChangeDate={i.payment ? i.openChange : null}
+        payHref={live ? i.payHref : null}
+        onChangeDate={live && i.payment ? i.openChange : null}
       />
       {i.changing && i.payment && <MovePaymentSheet payment={i.payment} to={i.payment.due} pickDate busy={i.busy} error={i.error} onMove={(to, scope) => void i.move(to, scope)} onCancel={i.closeChange} />}
       {sheet && i.plan.sheet && (
@@ -121,6 +124,7 @@ export function ItemLayout({
   month,
   payHref,
   onChangeDate,
+  lineHref = null,
 }: {
   detail: ItemDetail | null;
   /** The item in the month in view, from the basket's month summary. */
@@ -133,6 +137,8 @@ export function ItemLayout({
   month: string;
   payHref: Logic['payHref'];
   onChangeDate: (() => void) | null;
+  /** An archived Income basket's item: its income line, where it is changed. */
+  lineHref?: string | null;
 }) {
   const basketId = d?.basketId ?? p?.basketId ?? null;
   const name = monthName(month);
@@ -155,6 +161,11 @@ export function ItemLayout({
       </header>
       <ScreenState loading={loading} />
       {!loading && !d && !p && <p className={styles.missing}>This item could not be found.</p>}
+      {!loading && lineHref && (
+        <Link href={lineHref} className={styles.monthNote}>
+          {INCOME_HISTORY_NOTE} Open this income line to change it.
+        </Link>
+      )}
       {!loading && p?.notPlanned && (
         <section className={styles.notPlannedCard} aria-label={p.notPlanned}>
           <p>{p.notPlanned}</p>

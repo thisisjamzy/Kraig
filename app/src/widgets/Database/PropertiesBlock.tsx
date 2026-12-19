@@ -41,6 +41,8 @@ export interface Property {
   icon?: ReactNode;
   /** A tooltip for the whole tile. */
   title?: string;
+  /** Opens somewhere else to edit it (a basket's Edit form at this field). */
+  onOpen?: () => void;
   edit?: {
     type: CellType;
     value: FieldValue;
@@ -168,6 +170,8 @@ export function PropertiesGrid({
                     else setEditing({ id: property.id, anchor: e.currentTarget });
                   }}
                 />
+              ) : property.onOpen ? (
+                <button type="button" className={styles.editable} aria-label={`${property.label}: edit`} onClick={property.onOpen} />
               ) : null}
               {body}
               {isEditing && property.edit && (property.edit.type === 'select' || property.edit.type === 'relation') && (

@@ -571,8 +571,8 @@ test('the basket and item pickers open full screen on a phone, clear of the notc
   const form = read('screens/AddTransaction/AddTransactionScreen.tsx');
   // The transaction panel's rows (widgets/TransactionPanel): `long` lists
   // open the full-screen ListSheet on a phone.
-  assert.match(form, /<SelectRow\s+long\s+icon=\{<ShoppingBasket \/>\}\s+label="Basket"/);
-  assert.match(form, /<SelectRow\s+long\s+icon=\{<Target \/>\}\s+label="Budget item"/);
+  assert.match(form, /<SelectRow\s+long\s+icon=\{<ShoppingBasket \/>\}\s+label=\{v\.pickerLabel\}/);
+  assert.match(form, /<SelectRow\s+long\s+icon=\{<Target \/>\}\s+label=\{v\.itemLabel\}/);
   assert.match(read('widgets/TransactionPanel/TransactionPanel.tsx'), /long && !isWide[\s\S]*?<ListSheet/);
   const css = read('widgets/FormFrame/FormFrame.module.css');
   const sheet = css.slice(css.indexOf('.listSheet {'), css.indexOf('}', css.indexOf('.listSheet {')));

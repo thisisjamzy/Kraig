@@ -28,7 +28,7 @@ import { PlanSheet } from '@/src/widgets/PlanSheet/PlanSheet';
 import { useArchiveBasket } from '@/src/widgets/ArchiveBasket/ArchiveBasket';
 import { useItemLife } from '@/src/widgets/ItemLife/ItemLife';
 import { ReceiptSheet } from '@/src/phone/screens/PlanningBucket/ReceiptSheet';
-import type { BasketDetail, BasketOverview } from '@/src/viewmodels/basketDetail';
+import { basketMode, incomeLineHref, INCOME_HISTORY_NOTE, type BasketDetail, type BasketOverview } from '@/src/viewmodels/basketDetail';
 import type { FlowType } from '@/src/shared/budget/flow';
 import styles from '@/src/phone/screens/MoneyDetail/MoneyDetail.module.css';
 
@@ -62,8 +62,16 @@ export function BasketScreen({ basketId }: { basketId: string }) {
   const archive = useArchiveBasket(() => router.replace('/baskets'));
   const editHref = `/baskets/${encodeURIComponent(basketId)}/edit`;
   const basket = b.basket;
-  const menu: ActionMenuItem[] = basket
-    ? [
+  // Archived: Unarchive only; an archived Income basket is read-only history.
+  const mode = basketMode(basket);
+  const live = mode === 'live';
+  const menu: ActionMenuItem[] = !basket
+    ? []
+    : mode === 'incomeHistory'
+      ? []
+      : mode === 'archived'
+        ? [{ key: 'unarchive', label: 'Unarchive', icon: <Undo2 size={16} strokeWidth={2} />, onSelect: () => void a.unarchive() }]
+        : [
         ...(basket.managed ? [] : [{ key: 'add', label: 'Add item', icon: <Plus size={16} strokeWidth={2} />, onSelect: () => router.push(b.addHref) }]),
         { key: 'print', label: 'Print', icon: <Printer size={16} strokeWidth={2} />, onSelect: a.openPrint },
         ...(basket.managed ? [] : [{ key: 'duplicate', label: 'Duplicate', icon: <Copy size={16} strokeWidth={2} />, onSelect: () => void a.duplicate() }]),
@@ -73,8 +81,7 @@ export function BasketScreen({ basketId }: { basketId: string }) {
             ? [{ key: 'unarchive', label: 'Unarchive', icon: <Undo2 size={16} strokeWidth={2} />, onSelect: () => void a.unarchive() }]
             : [{ key: 'archive', label: 'Archive', icon: <Archive size={16} strokeWidth={2} />, divider: true, hint: life.basketLinked ? BASKET_DELETE_REFUSED : undefined, onSelect: () => archive.ask({ id: basketId, name: basket.name }) }]),
         ...(basket.managed || life.basketLinked ? [] : [{ key: 'delete', label: 'Delete', icon: <Trash2 size={16} strokeWidth={2} />, danger: true, onSelect: a.askDelete }]),
-      ]
-    : [];
+      ];
   const sheet = b.plan.sheet && b.plan.sheetTarget;
   return (
     <>
@@ -87,10 +94,13 @@ export function BasketScreen({ basketId }: { basketId: string }) {
         addHref={b.addHref}
         month={b.month}
         onMonth={b.setMonth}
-        editHref={basket ? editHref : undefined}
+        editHref={basket && live ? editHref : undefined}
         menu={menu}
-        onPlanItem={(itemId) => b.plan.openPlan(itemId)}
-        itemEditHref={(itemId) => b.plan.target(itemId)?.editHref ?? null}
+        readOnly={!live}
+        banner={mode === 'incomeHistory' ? INCOME_HISTORY_NOTE : null}
+        itemHref={mode === 'incomeHistory' ? incomeLineHref : undefined}
+        onPlanItem={live ? (itemId) => b.plan.openPlan(itemId) : undefined}
+        itemEditHref={live ? (itemId) => b.plan.target(itemId)?.editHref ?? null : undefined}
       />
       {sheet && b.plan.sheet && (
         <PlanSheet
@@ -138,6 +148,9 @@ export function BasketLayout({
   menu = [],
   onPlanItem,
   itemEditHref,
+  readOnly = false,
+  banner = null,
+  itemHref,
 }: {
   detail: BasketDetail | null;
   /** The basket itself, whatever the month (brief 19 Dec 2026): never a blank page. */
@@ -155,6 +168,12 @@ export function BasketLayout({
   onPlanItem?: (itemId: string) => void;
   /** Swipe right on a row: Edit. */
   itemEditHref?: (itemId: string) => string | null;
+  /** Archived: no Add item. */
+  readOnly?: boolean;
+  /** A note at the top ("Income now lives on income lines."). */
+  banner?: string | null;
+  /** Where an item row opens, when not its item page. */
+  itemHref?: (itemId: string) => string;
 }) {
   const withMonth = (href?: string) => (href ? `${href}?month=${month}` : undefined);
   const items = o?.items ?? [];
@@ -168,11 +187,13 @@ export function BasketLayout({
           <ChevronLeft size={22} strokeWidth={2.25} aria-hidden />
         </Link>
         <h1 className={styles.title}>{title}</h1>
-        {editHref && (
+        {(editHref || menu.length > 0) && (
           <span className={styles.headActions}>
-            <Link href={editHref} className={styles.back} aria-label={`Edit ${title}`}>
-              <Pencil size={18} strokeWidth={2.25} aria-hidden />
-            </Link>
+            {editHref && (
+              <Link href={editHref} className={styles.back} aria-label={`Edit ${title}`}>
+                <Pencil size={18} strokeWidth={2.25} aria-hidden />
+              </Link>
+            )}
             {menu.length > 0 && <ActionMenu items={menu} ariaLabel={`More for ${title}`} triggerIcon={<MoreHorizontal size={20} strokeWidth={2.25} />} triggerClassName={styles.back} />}
           </span>
         )}
@@ -192,6 +213,7 @@ export function BasketLayout({
       )}
       <ScreenState loading={loading} />
       {!loading && !d && !o && <p className={styles.missing}>This basket could not be found.</p>}
+      {!loading && banner && <p className={styles.monthNote}>{banner}</p>}
       {!loading && o && (
         <Link href={o.note.href} className={styles.monthNote} data-tone={o.note.tone}>
           {o.note.text}
@@ -227,7 +249,7 @@ export function BasketLayout({
             <h2>
               {shown ? 'Paid this month' : 'Items'} <span>{shown ? shown.length : items.length}</span>
             </h2>
-            {!shown && (
+            {!shown && !readOnly && (
               <Link href={addHref} className={styles.linkButton}>
                 Add item
               </Link>
@@ -263,7 +285,7 @@ export function BasketLayout({
                       muted={!r.active}
                       // The ring is this month's progress (actual of planned); a dashed one keeps muted rows in line.
                       ring={r.share !== null ? { share: Math.min(1, r.share), tone: r.share >= 1 ? 'good' : 'primary' } : { share: 0, dashed: true }}
-                      href={withMonth(r.href)}
+                      href={itemHref ? itemHref(r.itemId) : withMonth(r.href)}
                       chevron
                     />
                   </SwipeRow>
