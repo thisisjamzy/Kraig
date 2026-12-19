@@ -164,6 +164,8 @@
 
 .pickerCard:active {
   transform: scale(0.985);
+  /* Own press already; skip the global one (19 Dec 2026). */
+  scale: none;
 }
 
 .pickerCard:focus-visible {
@@ -371,6 +373,8 @@ input:focus-visible + .switch {
 
 .primary:active:not(:disabled) {
   transform: scale(0.985);
+  /* Own press already; skip the global one (19 Dec 2026). */
+  scale: none;
 }
 
 .primary:disabled {
@@ -418,6 +422,8 @@ input:focus-visible + .switch {
 
 .tonal:active:not(:disabled) {
   transform: scale(0.985);
+  /* Own press already; skip the global one (19 Dec 2026). */
+  scale: none;
 }
 
 .tonal:disabled {
@@ -599,6 +605,8 @@ input:focus-visible + .switch {
 .sheetCreateCancel:active:not(:disabled),
 .sheetCreateSubmit:active:not(:disabled) {
   transform: scale(0.985);
+  /* Own press already; skip the global one (19 Dec 2026). */
+  scale: none;
 }
 
 /* ---- Time wheel ---- */
@@ -835,6 +843,8 @@ input:focus-visible + .switch {
 
 .colorSwatch:active {
   transform: scale(0.9);
+  /* Own press already; skip the global one (19 Dec 2026). */
+  scale: none;
 }
 
 .colorSwatch:focus-visible {
@@ -950,6 +960,8 @@ input:focus-visible + .switch {
 
 .slotChip:active {
   transform: scale(0.96);
+  /* Own press already; skip the global one (19 Dec 2026). */
+  scale: none;
 }
 
 .slotChip:focus-visible,
@@ -1111,5 +1123,99 @@ input:focus-visible + .switch {
   .valueInput {
     font-size: 16px;
     font-weight: 500;
+  }
+}
+
+/* ==== Motion (19 Dec 2026) ==== */
+
+/* Focus and error rings ease in instead of snapping. */
+.card {
+  transition: box-shadow var(--duration-focus) var(--ease-snap);
+}
+
+.pickerCard {
+  transition:
+    transform var(--duration-press) var(--ease-snap),
+    box-shadow var(--duration-focus) var(--ease-snap);
+}
+
+/* A field turning invalid shakes once. */
+.card[data-invalid] {
+  animation: motion-shake 320ms var(--ease-snap);
+}
+
+/* Segmented control with a sliding pill (SegmentThumb). The pill sits
+   under the labels; the chosen label only changes colour. Segments are
+   flex 1 with a 4px gap inside 4px padding. */
+.segmented[data-thumb] {
+  position: relative;
+  isolation: isolate;
+}
+
+.segmented[data-thumb] .segment {
+  position: relative;
+  z-index: 1;
+}
+
+.segmented[data-thumb] .segment[aria-checked='true'] {
+  background: transparent;
+}
+
+.segmentThumb {
+  position: absolute;
+  z-index: 0;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px - (var(--n) - 1) * 4px) / var(--n));
+  border-radius: 11px;
+  background: var(--tf-accent);
+  transform: translateX(calc(var(--i) * (100% + 4px)));
+  transition:
+    transform var(--duration-spring) var(--spring),
+    opacity var(--duration-hover) var(--ease-snap);
+  pointer-events: none;
+}
+
+.segmentThumb[data-hidden] {
+  opacity: 0;
+}
+
+@media (min-width: 768px) {
+  .page .segmentThumb {
+    border-radius: 6px;
+  }
+}
+
+/* Switches: the knob springs across. */
+.switch::after {
+  transition:
+    transform var(--duration-spring) var(--spring),
+    width var(--duration-press) var(--ease-snap);
+}
+
+.switch {
+  transition: background-color var(--duration-hover) var(--ease-snap);
+}
+
+/* Pressed, the knob stretches a little towards where it will go. */
+.timeToggle:active .switch::after,
+.doneCard:active .switch::after {
+  width: 21px;
+}
+
+.timeToggle:active input:checked + .switch::after,
+.doneCard:active input:checked + .switch::after {
+  transform: translateX(13px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-invalid] {
+    animation: none;
+  }
+
+  .segmentThumb,
+  .switch::after {
+    transition: none;
   }
 }

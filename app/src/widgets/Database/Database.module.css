@@ -2284,3 +2284,33 @@
   border-radius: 20px;
   background: var(--color-bg-sunken);
 }
+
+/* ==== Motion (19 Dec 2026) ==== */
+/* Clickable cards lift 2px on hover and settle back on press. */
+.card {
+  transition:
+    background-color var(--duration-hover) var(--ease-snap),
+    box-shadow var(--duration-hover) var(--ease-snap),
+    translate var(--duration-hover) var(--ease-snap),
+    scale var(--duration-press) var(--ease-snap);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card[data-clickable]:hover {
+    translate: 0 -2px;
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--sg-neutral-900) 8%, transparent);
+  }
+}
+
+.card[data-clickable]:active {
+  translate: none;
+  scale: 0.985;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-clickable]:hover,
+  .card[data-clickable]:active {
+    translate: none;
+    scale: none;
+  }
+}

@@ -8,6 +8,7 @@
 // toast is never parked for the next page.
 
 import { useEffect, useState } from 'react';
+import { usePresence } from '@/src/shared/hooks/usePresence';
 import styles from './Toast.module.css';
 
 const KEY = 'dreda.toast';
@@ -66,21 +67,24 @@ export function ToastHost() {
     };
   }, []);
 
+  // The last toast stays for its exit (fade and drop) once it is hidden.
+  const { shown, exiting } = usePresence(toast);
+
   return (
     <div className={styles.region} role="status" aria-live="polite">
-      {toast && (
-        <div key={toast.message} className={styles.toast} data-action={toast.action ? true : undefined}>
-          <span>{toast.message}</span>
-          {toast.action && (
+      {shown && (
+        <div key={shown.message} className={styles.toast} data-action={shown.action ? true : undefined} data-exiting={exiting || undefined}>
+          <span>{shown.message}</span>
+          {shown.action && !exiting && (
             <button
               type="button"
               className={styles.action}
               onClick={() => {
-                toast.action!.onClick();
+                shown.action!.onClick();
                 setToast(null);
               }}
             >
-              {toast.action.label}
+              {shown.action.label}
             </button>
           )}
         </div>

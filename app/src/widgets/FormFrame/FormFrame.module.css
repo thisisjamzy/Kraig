@@ -715,3 +715,80 @@ textarea.input {
     font-weight: 600;
   }
 }
+
+/* ==== Motion (19 Dec 2026) ==== */
+
+/* The save button: lifts a touch on hover, presses on tap. Its label
+   cross-fades into Saving with the spinner, then Saved, where the check
+   bounces in. The button is full width, so its size never changes. */
+.primary {
+  transition:
+    background-color var(--duration-hover) var(--ease-snap),
+    box-shadow var(--duration-hover) var(--ease-snap),
+    opacity var(--duration-hover) var(--ease-snap),
+    scale var(--duration-press) var(--ease-snap),
+    translate var(--duration-hover) var(--ease-snap);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* Colour on hover stays the design's own (--color-brand-hover above);
+     this only adds the lift. */
+  .primary:hover:not(:disabled) {
+    translate: 0 -1px;
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--color-brand-default, var(--color-brand)) 28%, transparent);
+  }
+
+  .primary[data-tone='danger']:hover:not(:disabled) {
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--sg-destructive) 28%, transparent);
+  }
+
+  .primary:active:not(:disabled) {
+    translate: none;
+    box-shadow: none;
+  }
+}
+
+.phaseContent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  animation: phaseIn 180ms var(--ease-snap);
+}
+
+/* The resting label is there from the start: no entrance. */
+.phaseContent[data-phase-idle] {
+  animation: none;
+}
+
+.savedCheck {
+  animation: motion-pop var(--duration-spring) var(--spring);
+}
+
+@keyframes phaseIn {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+/* Error lines open in place: the row grows from nothing, so what is
+   below slides down instead of jumping. */
+.reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: motion-reveal 200ms var(--ease-snap);
+}
+
+.reveal > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phaseContent,
+  .savedCheck,
+  .reveal {
+    animation: none;
+  }
+}

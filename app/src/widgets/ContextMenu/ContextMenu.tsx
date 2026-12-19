@@ -11,6 +11,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
+import { useExitThen } from '@/src/shared/hooks/usePresence';
 import styles from './ContextMenu.module.css';
 
 export interface ContextMenuItem {
@@ -42,6 +43,9 @@ export function ContextMenu({ at, items, label, onClose }: { at: MenuPoint; item
   useEffect(() => {
     close.current = onClose;
   });
+  // Escape fades it out. A click outside closes it at once: that click may
+  // be opening another row's menu, which a delayed close would shut.
+  const { exiting, close: dismiss } = useExitThen(onClose);
 
   // Kept on screen: flipped left or up when it would run off.
   useLayoutEffect(() => {
@@ -63,7 +67,7 @@ export function ContextMenu({ at, items, label, onClose }: { at: MenuPoint; item
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        close.current();
+        dismiss();
         return;
       }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
@@ -88,7 +92,7 @@ export function ContextMenu({ at, items, label, onClose }: { at: MenuPoint; item
       window.removeEventListener('scroll', away, true);
       window.removeEventListener('blur', away);
     };
-  }, []);
+  }, [dismiss]);
 
   // Destructive items last, after a separator.
   const plain = items.filter((i) => !i.danger);
@@ -115,7 +119,7 @@ export function ContextMenu({ at, items, label, onClose }: { at: MenuPoint; item
   };
 
   return createPortal(
-    <div ref={ref} className={styles.menu} role="menu" aria-label={label} style={{ left: at.x, top: at.y }} onContextMenu={(e) => e.preventDefault()}>
+    <div ref={ref} className={styles.menu} role="menu" aria-label={label} data-exiting={exiting || undefined} style={{ left: at.x, top: at.y }} onContextMenu={(e) => e.preventDefault()}>
       {plain.map(row)}
       {plain.length > 0 && danger.length > 0 && <div className={styles.separator} role="separator" />}
       {danger.map(row)}

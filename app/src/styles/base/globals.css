@@ -48,6 +48,18 @@
   --duration-press: 160ms;
   --duration-popover: 150ms;
   --duration-morph: 250ms;
+
+  /* Microinteractions (19 Dec 2026). Hover and focus use the snap curve at
+     150 to 200ms; state changes (indicators, switches, check marks) use
+     --spring, a spring with stiffness 400 and damping 25 sampled into
+     linear() (8% overshoot, settles in about 480ms). */
+  --ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-hover: 160ms;
+  --duration-focus: 180ms;
+  --duration-exit: 140ms;
+  --spring: linear(0, 0.071, 0.234, 0.431, 0.623, 0.787, 0.913, 1, 1.052, 1.076, 1.081, 1.073, 1.059, 1.043, 1.028, 1.015, 1.005, 0.999, 0.995, 0.994, 0.994, 0.994, 0.996, 0.997, 1);
+  --duration-spring: 480ms;
+  --stagger-step: 40ms;
 }
 
 /* The Dreda design system (Design-System/Dreda.figcraft, generated into
@@ -507,5 +519,126 @@ body {
 
   body *:not([data-receipt-print], [data-receipt-print] *):where([style*='color: #fff'], [style*='color: white'], [style*='color: rgb(255, 255, 255)']) {
     color: #111827 !important;
+  }
+}
+
+/* ==== Microinteractions (19 Dec 2026) ====
+   Zero specificity (:where), so any CSS module that sets its own
+   transition, scale or animation still wins. Inline links are untouched:
+   transforms do not apply to inline boxes. Add data-no-press to opt an
+   element out of the press (rows you drag, for example). */
+:where(button, [role='button'], [role='tab'], [role='radio'], [role='switch'], [role='menuitem'], a[href], summary) {
+  transition:
+    background-color var(--duration-hover) var(--ease-snap),
+    color var(--duration-hover) var(--ease-snap),
+    border-color var(--duration-hover) var(--ease-snap),
+    box-shadow var(--duration-hover) var(--ease-snap),
+    opacity var(--duration-hover) var(--ease-snap),
+    scale var(--duration-press) var(--ease-snap),
+    translate var(--duration-hover) var(--ease-snap);
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, [role='button'], [role='tab'], [role='radio'], [role='switch'], [role='menuitem'], a[href], summary):where(:active:not(:disabled, [aria-disabled='true'], [data-no-press])) {
+  scale: 0.97;
+}
+
+/* Focus rings grow out from the edge instead of snapping on. */
+:where(button, [role='button'], [role='tab'], [role='radio'], [role='switch'], [role='menuitem'], a[href], summary, input, select, textarea):focus-visible {
+  animation: motion-focus-ring var(--duration-focus) var(--ease-snap);
+}
+
+@keyframes motion-focus-ring {
+  from {
+    outline-offset: 0;
+    outline-color: transparent;
+  }
+}
+
+/* Tappable cards: add data-lift to lift 2px on hover (pointer devices). */
+@media (hover: hover) and (pointer: fine) {
+  :where([data-lift]):hover:not(:disabled) {
+    translate: 0 -2px;
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--sg-neutral-900) 10%, transparent);
+  }
+}
+
+/* Lists: data-motion='stagger' on the list fades its rows in one after
+   another, 40ms apart (the first 12; later rows come with the 12th). */
+:where([data-motion='stagger']) > * {
+  animation: motion-item-in 220ms var(--ease-snap) backwards;
+}
+:where([data-motion='stagger']) > :nth-child(2) { animation-delay: calc(var(--stagger-step) * 1); }
+:where([data-motion='stagger']) > :nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
+:where([data-motion='stagger']) > :nth-child(4) { animation-delay: calc(var(--stagger-step) * 3); }
+:where([data-motion='stagger']) > :nth-child(5) { animation-delay: calc(var(--stagger-step) * 4); }
+:where([data-motion='stagger']) > :nth-child(6) { animation-delay: calc(var(--stagger-step) * 5); }
+:where([data-motion='stagger']) > :nth-child(7) { animation-delay: calc(var(--stagger-step) * 6); }
+:where([data-motion='stagger']) > :nth-child(8) { animation-delay: calc(var(--stagger-step) * 7); }
+:where([data-motion='stagger']) > :nth-child(9) { animation-delay: calc(var(--stagger-step) * 8); }
+:where([data-motion='stagger']) > :nth-child(10) { animation-delay: calc(var(--stagger-step) * 9); }
+:where([data-motion='stagger']) > :nth-child(11) { animation-delay: calc(var(--stagger-step) * 10); }
+:where([data-motion='stagger']) > :nth-child(n + 12) { animation-delay: calc(var(--stagger-step) * 11); }
+
+/* Shared keyframes, used by the widgets. */
+@keyframes motion-item-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@keyframes motion-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-shake {
+  0% { translate: -6px 0; }
+  25% { translate: 6px 0; }
+  50% { translate: -4px 0; }
+  75% { translate: 4px 0; }
+  100% { translate: 0 0; }
+}
+
+/* An error line opening: its row grows from 0 so nothing below jumps. */
+@keyframes motion-reveal {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+@keyframes motion-pop {
+  0% {
+    scale: 0.4;
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+}
+
+/* Reduced motion: no movement anywhere. Colour changes still happen, at
+   once. Spinners keep their own still fallback. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  :where(button, [role='button'], [role='tab'], [role='radio'], [role='switch'], [role='menuitem'], a[href], summary):active {
+    scale: none;
+  }
+
+  :where([data-lift]):hover {
+    translate: none;
   }
 }

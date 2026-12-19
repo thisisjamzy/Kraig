@@ -12,8 +12,13 @@
   border-radius: 8px;
   background: var(--color-bg-surface);
   box-shadow: var(--shadow-popover);
-  animation: appear var(--duration-popover, 150ms) var(--ease-out, ease-out);
+  animation: appear var(--duration-popover, 150ms) var(--ease-snap, ease-out);
   transform-origin: top left;
+}
+
+.menu[data-exiting] {
+  animation: motion-fade-out var(--duration-exit) var(--ease-snap) forwards;
+  pointer-events: none;
 }
 
 @keyframes appear {
@@ -55,6 +60,8 @@
 .item:focus-visible {
   outline: none;
   background: var(--color-bg-hover);
+  /* The keyboard highlight moves like the pointer one, no ring. */
+  animation: none;
 }
 
 .item[data-danger] {

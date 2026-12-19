@@ -19,7 +19,7 @@
 // full-width primary button named verb plus object, disabled until valid.
 // No corner checkmark buttons.
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { ArrowLeft, Check, ChevronDown, Maximize2, X } from 'lucide-react';
@@ -29,6 +29,7 @@ import { FormPeekContext, useFormPeek, type FormPeekState } from '@/src/shared/n
 import { searchGroups } from '@/src/shared/budget/pickerGroups';
 import { ListPopover } from './ListPopover';
 import cf from '@/src/widgets/CardForm/CardForm.module.css';
+import { SegmentThumb } from '@/src/widgets/CardForm/SegmentThumb';
 import styles from './FormFrame.module.css';
 
 // ---------------------------------------------------------------------------
@@ -116,8 +117,24 @@ export function FormFrame({
     void submitState.run(onSubmit).catch(() => undefined);
   }
 
+  // The button keeps its resting width while it says Saving and Saved, so
+  // a shorter or longer label never makes it jump (wide screens size it to
+  // its label).
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const idleWidth = useRef<number | null>(null);
+  const busyOrDone = saving || phase === 'saved';
+  useLayoutEffect(() => {
+    if (!busyOrDone && buttonRef.current) idleWidth.current = buttonRef.current.offsetWidth;
+  });
+  useLayoutEffect(() => {
+    const el = buttonRef.current;
+    if (!el) return;
+    el.style.width = busyOrDone && idleWidth.current ? `${idleWidth.current}px` : '';
+  }, [busyOrDone]);
+
   const button = primary && (
     <button
+      ref={buttonRef}
       type="submit"
       className={styles.primary}
       data-tone={primary.tone}
@@ -125,18 +142,22 @@ export function FormFrame({
       aria-busy={saving || undefined}
       disabled={Boolean(primary.disabled || saving || phase === 'saved')}
     >
+      {/* Keyed by phase so each label cross-fades in; the button's width
+          never changes (full width), so nothing around it moves. */}
       {saving ? (
-        <>
+        <span key="saving" className={styles.phaseContent}>
           <span className={styles.spinner} aria-hidden />
           {primary.busyLabel ?? 'Saving…'}
-        </>
+        </span>
       ) : phase === 'saved' ? (
-        <>
-          <Check size={18} strokeWidth={2.5} aria-hidden />
+        <span key="saved" className={styles.phaseContent}>
+          <Check className={styles.savedCheck} size={18} strokeWidth={2.5} aria-hidden />
           {primary.doneLabel ?? 'Saved'}
-        </>
+        </span>
       ) : (
-        primary.label
+        <span key="idle" className={styles.phaseContent} data-phase-idle>
+          {primary.label}
+        </span>
       )}
     </button>
   );
@@ -145,9 +166,11 @@ export function FormFrame({
       <div className={styles.cards}>{children}</div>
       {impact && <ImpactCard>{impact}</ImpactCard>}
       {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
+        <div className={styles.reveal}>
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        </div>
       )}
     </>
   );
@@ -290,7 +313,11 @@ export function FieldCard({ label, error, children, className }: { label: string
     <label className={`${cf.card} ${className ?? ''}`} data-invalid={error ? '' : undefined}>
       <span className={cf.label}>{label}</span>
       {children}
-      {error && <span className={styles.fieldError}>{error}</span>}
+      {error && (
+          <span className={styles.reveal}>
+            <span className={styles.fieldError}>{error}</span>
+          </span>
+        )}
     </label>
   );
 }
@@ -317,7 +344,11 @@ export function PickerField({
         <span className={cf.value} data-placeholder={placeholder || undefined}>
           {children}
         </span>
-        {error && <span className={styles.fieldError}>{error}</span>}
+        {error && (
+          <span className={styles.reveal}>
+            <span className={styles.fieldError}>{error}</span>
+          </span>
+        )}
       </span>
       <ChevronDown size={22} strokeWidth={1.5} className={cf.chevron} aria-hidden />
     </button>
@@ -369,7 +400,11 @@ export function SelectField({
         <span className={cf.value} data-placeholder={chosen ? undefined : ''}>
           {chosen ? chosen.label : (placeholder ?? 'Choose')}
         </span>
-        {error && <span className={styles.fieldError}>{error}</span>}
+        {error && (
+          <span className={styles.reveal}>
+            <span className={styles.fieldError}>{error}</span>
+          </span>
+        )}
       </span>
       <ChevronDown size={22} strokeWidth={1.5} className={cf.chevron} aria-hidden />
       <select className={styles.nativeSelect} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
@@ -426,7 +461,11 @@ export function ListSelectField(props: Parameters<typeof SelectField>[0]) {
           <span className={cf.value} data-placeholder={chosen ? undefined : ''}>
             {chosen ? chosen.label : (placeholder ?? 'Choose')}
           </span>
-          {error && <span className={styles.fieldError}>{error}</span>}
+          {error && (
+          <span className={styles.reveal}>
+            <span className={styles.fieldError}>{error}</span>
+          </span>
+        )}
         </span>
         <ChevronDown size={22} strokeWidth={1.5} className={cf.chevron} aria-hidden />
       </button>
@@ -554,7 +593,8 @@ export function SegmentedField<T extends string>({
   return (
     <div className={cf.card}>
       <span className={cf.label}>{label}</span>
-      <div className={cf.segmented} role="radiogroup" aria-label={label}>
+      <div className={cf.segmented} role="radiogroup" aria-label={label} data-thumb>
+        <SegmentThumb index={options.findIndex((option) => option.value === value)} count={options.length} />
         {options.map((option) => (
           <button key={option.value} type="button" role="radio" aria-checked={option.value === value} className={cf.segment} onClick={() => onChange(option.value)}>
             {option.label}

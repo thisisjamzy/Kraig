@@ -97,3 +97,30 @@
   font-weight: 400;
   white-space: normal;
 }
+
+/* ==== Motion (19 Dec 2026) ==== */
+.popover {
+  animation: actionMenuIn var(--duration-popover) var(--ease-snap);
+}
+
+.popover[data-exiting] {
+  animation: motion-fade-out var(--duration-exit) var(--ease-snap) forwards;
+  pointer-events: none;
+}
+
+.trigger:hover {
+  background: var(--color-bg-hover, var(--color-surface));
+}
+
+@keyframes actionMenuIn {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .popover {
+    animation: none;
+  }
+}

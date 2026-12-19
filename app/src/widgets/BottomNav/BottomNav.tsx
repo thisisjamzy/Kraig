@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, PieChart, SlidersHorizontal, Clock, Menu } from 'lucide-react';
@@ -40,9 +40,19 @@ export function BottomNav() {
     return null;
   }
 
+  // One highlight that glides to the current tab (the CSS stand-in for
+  // Framer Motion's layoutId); hidden on pages with no tab of their own.
+  const activeIndex = NAV_ITEMS.findIndex(({ href }) => pathname === href || pathname?.startsWith(`${href}/`));
+
   return (
     <nav className={styles.bar} aria-label="Primary">
       <div className={styles.pill}>
+        <span
+          className={styles.thumb}
+          data-hidden={activeIndex < 0 || undefined}
+          style={{ '--i': Math.max(activeIndex, 0) } as CSSProperties}
+          aria-hidden
+        />
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const isActive = pathname === href || pathname?.startsWith(`${href}/`);
           return (

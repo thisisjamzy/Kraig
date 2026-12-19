@@ -682,3 +682,79 @@
   background: var(--label-grey-bg);
   color: var(--label-grey-fg);
 }
+
+/* ==== Motion (19 Dec 2026): tab highlights glide (shared/hooks/useGlide) ====
+   Once measured (data-glide), the selected tab stops painting its own
+   pill or underline and the list draws one that slides. */
+.listTabs,
+.pageTabs {
+  position: relative;
+  isolation: isolate;
+}
+
+.listTab,
+.pageTab {
+  position: relative;
+  z-index: 1;
+}
+
+.listTabs[data-glide]::before,
+.pageTabs[data-glide]::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  width: var(--glide-w);
+  transform: translateX(var(--glide-x));
+  transition:
+    transform var(--duration-spring) var(--spring),
+    width var(--duration-spring) var(--spring);
+  pointer-events: none;
+}
+
+.listTabs[data-glide='placing']::before,
+.pageTabs[data-glide='placing']::after {
+  transition: none;
+}
+
+/* Phone list tabs: the tinted pill. */
+.listTabs[data-variant='phone'][data-glide]::before {
+  top: 50%;
+  height: 34px;
+  margin-top: -17px;
+  border-radius: var(--radius-full);
+  background: var(--color-tonal);
+}
+.listTabs[data-variant='phone'][data-glide] .listTab[aria-selected='true'] {
+  background: transparent;
+}
+
+/* Web list tabs: the white pill on grey. */
+.listTabs[data-variant='web'][data-glide]::before {
+  top: 4px;
+  bottom: 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-hairline);
+}
+.listTabs[data-variant='web'][data-glide] .listTab[aria-selected='true'] {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Page tabs: the 2px underline. */
+.pageTabs[data-glide]::after {
+  bottom: -1px;
+  height: 2px;
+  background: var(--color-brand-default);
+}
+.pageTabs[data-glide] .pageTab[aria-selected='true']::after {
+  content: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listTabs[data-glide]::before,
+  .pageTabs[data-glide]::after {
+    transition: none;
+  }
+}
