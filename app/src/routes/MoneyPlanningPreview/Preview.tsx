@@ -31,7 +31,7 @@ import { BasketForm } from '@/src/phone/screens/Basket/BasketForm';
 import { MovePaymentSheet } from '@/src/widgets/MovePayment/MovePaymentSheet';
 import { PaymentsCalendar } from '@/src/phone/screens/Payments/PaymentsCalendar';
 import type { MonthPayment } from '@/src/logic/planning/usePaymentsTab';
-import { basketDetail, itemDetail } from '@/src/viewmodels/basketDetail';
+import { basketDetail, basketOverview, itemDetail } from '@/src/viewmodels/basketDetail';
 import { chargeHint, forecastCharge, moveDetail, resolutionAmount, resolutionChoices } from '@/src/viewmodels/moveDetail';
 import { IncomeLineLayout } from '@/src/phone/screens/IncomeLine/IncomeLineScreen';
 import { IncomeLineForm } from '@/src/phone/screens/IncomeLine/IncomeLineForm';
@@ -156,7 +156,34 @@ const sampleBalance = (id: string) => SAMPLE_WALLETS[id]?.balance ?? null;
 
 function SampleBasket({ view }: { view: 'items' | 'activity' }) {
   const detail = basketDetail(sampleCtx(), 'bills', sampleBalance);
-  return <BasketLayout detail={detail} loading={false} view={view} onView={() => undefined} addHref="/budget/item/new?basket=bills" month="2026-12" />;
+  // An item retired before December still shows, muted (brief 19 Dec 2026).
+  const overview = basketOverview({
+    basket: { id: 'bills', name: 'Bills', type: 'Expense', kind: 'Fixed', notes: 'Paid on the first working day.' },
+    month: '2026-12',
+    lines: { planned: 520_000, actual: 312_000, count: 3 },
+    offPlan: { amount: 0, count: 0 },
+    otherItems: [{ id: 'gym', name: 'Gym', amount: 15_000, retired: true }],
+    fundingName: 'Salary',
+    fmt: formatMoney,
+  });
+  return <BasketLayout detail={detail} overview={overview} loading={false} view={view} onView={() => undefined} addHref="/budget/item/new?basket=bills" month="2026-12" />;
+}
+
+/** A basket with nothing planned in December but money recorded against it: never a blank page. */
+function SampleBasketNotPlanned() {
+  const overview = basketOverview({
+    basket: { id: 'car', name: 'Car', type: 'Expense', kind: 'Variable' },
+    month: '2026-12',
+    lines: { planned: 0, actual: 0, count: 0 },
+    offPlan: { amount: 12_000, count: 2 },
+    otherItems: [
+      { id: 'fuel', name: 'Fuel', amount: 40_000, retired: false },
+      { id: 'service', name: 'Service', amount: 60_000, retired: false },
+    ],
+    fundingName: null,
+    fmt: formatMoney,
+  });
+  return <BasketLayout detail={null} overview={overview} loading={false} view="items" onView={() => undefined} addHref="/budget/item/new?basket=car" month="2026-12" />;
 }
 
 function SampleItem({ ask }: { ask?: boolean }) {
@@ -197,6 +224,7 @@ export function MoneyPlanningPreview({ screen }: { screen: string }) {
   if (screen.startsWith('web-')) return <SampleWebBudget area={screen.slice(4) as BudgetArea} />;
   if (screen === 'basket') return <SampleBasket view="items" />;
   if (screen === 'basket-activity') return <SampleBasket view="activity" />;
+  if (screen === 'basket-not-planned') return <SampleBasketNotPlanned />;
   if (screen === 'item') return <SampleItem />;
   if (screen === 'move-ask') return <SampleItem ask />;
   if (screen === 'item-new') return <ItemForm />;

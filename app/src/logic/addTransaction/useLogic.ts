@@ -22,7 +22,8 @@ import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
 import { usePaidFromIncome } from './usePaidFromIncome';
 import { basketItemFormFields, recordHint } from '@/src/shared/budget/itemKinds';
 import { itemMonthKey, itemOccurrence } from '@/src/shared/budget/monthBudget';
-import { notPlannedNote } from '@/src/shared/hooks/useBucketItemOptions';
+import { basketNotPlannedNote, categoryNotPlannedNote, notPlannedNote, plannedGroups } from '@/src/shared/budget/pickerGroups';
+import { isRetiredBy } from '@/src/shared/budget/itemLife';
 import { markPlannedDebtReceived } from '@/src/shared/firestore/plannedDebt';
 import { TRANSFER_CATEGORIES } from '@/src/viewmodels/categories';
 import { isSavingsAccount } from '@/src/viewmodels/wallets';
@@ -475,13 +476,13 @@ export function useLogic() {
   const bucketTypeById = useMemo(() => new Map(activeBuckets.map((bucket) => [bucket.id, bucket.type ?? 'Expense'])), [activeBuckets]);
   // One option per ITEM, never a copy per month (brief 2 Dec 2026): the
   // user picks the item and the date decides which month it counts
-  // towards. Listed when planned in the month of the date (active then,
-  // itemLife.ts; a one-time basket only in its own month), through
-  // itemOccurrence. The chosen item stays chosen when the date moves to a
-  // month it isn't planned in (`planned: false`), with a note, never a
-  // block: it then counts as unplanned. An item stays offered after its
-  // payments reach what was planned (another payment just goes over);
-  // only a basket closed for that month, or archived, takes it away.
+  // towards. Every item of every basket that isn't archived is offered,
+  // whatever the month (brief 19 Dec 2026): `planned` (active in the month
+  // of the date, itemLife.ts, through itemOccurrence; a one-time basket
+  // only in its own month; not closed for that month) only sorts it into
+  // "Planned for <Month>" or "Not planned for <Month>". One not planned
+  // still saves, linked, with a note, and counts as unplanned spending in
+  // its basket for that month.
   const linkableBucketItems = useMemo(() => {
     // A Transfer bucket's items (categoryId = a TRANSFER_CATEGORIES kind)
     // are only offered for a transfer; every other bucket's only for its
@@ -513,6 +514,8 @@ export function useLogic() {
           goalId: item.goalId,
           /** Planned in the month of the date. */
           planned: Boolean(occurrence),
+          /** Retired by the month of the date: tagged, still offered. */
+          retired: isRetiredBy(item, dateMonthKey),
           bucketName: bucketNameById.get(item.goalId) ?? 'Basket',
           name: item.name,
           // Display currency: an item may be in its own (24 USD).
@@ -527,11 +530,6 @@ export function useLogic() {
       })
       .sort((a, b) => a.bucketName.localeCompare(b.bucketName) || a.name.localeCompare(b.name));
   }, [type, itemsByBucket, fetchedCategories, bucketById, bucketNameById, bucketKindById, bucketTypeById, dateMonthKey, ctx]);
-  // What the picker lists: the planned items, and the chosen one whatever its month.
-  const pickableBucketItems = useMemo(
-    () => linkableBucketItems.filter((item) => item.planned || item.id === linkedBucketItemId),
-    [linkableBucketItems, linkedBucketItemId]
-  );
   const linkedBucketItem = linkableBucketItems.find((item) => item.id === linkedBucketItemId) ?? null;
   // A linked Expense/Income/Savings item is settled as a direct write against
   // its own accountId (see handleConfirm below) even when savingsMode still
@@ -560,12 +558,21 @@ export function useLogic() {
     setLinkedBucketItemId('');
   }
 
-  // Basket, then item.
-  const basketOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const item of pickableBucketItems) if (!seen.has(item.goalId)) seen.set(item.goalId, bucketNameById.get(item.goalId) ?? 'Basket');
-    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
-  }, [pickableBucketItems, bucketNameById]);
+  // Basket, then item. Every basket that isn't archived (archived ones live
+  // in Settings > Archived baskets) and holds an item of this type, since a
+  // transaction links through an item: planned in the month of the date
+  // first, then the rest.
+  const pickerBaskets = useMemo(() => {
+    const ids = new Set(linkableBucketItems.map((item) => item.goalId));
+    return [...ids]
+      .map((id) => ({ id, name: bucketNameById.get(id) ?? 'Basket', planned: linkableBucketItems.some((item) => item.goalId === id && item.planned) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [linkableBucketItems, bucketNameById]);
+  const basketOptions = useMemo(() => pickerBaskets.map((basket) => ({ value: basket.id, label: basket.name })), [pickerBaskets]);
+  const basketGroups = useMemo(
+    () => plannedGroups(pickerBaskets, dateMonthKey, (basket) => basket.planned, (basket) => ({ value: basket.id, label: basket.name })),
+    [pickerBaskets, dateMonthKey]
+  );
   // ---- Templates (owner, 23 Nov 2026) ----
   // The picker opens in the form itself: choosing one fills the form and
   // sets the date to today; the user changes anything, then records.
@@ -575,7 +582,8 @@ export function useLogic() {
   // A template's basket item, linked once this type's items are listed
   // (adjusted during render, as the default wallet above).
   if (pendingTemplateItem) {
-    const match = linkableBucketItems.find((entry) => entry.itemId === pendingTemplateItem && entry.planned);
+    // Whatever the month: one not planned then is recorded as unplanned, with the note.
+    const match = linkableBucketItems.find((entry) => entry.itemId === pendingTemplateItem);
     if (match) {
       setPendingTemplateItem(null);
       selectLinkedBucketItem(match.id);
@@ -638,13 +646,23 @@ export function useLogic() {
     if (!current || current.goalId !== id) {
       setLinkedBucketItemIdState('');
       // The only item in the basket is the obvious pick (amount still empty).
-      const inBasket = linkableBucketItems.filter((entry) => entry.goalId === id && entry.planned);
+      const inBasket = linkableBucketItems.filter((entry) => entry.goalId === id);
       if (inBasket.length === 1) selectLinkedBucketItem(inBasket[0].id);
     }
   }
-  const itemOptions = pickableBucketItems.filter((entry) => entry.goalId === basketChoice).map((entry) => ({ value: entry.id, label: entry.name }));
+  const itemsInBasket = linkableBucketItems.filter((entry) => entry.goalId === basketChoice);
+  const itemOptions = itemsInBasket.map((entry) => ({ value: entry.id, label: entry.name, ...(entry.retired ? { tag: 'Retired' } : {}) }));
+  // Planned for the month of the date first; the date only re-sorts them, never clears the choice.
+  const itemGroups = plannedGroups(itemsInBasket, dateMonthKey, (entry) => entry.planned, (entry) => ({ value: entry.id, label: entry.name, ...(entry.retired ? { tag: 'Retired' } : {}) }));
   // The chosen item isn't planned in the month of the date: say so, never block.
-  const linkedItemNote = linkedBucketItem && !linkedBucketItem.planned ? notPlannedNote(linkedBucketItem.name, dateMonthKey) : null;
+  const chosenBasket = pickerBaskets.find((basket) => basket.id === basketChoice) ?? null;
+  const linkedItemNote = linkedBucketItem
+    ? linkedBucketItem.planned
+      ? null
+      : notPlannedNote(linkedBucketItem.name, dateMonthKey, linkedBucketItem.bucketName)
+    : chosenBasket && !chosenBasket.planned
+      ? basketNotPlannedNote(chosenBasket.name, dateMonthKey)
+      : null;
 
   // "New basket" (basketChoice 'new'): the basket isn't in the list, so it
   // is made right here with one item for this entry (this date, this
@@ -767,16 +785,27 @@ export function useLogic() {
   const recordingUnplanned = !isSavingsMoved && !linkedBucketItemId && (showUnplanned || basketChoice === 'unsure' || !hasBudgetedCategories);
   // Shown list: this month's budgeted categories, or every one when unplanned.
   const categoryOptions = isSavingsMoved ? [] : recordingUnplanned ? categoriesForType : budgetedCategoriesForType;
-  /** The picker (widgets/CategoryPicker): every category of the type, this
-   * month's planned ones first. One with no budget this month, or one just
-   * added there, records the transaction as unplanned (owner, 25 Nov 2026). */
+  /** The picker (widgets/CategoryPicker, and the transfer type list): every
+   * category of the type, "Planned for <Month>" first. One with no budget in
+   * the month of the date, or one just added there, records the transaction
+   * as unplanned, switched on here, never first by hand (owner, 25 Nov and
+   * 19 Dec 2026). */
   function pickCategory(id: string) {
     chooseCategory(id);
-    if (!isTransfer && !budgetedCategoryIds.has(id)) {
+    if (!budgetedCategoryIds.has(id)) {
       setShowUnplanned(true);
       setBasketChoice('unsure');
     }
   }
+  // Every transfer type, planned for the month of the date first (brief 19 Dec 2026).
+  const transferKindGroups = isTransferLike
+    ? plannedGroups(categoriesForType, dateMonthKey, (option) => budgetedCategoryIds.has(option.id), (option) => ({ value: option.id, label: option.name }))
+    : [];
+  // The same note as the basket pickers, for a category with nothing planned that month.
+  const categoryNote =
+    !isSavingsMoved && !linkedBucketItem && category && !budgetedCategoryIds.has(category) && !(basketChoice && basketChoice !== 'unsure' && basketChoice !== 'new')
+      ? categoryNotPlannedNote(categoryName, dateMonthKey)
+      : null;
   function setUnplanned(on: boolean) {
     setShowUnplanned(on);
     if (on) {
@@ -831,14 +860,13 @@ export function useLogic() {
   function chooseDate(iso: string) {
     setDateValue(iso);
     setExplainsUnjustifiedBalance(null);
-    // Don't silently keep an out-of-budget selection across a date change —
-    // clear it and send the user back to re-pick, same as if they'd never
-    // chosen one. Unplanned mode is exempt: it opted out of the budget
-    // filter entirely.
+    // A date change never clears the choice (brief 19 Dec 2026): a category
+    // with nothing planned in the new month is kept and recorded as
+    // unplanned, with the note, as if it had been picked that way.
     const [isoYear, isoMonth] = iso.split('-').map(Number);
     if (!linkedBucketItemId && !recordingUnplanned && category && !categoryBudgetedFor(category, isoYear, isoMonth)) {
-      setCategory('');
-      setStep((current) => (current === 'details' || current === 'review' ? 'category' : current));
+      setShowUnplanned(true);
+      setBasketChoice('unsure');
     }
   }
 
@@ -1138,9 +1166,11 @@ export function useLogic() {
     linkableBucketItems,
     linkedBucketItem,
     basketOptions,
+    basketGroups,
     basketChoice,
     chooseBasket,
     itemOptions,
+    itemGroups,
     linkedItemNote,
     canCreateBasket,
     newBasketCategories: categoriesForType,
@@ -1183,6 +1213,10 @@ export function useLogic() {
     /** Every category of the type, for the picker (planned ones marked). */
     allCategories: categoriesForType,
     plannedCategoryIds: budgetedCategoryIds,
+    /** yyyy-MM of the date, for the category picker's group labels. */
+    dateMonthKey,
+    transferKindGroups,
+    categoryNote,
     /** The money type a category added from the picker gets (none for transfers). */
     categoryKind: isTransfer ? null : (CATEGORY_TYPE[type] ?? null),
     pickCategory,

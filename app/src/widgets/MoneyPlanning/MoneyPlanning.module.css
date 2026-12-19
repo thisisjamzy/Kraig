@@ -286,6 +286,10 @@ a.row {
   color: var(--color-text-primary);
 }
 
+.rowAmount[data-muted] {
+  color: var(--color-text-tertiary);
+}
+
 .rowCaption {
   font-size: 12px;
   color: var(--color-text-secondary);

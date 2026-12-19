@@ -105,9 +105,10 @@ export function EditTransactionScreen({ transactionId }: { transactionId: string
                 label="Budget item"
                 value={v.bucketItemKey}
                 onChange={v.setBucketItemKey}
-                groups={groupedItemOptions(v.bucketItemOptions)}
+                groups={[...groupedItemOptions(v.bucketItemOptions, v.dateValue), { label: '', options: [{ value: '', label: s.bucketItemNone }] }]}
                 display={v.bucketItemOptions.find((o) => o.key === v.bucketItemKey)?.label}
                 placeholder={s.bucketItemNone}
+                searchable
               />
             )}
             {v.bucketItemNote && <RowNote>{v.bucketItemNote}</RowNote>}

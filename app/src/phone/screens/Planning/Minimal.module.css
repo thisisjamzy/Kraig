@@ -144,6 +144,11 @@
   color: var(--p-red);
 }
 
+/* Not planned this month (brief 19 Dec 2026): listed, never hidden. */
+.line[data-tone='quiet'] {
+  color: var(--color-text-tertiary);
+}
+
 .side {
   flex: none;
   display: flex;

@@ -4,6 +4,7 @@
 // a spec grid (when, what, which wallet, which bucket item and month), the
 // note, and "Assign to bucket" for a transaction not tied to one yet.
 
+import { Fragment } from 'react';
 import { timeWords } from '@/src/viewmodels/transactionTime';
 import Link from 'next/link';
 import { ArrowDownLeft, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, LayoutGrid, ListChecks, Pencil, Tag, Wallet } from 'lucide-react';
@@ -129,20 +130,25 @@ export function TransactionDetailsScreen({ id, transfer = false, assign = false 
               </div>
               {t.picking &&
                 (t.options.length === 0 ? (
-                  <p className={p.empty}>No basket item in this category around this month. Add one to a basket first.</p>
+                  <p className={p.empty}>No basket item in this category yet. Add one to a basket first.</p>
                 ) : (
                   <div className={styles.options} role="radiogroup" aria-label="Basket item">
-                    {t.options.map((o) => (
-                      <button
-                        key={o.key}
-                        type="button"
-                        role="radio"
-                        aria-checked={o.key === t.currentKey}
-                        disabled={t.busy}
-                        onClick={() => t.assignTo(o.link)}
-                      >
-                        {o.label}
-                      </button>
+                    {t.optionSections.map((section) => (
+                      <Fragment key={section.label}>
+                        {section.label && <p className={styles.optionsLabel}>{section.label}</p>}
+                        {section.options.map((o) => (
+                        <button
+                          key={o.key}
+                          type="button"
+                          role="radio"
+                          aria-checked={o.key === t.currentKey}
+                          disabled={t.busy}
+                          onClick={() => t.assignTo(o.link)}
+                        >
+                          {o.label}
+                        </button>
+                        ))}
+                      </Fragment>
                     ))}
                     {t.link && (
                       <button type="button" className={styles.unlink} disabled={t.busy} onClick={() => t.assignTo(null)}>

@@ -19,13 +19,15 @@
 // full-width primary button named verb plus object, disabled until valid.
 // No corner checkmark buttons.
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { ArrowLeft, Check, ChevronDown, Maximize2, X } from 'lucide-react';
 import { useLayout } from '@/src/shared/hooks/useLayout';
 import { useSubmitState } from '@/src/shared/hooks/useSubmitState';
 import { FormPeekContext, useFormPeek, type FormPeekState } from '@/src/shared/navigation/formPeekContext';
+import { searchGroups } from '@/src/shared/budget/pickerGroups';
+import { ListPopover } from './ListPopover';
 import cf from '@/src/widgets/CardForm/CardForm.module.css';
 import styles from './FormFrame.module.css';
 
@@ -325,6 +327,13 @@ export function PickerField({
 export interface SelectOption {
   value: string;
   label: string;
+  /** A small tag beside the label ("Retired"). */
+  tag?: string;
+}
+
+/** An option's text in the platform's own select, which can't style a tag. */
+export function optionText(o: SelectOption): string {
+  return o.tag ? `${o.label} · ${o.tag}` : o.label;
 }
 
 /**
@@ -348,6 +357,8 @@ export function SelectField({
   /** Shown (light grey) while nothing is chosen; also the empty option. */
   placeholder?: string;
   error?: string | null;
+  /** ListSelectField only: a search box over every group (a popover on tablet and web, the full-screen list on a phone). */
+  searchable?: boolean;
 }) {
   const all = [...options, ...(groups ?? []).flatMap((g) => g.options)];
   const chosen = all.find((o) => o.value === value);
@@ -365,7 +376,7 @@ export function SelectField({
         {placeholder !== undefined && <option value="">{placeholder}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
-            {o.label}
+            {optionText(o)}
           </option>
         ))}
         {(groups ?? []).map((g) =>
@@ -373,7 +384,7 @@ export function SelectField({
             <optgroup key={g.label} label={g.label}>
               {g.options.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {optionText(o)}
                 </option>
               ))}
             </optgroup>
@@ -393,13 +404,23 @@ export function SelectField({
 export function ListSelectField(props: Parameters<typeof SelectField>[0]) {
   const { isWide } = useLayout();
   const [open, setOpen] = useState(false);
-  if (isWide) return <SelectField {...props} />;
-  const { label, value, onChange, options = [], groups, placeholder, error } = props;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // Searchable on tablet and web: a popover anchored to the field (a select can't search).
+  if (isWide && !props.searchable) return <SelectField {...props} />;
+  const { label, value, onChange, options = [], groups, placeholder, error, searchable } = props;
   const all = [...options, ...(groups ?? []).flatMap((g) => g.options)];
   const chosen = all.find((o) => o.value === value);
   return (
     <>
-      <button type="button" className={`${cf.card} ${cf.pickerCard} ${styles.listTrigger}`} data-invalid={error ? '' : undefined} onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`${cf.card} ${cf.pickerCard} ${styles.listTrigger}`}
+        data-invalid={error ? '' : undefined}
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+      >
         <span className={cf.pickerText}>
           <span className={cf.label}>{label}</span>
           <span className={cf.value} data-placeholder={chosen ? undefined : ''}>
@@ -409,7 +430,12 @@ export function ListSelectField(props: Parameters<typeof SelectField>[0]) {
         </span>
         <ChevronDown size={22} strokeWidth={1.5} className={cf.chevron} aria-hidden />
       </button>
-      {open && <ListSheet label={label} value={value} options={options} groups={groups} onPick={onChange} onClose={() => setOpen(false)} />}
+      {open &&
+        (isWide ? (
+          <ListPopover anchor={triggerRef.current} label={label} value={value} groups={[{ label: '', options }, ...(groups ?? [])]} onPick={onChange} onClose={() => setOpen(false)} />
+        ) : (
+          <ListSheet label={label} value={value} options={options} groups={groups} searchable={searchable} onPick={onChange} onClose={() => setOpen(false)} />
+        ))}
     </>
   );
 }
@@ -424,6 +450,7 @@ export function ListSheet({
   value,
   options = [],
   groups,
+  searchable = false,
   onPick,
   onClose,
 }: {
@@ -431,9 +458,12 @@ export function ListSheet({
   value: string;
   options?: SelectOption[];
   groups?: { label: string; options: SelectOption[] }[];
+  /** A search box over every group (a basket, a basket item). */
+  searchable?: boolean;
   onPick: (next: string) => void;
   onClose: () => void;
 }) {
+  const [search, setSearch] = useState('');
   useEffect(() => {
     const before = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -444,7 +474,7 @@ export function ListSheet({
       window.removeEventListener('keydown', onKey);
     };
   }, [onClose]);
-  const sections = [{ label: '', options }, ...(groups ?? [])].filter((g) => g.options.length);
+  const sections = searchGroups([{ label: '', options }, ...(groups ?? [])], search).filter((g) => g.options.length);
   return createPortal(
     <div className={styles.listSheet} role="dialog" aria-modal="true" aria-label={label}>
       <div className={styles.listHead}>
@@ -453,9 +483,15 @@ export function ListSheet({
           <X size={20} strokeWidth={2} />
         </button>
       </div>
+      {searchable && (
+        <div className={styles.listSearch}>
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" aria-label={`Search ${label.toLowerCase()}`} autoFocus />
+        </div>
+      )}
       <div className={styles.listBody}>
-        {sections.map((section) => (
-          <div key={section.label || 'options'} className={styles.listGroup}>
+        {sections.length === 0 && search.trim() && <p className={styles.listEmpty}>Nothing matches &quot;{search.trim()}&quot;.</p>}
+        {sections.map((section, index) => (
+          <div key={`${index}-${section.label}`} className={styles.listGroup}>
             {section.label && <p className={styles.listGroupLabel}>{section.label}</p>}
             {section.options.map((o) => (
               <button
@@ -468,7 +504,10 @@ export function ListSheet({
                   onClose();
                 }}
               >
-                <span>{o.label}</span>
+                <span className={styles.listOptionText}>
+                  <span>{o.label}</span>
+                  {o.tag && <span className={styles.listTag}>{o.tag}</span>}
+                </span>
                 {o.value === value && <Check size={18} strokeWidth={2.25} aria-hidden />}
               </button>
             ))}

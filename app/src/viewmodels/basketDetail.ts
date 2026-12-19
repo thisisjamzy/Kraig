@@ -5,6 +5,8 @@
 import { andList, itemMoveState, moveHref, receivedByLine, type PageContext, type PageRow } from './budgetPages';
 import { ringShare, wholePercent } from './budgetCard';
 import type { MonthItem } from './moneyMonth';
+import { basketMonthNote, type BasketMonthNote } from './basketMonthNote';
+import type { FlowType } from '@/src/shared/budget/flow';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const short = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
@@ -180,5 +182,74 @@ export function itemDetail(ctx: PageContext, basketId: string, itemId: string, b
     itemId,
     left: st.left,
     paid: st.state === 'paid',
+  };
+}
+
+// ---- The basket itself, whatever the month (brief 19 Dec 2026, Task 2) ----
+
+export interface BasketFact {
+  label: string;
+  value: string;
+}
+
+/** An item with no line in the month in view: its usual plan, muted. */
+export interface OffMonthRow {
+  key: string;
+  name: string;
+  detail: string;
+  amount: number;
+  href: string;
+}
+
+export interface BasketOverview {
+  id: string;
+  title: string;
+  note: BasketMonthNote;
+  facts: BasketFact[];
+  /** Every item not active in the month (not started, retired, another month's). */
+  otherItems: OffMonthRow[];
+}
+
+const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * The parts of a basket's page that never depend on the month having a
+ * plan: its name, kind, Fixed or Variable, funding source and notes, the
+ * month summary note, and its items with nothing planned that month. A
+ * basket page is never blank.
+ */
+export function basketOverview(input: {
+  basket: { id: string; name: string; type?: FlowType | null; kind?: 'Fixed' | 'Variable' | null; notes?: string | null; description?: string | null };
+  month: string;
+  /** Its planned lines this month: planned, recorded against them, and how many records. */
+  lines: { planned: number; actual: number; count: number };
+  offPlan: { amount: number; count: number };
+  /** Items with no line this month, with their usual plan in display money. */
+  otherItems: { id: string; name: string; amount: number; retired: boolean }[];
+  fundingName: string | null;
+  fmt: (amount: number) => string;
+}): BasketOverview {
+  const { basket, month, lines, offPlan, fmt } = input;
+  const type = (basket.type ?? 'Expense') as FlowType;
+  const monthName = MONTH_LONG[Number(month.slice(5, 7)) - 1] ?? month;
+  const facts: BasketFact[] = [
+    { label: 'Kind', value: `${type === 'Transfer' ? 'Transfer' : type} basket` },
+    { label: 'Fixed or Variable', value: basket.kind ?? 'Variable' },
+    { label: 'Funded by', value: input.fundingName ?? 'Not set' },
+  ];
+  const notes = (basket.notes || basket.description || '').trim();
+  if (notes) facts.push({ label: 'Notes', value: notes });
+  return {
+    id: basket.id,
+    title: basket.name,
+    note: basketMonthNote({ basketId: basket.id, month, type, planned: lines.planned, actual: lines.actual, plannedCount: lines.count, offPlan, fmt }),
+    facts,
+    otherItems: input.otherItems.map((i) => ({
+      key: i.id,
+      name: i.name,
+      detail: i.retired ? 'Retired' : `Not planned for ${monthName}`,
+      amount: i.amount,
+      href: `/budget/item/${encodeURIComponent(basket.id)}/${encodeURIComponent(i.id)}`,
+    })),
   };
 }

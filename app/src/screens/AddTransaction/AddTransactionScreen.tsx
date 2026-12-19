@@ -196,8 +196,9 @@ export function AddTransactionScreen() {
                 label="Basket"
                 value={v.basketChoice}
                 onChange={v.chooseBasket}
-                options={[...v.basketOptions, ...(v.canCreateBasket ? [{ value: 'new', label: '+ New basket' }] : []), { value: 'unsure', label: 'Not sure yet' }]}
+                groups={[...v.basketGroups, { label: '', options: [...(v.canCreateBasket ? [{ value: 'new', label: '+ New basket' }] : []), { value: 'unsure', label: 'Not sure yet' }] }]}
                 placeholder="Choose a basket"
+                searchable
               />
             )}
             {showBasket && v.basketChoice && v.basketChoice !== 'unsure' && v.basketChoice !== 'new' && (
@@ -207,8 +208,9 @@ export function AddTransactionScreen() {
                 label="Budget item"
                 value={v.linkedBucketItem?.id ?? ''}
                 onChange={(id) => (id ? v.selectLinkedBucketItem(id) : v.clearLinkedBucketItem())}
-                options={v.itemOptions}
+                groups={v.itemGroups}
                 placeholder="Choose an item"
+                searchable
               />
             )}
             {v.linkedItemNote && <RowNote>{v.linkedItemNote}</RowNote>}
@@ -235,19 +237,21 @@ export function AddTransactionScreen() {
                 onChange={v.pickCategory}
                 categories={v.allCategories}
                 planned={v.plannedCategoryIds}
+                month={v.dateMonthKey}
                 kind={v.categoryKind}
               />
             )}
-            {showCategory && !v.linkedBucketItem && v.isTransferLike && v.categoriesForType.length > 0 && (
+            {showCategory && !v.linkedBucketItem && v.isTransferLike && v.allCategories.length > 0 && (
               <SelectRow
                 icon={<Tag />}
-                label={v.isTransferLike ? 'Transfer type' : 'Category'}
+                label="Transfer type"
                 value={v.category}
-                onChange={v.setCategory}
-                options={v.categoriesForType.map((c) => ({ value: c.id, label: c.name }))}
+                onChange={v.pickCategory}
+                groups={v.transferKindGroups}
                 placeholder="Choose one"
               />
             )}
+            {showCategory && v.categoryNote && <RowNote>{v.categoryNote}</RowNote>}
             {showCategory && !v.linkedBucketItem && v.hasBudgetedCategories && (
               <ToggleRow
                 label={t.recordUnplannedCta}

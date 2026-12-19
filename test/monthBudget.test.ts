@@ -463,3 +463,30 @@ test('a bucket with the salary and the bills totals only the bills', () => {
   assert.equal(group.remaining, 0);
   assert.equal(budget.plannedIncome, 2000);
 });
+
+// Brief 19 Dec 2026: a basket is never hidden by the month. Spending linked
+// to an item with no line that month still counts, as unplanned spending in
+// its basket; moved to a month where the item is planned, it counts as planned.
+test('spending against an item not planned that month is unplanned spending in its basket', () => {
+  const fuel = item('fuel', { activeFrom: '2026-10' });
+  const spent = tx('t1', 120, { bucketItem: { bucketId: 'b1', itemId: 'fuel' } });
+  const sep = buildMonthBudget(base({ itemsByBucket: { b1: [fuel] }, transactions: [spent] }));
+  assert.equal(sep.itemsByKey.get('fuel@2026-09'), undefined);
+  assert.deepEqual(sep.offPlanByBasket.b1, { amount: 120, count: 1, transactionIds: ['t1'], transferIds: [] });
+  assert.equal(sep.flows.unplannedSpent, 120);
+  assert.equal(sep.unplannedTotal, 120);
+
+  const moved = tx('t1', 120, { month: '2026-10', bucketItem: { bucketId: 'b1', itemId: 'fuel' } });
+  const oct = buildMonthBudget(base({ month: '2026-10', itemsByBucket: { b1: [fuel] }, transactions: [moved] }));
+  assert.equal(oct.itemsByKey.get('fuel@2026-10')!.actual, 120);
+  assert.equal(oct.offPlanByBasket.b1, undefined);
+  assert.equal(oct.flows.unplannedSpent, 0);
+});
+
+test('a retired item: spending after it retired is unplanned in its basket', () => {
+  const gym = item('gym', { retiredAfter: '2026-08' });
+  const spent = tx('t1', 30, { bucketItem: { bucketId: 'b1', itemId: 'gym' } });
+  const sep = buildMonthBudget(base({ itemsByBucket: { b1: [gym] }, transactions: [spent] }));
+  assert.equal(sep.offPlanByBasket.b1.amount, 30);
+  assert.equal(sep.flows.unplannedSpent, 30);
+});

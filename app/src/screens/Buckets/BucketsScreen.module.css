@@ -75,3 +75,8 @@
   color: var(--color-link);
   font-weight: 600;
 }
+
+/* A basket with no plan this month: listed, never hidden or greyed (brief 19 Dec 2026). */
+.notPlanned {
+  color: var(--color-text-tertiary);
+}

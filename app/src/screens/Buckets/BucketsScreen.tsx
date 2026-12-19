@@ -36,7 +36,7 @@ import { Archive } from 'lucide-react';
 // Kept here for the screens that already import it from this file.
 export { formatAmount } from '@/src/viewmodels/format';
 
-const STATUSES = ['On track', 'Expected', 'Paid', 'Received', 'Saved', 'Moved', 'Overdue', 'Missed', 'Late', 'Over plan', 'Leftover', 'Nothing this month'];
+const STATUSES = ['On track', 'Expected', 'Paid', 'Received', 'Saved', 'Moved', 'Overdue', 'Missed', 'Late', 'Over plan', 'Leftover', 'Not planned this month'];
 
 function bucketColumns(type: FlowType, month: string): ColumnDef<BucketRow>[] {
   const actual = type === 'Income' ? 'Received' : type === 'Savings' ? 'Saved' : type === 'Transfer' ? 'Moved' : 'Spent';
@@ -58,7 +58,6 @@ function bucketColumns(type: FlowType, month: string): ColumnDef<BucketRow>[] {
             <span className={styles.nameText}>
               <span className={styles.nameTitle}>
                 {r.name}
-                {r.archived ? ' (archived)' : ''}
               </span>
               <span className={styles.nameSub}>
                 {r.itemCount} {r.itemCount === 1 ? 'item' : 'items'}
@@ -92,12 +91,16 @@ function bucketColumns(type: FlowType, month: string): ColumnDef<BucketRow>[] {
       width: 200,
       onCard: true,
       noQuery: true,
-      value: (r) => `${formatAmountValue(r.actual)} of ${formatAmountValue(r.planned)}`,
-      render: (r) => (
-        <span className={styles.figure}>
-          {formatAmountValue(r.actual)} <span>of {formatAmountValue(r.planned)}</span>
-        </span>
-      ),
+      value: (r) => (r.planned > 0 ? `${formatAmountValue(r.actual)} of ${formatAmountValue(r.planned)} this month` : 'Not planned this month'),
+      // Every basket is listed; one with no plan this month says so, quietly (brief 19 Dec 2026).
+      render: (r) =>
+        r.planned > 0 ? (
+          <span className={styles.figure}>
+            {formatAmountValue(r.actual)} <span>of {formatAmountValue(r.planned)} this month</span>
+          </span>
+        ) : (
+          <span className={styles.notPlanned}>Not planned this month</span>
+        ),
     },
     { id: 'planned', label: type === 'Income' ? 'Expected' : 'Planned', type: 'currency', width: 130, value: (r) => r.planned, calc: 'sum', hidden: true },
     { id: 'actual', label: actual, type: 'currency', width: 130, value: (r) => r.actual, calc: 'sum', hidden: true, tone: (r) => (type !== 'Income' && r.actual > r.planned + 0.5 ? 'bad' : undefined) },
@@ -205,7 +208,9 @@ export function BucketsScreen() {
             )}
             <Database<BucketRow>
               key={v.flow}
-              id={`buckets.${v.flow.toLowerCase()}`}
+              // v2 (brief 19 Dec 2026): views saved before then are not restored, so no old
+              // filter (a status like "Nothing this month", a month) hides a basket on opening.
+              id={`buckets.v2.${v.flow.toLowerCase()}`}
               label={`${FLOW_LABEL[v.flow]} baskets`}
               noun={['basket', 'baskets']}
               tabs={tabs}

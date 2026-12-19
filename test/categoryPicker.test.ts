@@ -21,3 +21,14 @@ test('the search narrows every group; nothing planned is one plain list', () => 
   assert.deepEqual(categoryGroups(cats, new Set(), '').map((g) => g.label), ['']);
   assert.deepEqual(categoryGroups(cats, null, 'zzz'), []);
 });
+
+test('with the month of the date, the groups name it (brief 19 Dec 2026)', () => {
+  const year = new Date().getFullYear();
+  const groups = categoryGroups(cats, new Set(['r']), '', `${year}-12`);
+  assert.deepEqual(groups.map((g) => [g.label, g.options.map((o) => o.id)]), [
+    ['Planned for December', ['r']],
+    ['Not planned for December', ['f', 'g']],
+  ]);
+  // Nothing planned: every category is still listed, under "Not planned".
+  assert.deepEqual(categoryGroups(cats, new Set(), '', `${year}-12`).map((g) => [g.label, g.options.length]), [['Not planned for December', 3]]);
+});

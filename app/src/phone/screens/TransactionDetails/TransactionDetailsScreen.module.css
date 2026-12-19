@@ -240,3 +240,13 @@
   background: var(--color-bg-surface);
   color: var(--color-text-primary);
 }
+
+/* "Planned for December", "Not planned for December" over the assign list. */
+.optionsLabel {
+  margin: 8px 0 2px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}

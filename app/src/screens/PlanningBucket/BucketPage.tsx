@@ -59,6 +59,10 @@ import { CloseBucketSheet } from './CloseBucketSheet';
 import { ReceiptPanel } from './ReceiptPanel';
 import { basketItemColumns, statusGroup } from './itemColumns';
 import styles from './BucketPage.module.css';
+import { MonthNoteBar, OffMonthItems } from './OffMonth';
+import { basketOverview } from '@/src/viewmodels/basketDetail';
+import { isRetiredBy, planFor } from '@/src/shared/budget/itemLife';
+import { itemCurrencyOf, toDisplay } from '@/src/shared/firestore/currency';
 import { useFormLink } from '@/src/shared/navigation/useFormLink';
 
 type BucketLogic = ReturnType<typeof useBucketLogic>;
@@ -157,6 +161,34 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
   const templates = useMemo(() => new Map(b.templates.map((t) => [t.id, t])), [b.templates]);
   const today = useMemo(() => new Date(), []);
 
+  // The basket itself, whatever the month (brief 19 Dec 2026): the month
+  // note under the heading, and every item, those with no line this month
+  // listed after this month's own.
+  const overview = useMemo(() => {
+    if (!bucket) return null;
+    const data = b.data;
+    const inMonth = new Set(lines.map((l) => l.itemId));
+    const lineList = data.budget.items.filter((i) => i.bucketId === bucketId);
+    const otherItems = (data.itemsByBucket[bucketId] ?? [])
+      .filter((item) => !inMonth.has(item.id) && !lineList.some((l) => l.itemId === item.id))
+      .sort((x, y) => Number(isRetiredBy(x, b.month)) - Number(isRetiredBy(y, b.month)) || x.name.localeCompare(y.name))
+      .map((item) => ({ id: item.id, name: item.name, amount: toDisplay(data.ctx, planFor(item, b.month).amount, itemCurrencyOf(item, bucket, data.ctx.base)), retired: isRetiredBy(item, b.month) }));
+    const fundingName = bucket.fundingLineId ? (data.incomeLines.find((l) => l.id === bucket.fundingLineId)?.name ?? null) : null;
+    return basketOverview({
+      basket: bucket,
+      month: b.month,
+      lines: {
+        planned: lineList.reduce((s, i) => s + i.planned, 0),
+        actual: lineList.reduce((s, i) => s + i.actual, 0),
+        count: lineList.reduce((s, i) => s + i.transactionIds.length + i.transferIds.length, 0),
+      },
+      offPlan: data.budget.offPlanByBasket[bucketId] ?? { amount: 0, count: 0 },
+      otherItems,
+      fundingName,
+      fmt: (n) => `${formatAmountValue(n)} ${b.currency}`,
+    });
+  }, [bucket, b.data, b.month, b.currency, lines, bucketId]);
+
   if (!bucket) return null;
   const planned = lines.reduce((s, l) => s + l.available, 0);
   const actual = lines.reduce((s, l) => s + l.actual, 0);
@@ -253,6 +285,8 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
               },
               { id: 'automation', label: 'Automation', display: lines.length ? `${automated.length} of ${lines.length} ${lines.length === 1 ? 'item' : 'items'}` : 'No items' },
               { id: 'type', label: 'Type', display: FLOW_LABEL[type] },
+              { id: 'kind', label: 'Fixed or Variable', display: bucket.kind ?? 'Variable' },
+              { id: 'funding', label: 'Funded by', display: overview?.facts.find((f) => f.label === 'Funded by')?.value ?? null },
               { id: 'created', label: 'Created', display: created ? created.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null },
               { id: 'mix', label: 'Items mix', display: mix },
               { id: 'priority', label: 'Highest priority', display: highest },
@@ -262,6 +296,8 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
         <TopBarControls>
           <MonthPicker value={b.month} onChange={b.setMonth} allTime={{ active: b.allTime, onPick: () => b.setAllTime(true) }} />
         </TopBarControls>
+
+        {!b.allTime && overview && <MonthNoteBar note={overview.note} />}
 
         {!b.allTime && (
           <section className={styles.strip} aria-label="This month">
@@ -366,10 +402,20 @@ export function BucketPage({ bucketId, b }: { bucketId: string; b: BucketLogic }
                     ...(type !== 'Income' ? [{ id: 'paid', label: 'Mark paid', run: (rows: LineRow[]) => v.bulkMarkPaid(rows) }] : []),
                     { id: 'skip', label: `Delete from ${monthTitle(b.month).split(' ')[0]}`, danger: true, run: (rows: LineRow[]) => v.bulkSkip(rows) },
                   ]}
-                  emptyText={`Nothing planned in this basket for ${monthTitle(b.month)}.`}
+                  emptyText={
+                    overview?.otherItems.length
+                      ? `Nothing planned in this basket for ${monthTitle(b.month)}. Its items are listed below.`
+                      : `No items in this basket yet.`
+                  }
                 />
               </div>
             </Block>
+
+            {overview && overview.otherItems.length > 0 && (
+              <Block title={`Not planned for ${monthTitle(b.month).split(' ')[0]}`}>
+                <OffMonthItems rows={overview.otherItems} month={b.month} money={(n) => `${formatAmountValue(n)} ${b.currency}`} />
+              </Block>
+            )}
 
             {/* Transfers this basket needs this month (brief "funding and planned debt", 2.3). */}
             {type !== 'Income' && <BasketTransfers month={b.month} itemIds={new Set(lines.map((l) => l.itemId))} currency={b.currency} />}

@@ -8,7 +8,7 @@ import { useLogic } from '@/src/logic/editTransfer/useLogic';
 import { groupedItemOptions } from '@/src/shared/hooks/useBucketItemOptions';
 import { useStrings } from '@/src/strings/useStrings';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
-import { FieldCard, FieldRow, FormFrame, MoreOptions, SelectField, formFrameStyles as ff } from '@/src/widgets/FormFrame/FormFrame';
+import { FieldCard, FieldRow, FormFrame, ListSelectField, MoreOptions, SelectField, formFrameStyles as ff } from '@/src/widgets/FormFrame/FormFrame';
 import styles from './EditTransferScreen.module.css';
 
 export function EditTransferScreen({ transferId }: { transferId: string }) {
@@ -141,12 +141,13 @@ export function EditTransferScreen({ transferId }: { transferId: string }) {
               <span className={ff.hint}>{strings.editTransfer.chargesHint}</span>
             </FieldCard>
             {(bucketItemOptions.length > 0 || bucketItemKey) && (
-              <SelectField
+              <ListSelectField
                 label={strings.editTransaction.bucketItemLabel}
                 value={bucketItemKey}
                 onChange={setBucketItemKey}
-                groups={groupedItemOptions(bucketItemOptions)}
+                groups={[...groupedItemOptions(bucketItemOptions, dateValue), { label: '', options: [{ value: '', label: strings.editTransaction.bucketItemNone }] }]}
                 placeholder={strings.editTransaction.bucketItemNone}
+                searchable
               />
             )}
             {bucketItemNote && <p className={ff.hint}>{bucketItemNote}</p>}
