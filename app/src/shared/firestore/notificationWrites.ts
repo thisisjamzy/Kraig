@@ -13,9 +13,22 @@ import { toStored } from './storedDates';
 import type { NotificationWrite } from '@/src/shared/notifications/reconcile';
 import type { NotificationPrefs, NotificationType, PlanSnapshot } from '@/src/shared/notifications/types';
 
+/**
+ * Off (owner, 20 Dec 2026): the app creates, updates, resolves and deletes
+ * no notifications. Two open copies that computed different figures rewrote
+ * the same notification without end, which can use up the daily Firestore
+ * write quota. While this is off the layout does not mount the notifications
+ * runner or the plan snapshot worker that feeds it. Before turning it back
+ * on, let one copy write at a time and limit how often each one is written.
+ * What the household does to an existing notification (read, snooze,
+ * archive) and its settings still save.
+ */
+export const NOTIFICATION_WRITES_ENABLED: boolean = false;
+
 const BATCH = 400;
 
 export async function applyNotificationWrites(uid: string, writes: NotificationWrite[]): Promise<void> {
+  if (!NOTIFICATION_WRITES_ENABLED) return;
   const db = getFirebaseFirestore();
   for (let i = 0; i < writes.length; i += BATCH) {
     const batch = writeBatch(db);
