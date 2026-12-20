@@ -5,7 +5,7 @@
 // frames show (test/budgetPages.test.ts). Screens only lay it out.
 
 import { ringShare, splitParts, wholePercent, type SplitPart } from './budgetCard';
-import type { MoneyMonth, MoneyMonthInput, MonthItem } from './moneyMonth';
+import { DEBT_PLANS_BASKET, REPAYMENTS_BASKET, type BorrowedLoan, type MoneyMonth, type MoneyMonthInput, type MonthItem } from './moneyMonth';
 import type { PairMove } from './plans/plannedTransfers';
 import type { IncomeLineKind } from '@/src/shared/firestore/types';
 
@@ -44,6 +44,8 @@ export interface PageCallout {
 export interface BudgetPageView {
   title: string;
   card: PageCard;
+  /** Overview: what really came in and where it went (reportCard). */
+  report?: PageCard;
   list: { title: string; count: string; link: { label: string; href: string } | null; rows: PageRow[]; total: number };
   callout: PageCallout | null;
   /** Savings: the wallets the goals live in. */
@@ -55,6 +57,8 @@ export interface PageContext {
   month: MoneyMonth;
   fmt: (n: number) => string;
   walletName: (id: string) => string;
+  /** Money the month's balance checks could not explain (useMonthUnaccounted). */
+  unaccounted?: number;
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -145,39 +149,98 @@ export function itemMoveState(input: MoneyMonthInput, month: MoneyMonth): Map<st
   return out;
 }
 
+/** Where an expense row opens: its basket item, or its debt. */
+export const itemHref = (i: MonthItem) => (i.debtId ? `/debts/${i.debtId}` : `/budget/item/${i.basketId}/${i.id}`);
+
+/** Every repayment in one group, whether its line is in the managed basket or on the debt. */
+export const basketGroup = (basketId: string) => (basketId === DEBT_PLANS_BASKET ? REPAYMENTS_BASKET : basketId);
+
 // ---------------------------------------------------------------- overview
+
+/** "985,000 income and 200,000 borrowed", or just the income. */
+function sources(income: number, borrowed: number, fmt: (n: number) => string): string {
+  return borrowed > 0.004 ? `${fmt(income)} income and ${fmt(borrowed)} borrowed` : `${fmt(income)} income`;
+}
+
+/**
+ * The month as it happened (owner, 20 Dec 2026): everything that came in,
+ * and how much was spent, moved to savings, not accounted for, and left.
+ */
+export function reportCard(ctx: PageContext): PageCard {
+  const { fmt } = ctx;
+  const s = ctx.month.soFar;
+  const unaccounted = r2(ctx.unaccounted ?? 0);
+  const out = r2(s.spent + s.saved + unaccounted);
+  const left = r2(s.cameIn + s.fromSavings - out);
+  const saved = s.fromSavings > 0.004 ? ` ${fmt(s.fromSavings)} was taken from savings.` : '';
+  return {
+    label: `Came in for ${monthName(ctx.input.month)}`,
+    pill: `${wholePercent(out, s.cameIn + s.fromSavings)}% used`,
+    figure: s.cameIn,
+    line: `${sources(s.income, s.borrowed, fmt)}. ${left < -0.004 ? `${fmt(-left)} more went out than came in.` : `${fmt(left)} is left.`}${saved}`,
+    parts: splitParts(
+      [
+        { key: 'spent', name: 'Spent', amount: s.spent },
+        { key: 'saved', name: 'Savings', amount: s.saved },
+        { key: 'unaccounted', name: 'Unaccounted', amount: unaccounted },
+      ],
+      { key: 'left', name: 'Left', amount: left }
+    ),
+    stats: [
+      { label: 'Spent', value: s.spent },
+      { label: 'To savings', value: s.saved },
+      { label: 'Unaccounted', value: unaccounted },
+    ],
+  };
+}
+
+/** The plan for the month: what is coming in, borrowed money included, against what it has to pay for. */
+export function planCard(ctx: PageContext): PageCard {
+  const { month: mm, fmt } = ctx;
+  const { comingIn, income, spending, saving, left } = mm.plan;
+  const short = left < -0.004;
+  const parts = splitParts(
+    [
+      { key: 'spending', name: 'Spending', amount: spending },
+      { key: 'savings', name: 'Savings', amount: saving },
+    ],
+    { key: 'left', name: 'Not planned', amount: left }
+  ).map((p) => (p.key === 'left' ? { ...p, tone: 3 as const } : p));
+  return {
+    label: short ? `Short in ${monthName(ctx.input.month)}` : `Not planned yet in ${monthName(ctx.input.month)}`,
+    pill: `${wholePercent(r2(spending + saving), comingIn)}% planned`,
+    figure: Math.abs(left),
+    line: `${sources(income, mm.borrowed.total, fmt)} coming in. ${fmt(r2(spending + saving))} ${short ? 'is needed.' : 'already has a job.'}`,
+    parts,
+    stats: [
+      { label: 'Paid so far', value: mm.expenses.paid },
+      { label: 'Next 7 days', value: mm.expenses.next7Days },
+      { label: 'Still to move', value: mm.transfers.toGo },
+    ],
+  };
+}
+
+/** Income's figures with borrowed money beside them, for every page that shows the area's total. */
+export function incomeFigures(mm: MoneyMonth): { total: number; received: number; toCome: number } {
+  const total = mm.plan.comingIn;
+  const received = r2(mm.soFar.income + mm.borrowed.arrived + mm.borrowed.earlier);
+  return { total, received, toCome: r2(Math.max(0, total - received)) };
+}
 
 export function overviewPage(ctx: PageContext, walletType: (id: string) => string | null = () => null): BudgetPageView {
   const { month: mm, fmt } = ctx;
-  const name = monthName(ctx.input.month);
-  const parts = splitParts(
-    [
-      { key: 'spending', name: 'Spending', amount: mm.expenses.planned },
-      { key: 'savings', name: 'Savings', amount: mm.savings.plannedThisMonth },
-    ],
-    { key: 'left', name: 'Not planned', amount: mm.income.notPlanned }
-  ).map((p) => (p.key === 'left' ? { ...p, tone: 3 as const } : p));
+  const inc = incomeFigures(mm);
   const goalNames = mm.savings.goals.map((g) => g.name);
   const rows: PageRow[] = [
     { key: 'expenses', name: 'Expenses', detail: `${fmt(mm.expenses.paid)} paid, ${fmt(mm.expenses.toGo)} to go`, amount: mm.expenses.planned, caption: `${mm.expenses.percent}% paid`, captionTone: 'muted', ring: { share: ringShare(mm.expenses.paid, mm.expenses.planned), tone: 'primary' }, href: '/budget/expenses' },
-    { key: 'income', name: 'Income', detail: `${fmt(mm.income.received)} received, ${fmt(mm.income.toCome)} to come`, amount: mm.income.expected, caption: `${mm.income.percent}% received`, captionTone: 'muted', ring: { share: ringShare(mm.income.received, mm.income.expected), tone: 'primary' }, href: '/budget/income' },
+    { key: 'income', name: 'Income', detail: mm.borrowed.total > 0.004 ? `${fmt(mm.borrowed.total)} of it borrowed` : `${fmt(inc.received)} received, ${fmt(inc.toCome)} to come`, amount: inc.total, caption: `${wholePercent(inc.received, inc.total)}% received`, captionTone: 'muted', ring: { share: ringShare(inc.received, inc.total), tone: 'primary' }, href: '/budget/income' },
     { key: 'savings', name: 'Savings', detail: goalNames.length ? andList(goalNames) : 'No goals yet', amount: mm.savings.saved, caption: `of ${fmt(mm.savings.target)}`, captionTone: 'muted', ring: { share: ringShare(mm.savings.saved, mm.savings.target), tone: 'primary' }, href: '/budget/savings' },
     { key: 'transfers', name: 'Transfers', detail: `${fmt(mm.transfers.moved)} moved, charges due ${fmt(mm.transfers.chargesDue)}`, amount: mm.transfers.total, caption: `${fmt(mm.transfers.toGo)} to go`, captionTone: 'muted', ring: { share: ringShare(mm.transfers.moved, mm.transfers.total), tone: 'primary' }, href: '/budget/transfers' },
   ];
   return {
     title: 'Budget',
-    card: {
-      label: `Not planned yet in ${name}`,
-      pill: `${wholePercent(mm.income.planned, mm.income.expected)}% planned`,
-      figure: mm.income.notPlanned,
-      line: `${fmt(mm.income.expected)} coming in. ${fmt(mm.income.planned)} already has a job.`,
-      parts,
-      stats: [
-        { label: 'Paid so far', value: mm.expenses.paid },
-        { label: 'Next 7 days', value: mm.expenses.next7Days },
-        { label: 'Still to move', value: mm.transfers.toGo },
-      ],
-    },
+    card: planCard(ctx),
+    report: reportCard(ctx),
     list: { title: 'Breakdown', count: '4', link: null, rows, total: 4 },
     callout: moveCallout(ctx, walletType) ?? incomeCallout(ctx),
   };
@@ -193,9 +256,10 @@ export function expensesPage(ctx: PageContext, walletType: (id: string) => strin
   const { month: mm, fmt, input } = ctx;
   const byBasket = new Map<string, { key: string; name: string; amount: number }>();
   for (const i of input.items) {
-    const b = byBasket.get(i.basketId) ?? { key: i.basketId, name: i.basketName, amount: 0 };
+    const key = basketGroup(i.basketId);
+    const b = byBasket.get(key) ?? { key, name: i.basketName, amount: 0 };
     b.amount = r2(b.amount + i.planned);
-    byBasket.set(i.basketId, b);
+    byBasket.set(key, b);
   }
   const moveState = itemMoveState(input, mm);
   // Money not in yet: an item's shares from lines that have received nothing this month.
@@ -208,12 +272,12 @@ export function expensesPage(ctx: PageContext, walletType: (id: string) => strin
     const wallet = i.walletId ? ctx.walletName(i.walletId) : 'No wallet';
     const head = `${wallet}, due ${short(i.due!)}`;
     if (st.toMove >= left - 0.004 && st.toMove > 0)
-      return { key: i.id, name: i.name, detail: `${head}, waits for a move`, amount: left, caption: 'needs a move', captionTone: 'warning', ring: { share: 0, tone: 'warning', dashed: true }, href: `/budget/item/${i.basketId}/${i.id}` };
+      return { key: i.id, name: i.name, detail: `${head}, waits for a move`, amount: left, caption: 'needs a move', captionTone: 'warning', ring: { share: 0, tone: 'warning', dashed: true }, href: itemHref(i) };
     if (st.toMove > 0)
-      return { key: i.id, name: i.name, detail: `${head}, ${i.basketName}`, amount: left, caption: `${fmt(st.toMove)} to move`, captionTone: 'muted', ring: { share: ringShare(Math.max(0, left - st.toMove - st.waits), left), tone: 'good' }, href: `/budget/item/${i.basketId}/${i.id}` };
+      return { key: i.id, name: i.name, detail: `${head}, ${i.basketName}`, amount: left, caption: `${fmt(st.toMove)} to move`, captionTone: 'muted', ring: { share: ringShare(Math.max(0, left - st.toMove - st.waits), left), tone: 'good' }, href: itemHref(i) };
     if (st.waits > 0)
-      return { key: i.id, name: i.name, detail: `${head}, ${i.basketName}`, amount: left, caption: 'waits for money', captionTone: 'muted', ring: { share: ringShare(left - st.waits, left), tone: 'good' }, href: `/budget/item/${i.basketId}/${i.id}` };
-    return { key: i.id, name: i.name, detail: `${head}, ${i.basketName}`, amount: left, caption: 'ready', captionTone: 'muted', ring: { share: 1, tone: 'good' }, href: `/budget/item/${i.basketId}/${i.id}` };
+      return { key: i.id, name: i.name, detail: `${head}, ${i.basketName}`, amount: left, caption: 'waits for money', captionTone: 'muted', ring: { share: ringShare(left - st.waits, left), tone: 'good' }, href: itemHref(i) };
+    return { key: i.id, name: i.name, detail: `${head}, ${i.basketName}`, amount: left, caption: 'ready', captionTone: 'muted', ring: { share: 1, tone: 'good' }, href: itemHref(i) };
   });
   return {
     title: 'Expenses',
@@ -238,7 +302,8 @@ export function expensesPage(ctx: PageContext, walletType: (id: string) => strin
 
 function incomeCallout(ctx: PageContext): PageCallout | null {
   const { month: mm, fmt } = ctx;
-  if (mm.income.notPlanned <= 0.004) return null;
+  // Nothing is free to plan while the month as a whole is short.
+  if (mm.income.notPlanned <= 0.004 || mm.plan.left <= 0.004) return null;
   const open = mm.income.perLine
     .map((l) => ({ name: shortLineName(l.name), left: r2(l.expected - l.planned) }))
     .filter((l) => l.left > 0.004)
@@ -257,6 +322,22 @@ function shortLineName(name: string): string {
   if (words.length <= 2) return name;
   const tail = words.slice(-2).join(' ');
   return tail.charAt(0).toUpperCase() + tail.slice(1);
+}
+
+function loanRow(ctx: PageContext, l: BorrowedLoan): PageRow {
+  const into = l.walletId ? `Into ${ctx.walletName(l.walletId)}` : '';
+  const on = l.on ? short(l.on) : '';
+  const detail = l.state === 'arrived' ? [into, on].filter(Boolean).join(', ') : l.state === 'expected' ? [into, `expected ${on}`].filter(Boolean).join(', ') : 'Came earlier, pays for this month';
+  return {
+    key: l.key,
+    name: l.name,
+    detail,
+    amount: l.amount,
+    caption: 'borrowed',
+    captionTone: 'muted',
+    ring: l.state === 'expected' ? { share: 0, tone: 'primary', dashed: true } : { share: 1, tone: 'primary' },
+    href: l.debtId ? `/debts/${l.debtId}` : '/debts',
+  };
 }
 
 export function incomePage(ctx: PageContext, all = false): BudgetPageView {
@@ -281,22 +362,31 @@ export function incomePage(ctx: PageContext, all = false): BudgetPageView {
     if (p.received > 0) return { key: p.id, name: p.name, detail, amount: p.received, caption: `of ${fmt(p.expected)} so far`, captionTone: 'muted', ring: { share: ringShare(p.received, p.expected), tone: 'good' }, href };
     return { key: p.id, name: p.name, detail, amount: p.expected, caption: 'expected', captionTone: 'muted', ring: { share: 0, tone: 'good', dashed: true }, href };
   });
+  if (mm.otherIncome > 0.004) rows.push({ key: 'other-income', name: 'Other income', detail: 'Not linked to an income line', amount: mm.otherIncome, caption: 'received', captionTone: 'good', ring: { share: 1, tone: 'good' }, href: '/transactions' });
+  // Loans come first: the page shows four rows before See all, and money
+  // that has to be paid back should never be the part that is hidden.
+  rows.unshift(...mm.borrowed.perLoan.map((l) => loanRow(ctx, l)));
+  const inc = incomeFigures(mm);
   const returns = r2(mm.income.perLine.filter((p) => lineById.get(p.id)?.kind === 'investment_return').reduce((s, p) => s + p.expected, 0));
   return {
     title: 'Income',
     card: {
       label: `Coming in this ${monthName(input.month)}`,
-      pill: `${mm.income.percent}% received`,
-      figure: mm.income.expected,
-      line: `${fmt(mm.income.received)} received, ${fmt(mm.income.toCome)} still to come`,
-      parts: splitParts(mm.income.perLine.map((p) => ({ key: p.id, name: shortLineName(p.name), amount: p.expected }))),
+      pill: `${wholePercent(inc.received, inc.total)}% received`,
+      figure: inc.total,
+      line: mm.borrowed.total > 0.004 ? `${sources(mm.plan.income, mm.borrowed.total, fmt)}. ${fmt(inc.received)} received.` : `${fmt(inc.received)} received, ${fmt(inc.toCome)} still to come`,
+      parts: splitParts([
+        ...mm.income.perLine.map((p) => ({ key: p.id, name: shortLineName(p.name), amount: Math.max(p.expected, p.received) })),
+        { key: 'other-income', name: 'Other income', amount: mm.otherIncome },
+        { key: 'borrowed', name: 'Borrowed', amount: mm.borrowed.total },
+      ]),
       stats: [
         { label: 'Planned', value: mm.income.planned },
         { label: 'Not planned', value: mm.income.notPlanned },
         { label: 'Returns', value: returns },
       ],
     },
-    list: { title: 'Income lines', count: String(rows.length), link: { label: 'Add income', href: '/budget/income/new' }, rows: all ? rows : rows.slice(0, 4), total: rows.length },
+    list: { title: mm.borrowed.total > 0.004 || mm.otherIncome > 0.004 ? 'Money coming in' : 'Income lines', count: String(rows.length), link: { label: 'Add income', href: '/budget/income/new' }, rows: all ? rows : rows.slice(0, 4), total: rows.length },
     callout: incomeCallout(ctx),
   };
 }
@@ -408,5 +498,5 @@ export function areaPage(area: BudgetArea, ctx: PageContext, walletType: (id: st
 
 /** Each area's total for the menu sheet's Budget pages (1.2). */
 export function areaTotals(mm: MoneyMonth): Record<BudgetArea, number> {
-  return { expenses: mm.expenses.planned, income: mm.income.expected, savings: mm.savings.saved, transfers: mm.transfers.total };
+  return { expenses: mm.expenses.planned, income: mm.plan.comingIn, savings: mm.savings.saved, transfers: mm.transfers.total };
 }

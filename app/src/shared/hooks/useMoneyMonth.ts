@@ -13,6 +13,7 @@ import { useFirestoreCollection, useFirestoreDoc } from '@/src/shared/firestore/
 import { debtsRef, incomeLinesRef, moveResolutionsRef, moveSettingsRef, savingsGoalsRef, transactionsRef, transfersRef } from '@/src/shared/firestore/refs';
 import type { FirestoreDebt, FirestoreGoal, FirestoreIncomeLine, FirestoreMoveResolution, FirestoreMoveSettings, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
 import { countsInFigures } from '@/src/shared/firestore/types';
+import { toDisplay } from '@/src/shared/firestore/currency';
 import { moneyMonthInput } from '@/src/shared/budget/moneyMonthInput';
 import { moneyMonth } from '@/src/viewmodels/moneyMonth';
 import { debtFundingKey } from '@/src/shared/budget/funding';
@@ -37,12 +38,12 @@ export function useMoneyMonth(month: string) {
   const loans = useMemo(
     () =>
       debts.data
-        .filter((d) => (d.direction ?? 'owe') === 'owe' && (d.status === 'active' || d.status === 'planned'))
-        .map((d) => ({ key: debtFundingKey(d.id), name: d.name, walletId: (d.status === 'planned' ? (d.expectedWalletId ?? d.accountId) : d.accountId) ?? null, received: d.status === 'active' ? d.principalAmount : 0 })),
-    [debts.data]
+        .filter((d) => (d.direction ?? 'owe') === 'owe' && ['active', 'planned'].includes(d.status ?? 'active'))
+        .map((d) => ({ key: debtFundingKey(d.id), name: d.name, walletId: (d.status === 'planned' ? (d.expectedWalletId ?? d.accountId) : d.accountId) ?? null, received: d.status !== 'planned' ? toDisplay(data.ctx, d.principalAmount, d.currency) : 0, expected: d.status === 'planned' ? toDisplay(data.ctx, d.expectedAmount ?? 0, d.currency) : 0, expectedOn: d.expectedDate?.toDate() ?? null })),
+    [debts.data, data.ctx]
   );
 
-  const loading = data.loading || lines.loading || goals.loading || resolutions.loading || earlyIncome.loading || earlyMoves.loading || goalTransfers.loading;
+  const loading = data.loading || lines.loading || goals.loading || resolutions.loading || earlyIncome.loading || earlyMoves.loading || goalTransfers.loading || debts.loading;
 
   const input = useMemo(() => {
     const basketWallet = new Map(data.buckets.map((b) => [b.id, b.defaultPaidFrom?.startsWith('account:') ? b.defaultPaidFrom.slice(8) : null]));
@@ -59,10 +60,13 @@ export function useMoneyMonth(month: string) {
       goals: goals.data,
       resolutions: resolutions.data,
       accounts: data.accounts,
+      debts: debts.data,
+      repaymentItems: data.repaymentItems,
     });
-    const withLoans = { ...built, loans };
+    const { spent, saved, withdrawn, unplannedSpent, actualTransferFees } = data.budget.flows;
+    const withLoans = { ...built, loans, actuals: { spent, saved, withdrawn, unplannedSpent, fees: actualTransferFees } };
     return ways ? { ...withLoans, preferFor: (from: string, to: string) => ways[`${from}>${to}`] ?? 'cheapest' } : withLoans;
-  }, [month, data, lines.data, goals.data, resolutions.data, earlyIncome.data, earlyMoves.data, goalTransfers.data, ways, loans]);
+  }, [month, data, lines.data, goals.data, resolutions.data, earlyIncome.data, earlyMoves.data, goalTransfers.data, ways, loans, debts.data]);
 
   const result = useMemo(() => moneyMonth(input), [input]);
 

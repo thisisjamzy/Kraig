@@ -57,17 +57,22 @@ export function BudgetPageLayout({
 
       {!loading && (
         <>
-          {!all && (
-            <BudgetCard
-              label={page.card.label}
-              pill={page.card.pill}
-              figure={formatMoney(page.card.figure)}
-              line={page.card.line}
-              parts={page.card.parts}
-              format={formatMoney}
-              stats={page.card.stats.map((s) => ({ label: s.label, value: formatMoney(s.value) }))}
-            />
-          )}
+          {!all &&
+            [page.card, page.report].map(
+              (card) =>
+                card && (
+                  <BudgetCard
+                    key={card.label}
+                    label={card.label}
+                    pill={card.pill}
+                    figure={formatMoney(card.figure)}
+                    line={card.line}
+                    parts={card.parts}
+                    format={formatMoney}
+                    stats={card.stats.map((s) => ({ label: s.label, value: formatMoney(s.value) }))}
+                  />
+                )
+            )}
 
           <div className={styles.listHead}>
             <h2>

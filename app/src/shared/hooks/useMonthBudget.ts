@@ -141,6 +141,17 @@ export function useMonthBudget(monthOrNull: string | null) {
     return withIncomeLines(built, lines, receipts);
   }, [month, buckets, itemsByBucket, datedTransactions, datedTransfers, linkedEver, allocations, justifications, accounts, categoryDocs, ctx, incomeLineDocs]);
 
+  // The basket items each debt's repayments were ever recorded against: a
+  // debt with one is already budgeted there (shared/budget/debtPlanItems.ts).
+  const repaymentItems = useMemo(() => {
+    const out = new Map<string, Set<string>>();
+    for (const t of linkedEver) {
+      if (!t.isDebtRepayment || !t.linkedDebtId || !t.bucketItem) continue;
+      out.set(t.linkedDebtId, (out.get(t.linkedDebtId) ?? new Set()).add(t.bucketItem.itemId));
+    }
+    return out;
+  }, [linkedEver]);
+
   // Per flow type: expected, received, spent, saved, moved, available.
   const totals = useMemo(() => monthTotals(budget, new Date()), [budget]);
 
@@ -160,6 +171,7 @@ export function useMonthBudget(monthOrNull: string | null) {
     transactionsById,
     excludedTransactions,
     transfersById,
+    repaymentItems,
     buckets,
     itemsByBucket: itemsByBucket,
     /** Every income line, for pickers that offer lines with nothing this month. */

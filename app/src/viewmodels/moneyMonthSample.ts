@@ -49,8 +49,9 @@ export function sampleMonth(): MoneyMonthInput {
       { amount: 50_000, date: d(12, 6), lineId: 'shop', type: 'Income' },
       { amount: 50_000, date: d(12, 8), lineId: 'shop', type: 'Income' },
       // The Afriland loan: borrowing, never income.
-      { amount: 200_000, date: d(12, 2), lineId: null, type: 'Income', incomeSubtype: 'debt_financing' },
+      { amount: 200_000, date: d(12, 2), lineId: null, type: 'Income', incomeSubtype: 'debt_financing', debtId: 'afriland-loan' },
     ],
+    loans: [{ key: 'debt:afriland-loan', name: 'Afriland loan', walletId: 'afl', received: 200_000 }],
     items: [
       bill('rent', 'Rent', 250_000, 250_000, d(12, 1), [{ lineId: 'salary', amount: 250_000 }]),
       bill('water', 'Water', 8_000, 8_000, d(12, 2), [{ lineId: 'salary', amount: 8_000 }]),

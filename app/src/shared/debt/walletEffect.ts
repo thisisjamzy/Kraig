@@ -318,7 +318,7 @@ export function planWalletChange(
     }
     if (monthKey(change.receivedOn) !== monthKey(now)) {
       const month = monthName(monthKey(change.receivedOn), now);
-      warnings.push(`This adds ${format(debt.principalAmount)} to ${month}'s income and changes ${month}'s figures.`);
+      warnings.push(`This adds ${format(debt.principalAmount)} of borrowed money to ${month} and changes ${month}'s figures.`);
     }
     if (change.repayments.fromAccounts) {
       const choice = change.repayments;

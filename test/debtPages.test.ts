@@ -74,10 +74,10 @@ test('plan text: "50,000 monthly, from MTN Mobile Money"', () => {
 
 test('new debt impact: cash debt counts as income for its month, record only changes nothing', () => {
   const cash = newDebtImpact({ cash: true, amount: 200_000, accountName: 'MTN Mobile Money', borrowedOn: today }, today, fmt);
-  assert.deepEqual(cash.lines, ['Adds 200,000 to MTN Mobile Money and counts as October income (borrowed).', 'Adds 200,000 to what you owe.']);
+  assert.deepEqual(cash.lines, ['Adds 200,000 to MTN Mobile Money and shows in October\'s budget as borrowed money.', 'Adds 200,000 to what you owe.']);
   assert.deepEqual(cash.warnings, []);
   const past = newDebtImpact({ cash: true, amount: 200_000, accountName: 'MTN Mobile Money', borrowedOn: new Date(2026, 8, 12) }, today, fmt);
-  assert.deepEqual(past.warnings, ["This adds 200,000 to September's income and changes September's figures."]);
+  assert.deepEqual(past.warnings, ["This adds 200,000 of borrowed money to September and changes September's figures."]);
   const record = newDebtImpact({ cash: false, amount: 200_000, accountName: null, borrowedOn: today }, today, fmt);
   assert.deepEqual(record.lines, ["Adds 200,000 to what you owe. Your balances don't change."]);
 });

@@ -219,7 +219,7 @@ test('record only to cash debt into Orange Money in September: income appears in
   assert.equal(store.get('stats/home')!.thisMonthIncome, 500_000);
   assert.equal(store.get('debts/d1')!.debtType, 'cash');
   assert.equal(store.get('debts/d1')!.borrowingTransactionId, path.split('/')[1]);
-  assert.deepEqual(result.plan!.warnings, ["This adds 200,000 to September's income and changes September's figures."]);
+  assert.deepEqual(result.plan!.warnings, ["This adds 200,000 of borrowed money to September and changes September's figures."]);
 });
 
 test('record only to cash debt with past repayments paid from an account creates and links their expenses', async () => {

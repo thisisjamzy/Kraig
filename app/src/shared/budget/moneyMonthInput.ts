@@ -16,8 +16,10 @@
 import type { ItemMonth } from './monthBudget';
 import { convert } from '@/src/shared/firestore/currency';
 import type { CurrencyContext } from '@/src/shared/firestore/currency';
-import type { FirestoreAccount, FirestoreGoal, FirestoreIncomeLine, FirestoreMoveResolution, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
-import { incomeLineFromLegacy, isBorrowing, plansIn, type IncomeLineView, type IncomeTx } from '@/src/viewmodels/incomeLines';
+import type { FirestoreAccount, FirestoreDebt, FirestoreGoal, FirestoreIncomeLine, FirestoreMoveResolution, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
+import { countsFor, expectedIn, incomeLineFromLegacy, isBorrowing, plansIn, type IncomeLineView, type IncomeTx } from '@/src/viewmodels/incomeLines';
+import { incomeSubtypeOfTransaction } from './flow';
+import { debtPlanItems } from './debtPlanItems';
 import { moveMonth } from '@/src/viewmodels/plans/plannedTransfers';
 import type { MoneyMonthInput, MonthItem } from '@/src/viewmodels/moneyMonth';
 
@@ -38,6 +40,9 @@ export interface LiveMonth {
   goals: FirestoreGoal[];
   resolutions: FirestoreMoveResolution[];
   accounts: FirestoreAccount[];
+  /** Debts not archived: their plans' payments are expenses of the month. */
+  debts?: FirestoreDebt[];
+  repaymentItems?: Map<string, Set<string>>;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -86,17 +91,37 @@ export function moneyMonthInput(live: LiveMonth): MoneyMonthInput {
 
   const seenTx = new Set<string>();
   const income: IncomeTx[] = [];
+  const walletOf = new Map<IncomeTx, string>();
   for (const t of live.transactions) {
     if (seenTx.has(t.id) || t.type !== 'Income') continue;
     seenTx.add(t.id);
-    income.push({
+    // Older loans carry no subtype: the debt link or the description says so.
+    const borrowed = isBorrowing(t) || incomeSubtypeOfTransaction(t) === 'debt_financing';
+    const tx: IncomeTx = {
       amount: display(t.amount, accountCurrency.get(t.accountId)),
       date: t.date.toDate(),
       forMonth: t.forMonth ?? null,
       type: t.type,
-      incomeSubtype: t.incomeSubtype ?? null,
-      lineId: isBorrowing(t) ? null : (t.incomeLineId ?? t.bucketItem?.itemId ?? null),
+      incomeSubtype: borrowed ? 'debt_financing' : (t.incomeSubtype ?? null),
+      lineId: borrowed ? null : (t.incomeLineId ?? t.bucketItem?.itemId ?? null),
+      debtId: borrowed ? (t.linkedDebtId ?? null) : null,
+    };
+    income.push(tx);
+    walletOf.set(tx, t.accountId);
+  }
+  // Income recorded without picking its line is most likely the line still
+  // waiting for that amount in that wallet (within 10%, as monthBudget's
+  // incomeMatch): without this it would count as expected and as received.
+  const got = new Set(income.filter((t) => t.lineId && countsFor(t) === live.month).map((t) => t.lineId));
+  for (const t of income) {
+    if (t.lineId || isBorrowing(t) || countsFor(t) !== live.month) continue;
+    const line = incomeLines.find((l) => {
+      const expected = l.archived || l.mode === 'trickle' || got.has(l.id) || l.walletId !== walletOf.get(t) ? 0 : expectedIn(l, live.month);
+      return expected > 0 && Math.abs(t.amount - expected) <= expected * 0.1;
     });
+    if (!line) continue;
+    t.lineId = line.id;
+    got.add(line.id);
   }
 
   const txById = new Map(live.transactions.map((t) => [t.id, t]));
@@ -129,6 +154,21 @@ export function moneyMonthInput(live: LiveMonth): MoneyMonthInput {
       ...lastPaid(i.transactionIds),
       repeatsDay: i.recurring && i.due ? i.due.getDate() : null,
     }));
+  items.push(
+    ...debtPlanItems({
+      month: live.month,
+      today: live.today,
+      debts: live.debts ?? [],
+      items: live.items,
+      transactions: live.transactions,
+      repaymentItems: live.repaymentItems ?? new Map(),
+      lineWallet: (id) => incomeLines.find((l) => l.id === id)?.walletId ?? null,
+      display,
+      accountCurrency,
+    })
+  );
+  const savingsItems = live.items.filter((i) => i.type === 'Savings');
+  const total = (xs: number[]) => r2(xs.reduce((s, x) => s + x, 0));
 
   const goals = live.goals
     .filter((g) => !g.archived)
@@ -158,6 +198,7 @@ export function moneyMonthInput(live: LiveMonth): MoneyMonthInput {
     incomeLines,
     income,
     items,
+    basketSavings: { planned: total(savingsItems.map((i) => i.planned)), committed: total(savingsItems.map((i) => Math.max(i.planned, i.actual))) },
     goals,
     contributions,
     recordedMoves,
