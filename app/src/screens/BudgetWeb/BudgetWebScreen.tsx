@@ -12,11 +12,9 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { useLogic } from '@/src/logic/budgetPages/useLogic';
-import { useMoneyMonth } from '@/src/shared/hooks/useMoneyMonth';
-import { useGoalOffers } from '@/src/logic/goal/useLogic';
 import { TopBarActions, TopBarTitle } from '@/src/widgets/AppShell/TopBarSlot';
 import { useBreadcrumb } from '@/src/widgets/AppShell/breadcrumb';
-import { Callout, MoneyList, MoneyRing, MoneyRow } from '@/src/widgets/MoneyPlanning/MoneyPlanning';
+import { BudgetCard, Callout, MoneyList, MoneyRing, MoneyRow } from '@/src/widgets/MoneyPlanning/MoneyPlanning';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { formatMoney } from '@/src/widgets/Money/Money';
 import { MonthPicker } from '@/src/widgets/Database/MonthPicker';
@@ -31,13 +29,10 @@ export function BudgetWebScreen() {
   const router = useRouter();
   const fromUrl = params.get('area');
   const area: BudgetArea = AREAS.includes(fromUrl as BudgetArea) ? (fromUrl as BudgetArea) : 'expenses';
-  const { month, setMonth, withMonth } = useLogic('overview');
-  const live = useMoneyMonth(month);
-  const { offers } = useGoalOffers();
-  const offerNames = useMemo(() => offers.map((o) => o.name), [offers]);
+  const { month, setMonth, withMonth, live, unaccounted, offerNames } = useLogic('overview');
   const view = useMemo(
-    () => webBudget({ input: live.input, month: live.month, fmt: formatMoney, walletName: live.walletName }, area, live.walletType, offerNames),
-    [area, live.input, live.month, live.walletName, live.walletType, offerNames]
+    () => webBudget({ input: live.input, month: live.month, fmt: formatMoney, walletName: live.walletName, unaccounted }, area, live.walletType, offerNames),
+    [area, live.input, live.month, live.walletName, live.walletType, offerNames, unaccounted]
   );
   useBreadcrumb([{ label: 'Money', href: '/home' }, { label: 'Budget', href: '/budget' }]);
 
@@ -71,6 +66,12 @@ export function BudgetWebScreen() {
 export function BudgetWebLayout({ view, area, onPick, withMonth = (h) => h }: { view: WebBudget; area: BudgetArea; onPick: (area: BudgetArea) => void; withMonth?: (href: string) => string }) {
   return (
     <>
+          <div className={styles.summary}>
+            {view.summary.map((c) => (
+              <BudgetCard key={c.label} label={c.label} pill={c.pill} figure={formatMoney(c.figure)} line={c.line} parts={c.parts} format={formatMoney} stats={c.stats.map((s) => ({ label: s.label, value: formatMoney(s.value) }))} />
+            ))}
+          </div>
+
           <div className={styles.cards} role="tablist" aria-label="Budget areas">
             {view.cards.map((c) => (
               <button key={c.area} type="button" role="tab" aria-selected={c.area === area} className={styles.card} onClick={() => onPick(c.area)}>

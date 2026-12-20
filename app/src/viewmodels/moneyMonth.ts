@@ -11,6 +11,16 @@
 //     arrived; a share waiting for income not yet received is not counted.
 //   - Moves count for the month they are for (forMonth), and paid another
 //     way leaves the money to move.
+//
+// The report (owner, 20 Dec 2026): Budget shows the whole month, so `plan`
+// and `soFar` count every source and every use. Borrowed money stays apart
+// from income (`income` never holds it) but is part of what there is to
+// spend, or a month paid for by a loan reads as a deficit:
+//   - a loan counts what arrived this month, or what it pays for this
+//     month when it came earlier; a planned one counts when expected;
+//   - coming in = income (received when it beat the plan), other income
+//     and borrowed money; going out = spending and savings, each at least
+//     what was really spent or saved, and spending outside the plan.
 
 import { countsFor, expectedIn, isBorrowing, type IncomeLineView, type IncomeTx } from './incomeLines';
 import { goalPlan, savedFor, type GoalPlan } from './goals';
@@ -18,6 +28,11 @@ import { wholePercent } from './budgetCard';
 import { movesForMonth, type MoveRecorded, type MoveResolutionInput, type PairMove } from './plans/plannedTransfers';
 import type { FeeWallet, MoveWay } from './walletFees';
 import type { GoalSource } from '@/src/shared/firestore/types';
+
+/** The managed basket of dated repayments (shared/firestore/debtSchedule.ts). */
+export const REPAYMENTS_BASKET = 'debt-repayments';
+/** Repayments that live on their debt only (shared/budget/debtPlanItems.ts). */
+export const DEBT_PLANS_BASKET = 'debt-plans';
 
 export interface MonthItem {
   id: string;
@@ -37,6 +52,8 @@ export interface MonthItem {
   paidFromWalletId?: string | null;
   /** Repeats monthly: the day of the month (B5's "Repeats every month on the 12th"). */
   repeatsDay?: number | null;
+  /** A repayment read from its debt, not a basket item: it opens the debt. */
+  debtId?: string | null;
 }
 
 export interface MonthGoal {
@@ -75,7 +92,11 @@ export interface MoneyMonthInput {
    * move from the wallet the loan lands in. `key` is the funding key
    * ("debt:<id>"); received when the loan has come in.
    */
-  loans?: { key: string; name: string; walletId: string | null; received: number }[];
+  loans?: { key: string; name: string; walletId: string | null; received: number; expected?: number; expectedOn?: Date | null }[];
+  /** Savings basket items: planned, and planned or saved, whichever is more. */
+  basketSavings?: { planned: number; committed: number };
+  /** The month as recorded, whatever it was recorded against. */
+  actuals?: { spent: number; saved: number; withdrawn: number; unplannedSpent: number; fees: number };
   preferFor?: (fromWalletId: string, toWalletId: string) => 'cheapest' | MoveWay;
 }
 
@@ -84,6 +105,22 @@ export interface MoneyMonth {
   income: { expected: number; received: number; toCome: number; percent: number; planned: number; notPlanned: number; perLine: { id: string; name: string; expected: number; received: number; planned: number }[] };
   savings: { saved: number; target: number; percent: number; plannedThisMonth: number; fromLoans: number; goals: (GoalPlan & { id: string; name: string })[] };
   transfers: { total: number; moved: number; toGo: number; percent: number; chargesDue: number; chargesPaid: number; paidOtherWay: number; moves: PairMove[] };
+  /** Loan money this month. `arrived` came in this month; `earlier` came before and pays for this month. */
+  borrowed: { total: number; arrived: number; earlier: number; expected: number; perLoan: BorrowedLoan[] };
+  /** Income received with no income line to count it. */
+  otherIncome: number;
+  plan: { comingIn: number; income: number; spending: number; saving: number; left: number };
+  soFar: { cameIn: number; income: number; borrowed: number; spent: number; saved: number; fromSavings: number };
+}
+
+export interface BorrowedLoan {
+  key: string;
+  debtId: string | null;
+  name: string;
+  walletId: string | null;
+  amount: number;
+  state: 'arrived' | 'earlier' | 'expected';
+  on: Date | null;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -164,7 +201,68 @@ export function moneyMonth(input: MoneyMonthInput): MoneyMonth {
     moves,
   };
 
-  return { expenses, income, savings, transfers };
+  const borrowed = borrowedIn(input);
+  const thisMonth = input.contributions.filter((c) => countsFor(c) === month);
+  const lineIds = new Set(perLine.map((l) => l.id));
+  const otherIncome = sum(input.income.filter((t) => !isBorrowing(t) && countsFor(t) === month && !(t.lineId && lineIds.has(t.lineId))).map((t) => t.amount));
+  const act = input.actuals;
+  const debtPaid = sum(input.items.filter((i) => i.debtId).map((i) => i.paid));
+  const outside = act ? Math.max(0, r2(act.unplannedSpent + act.fees - debtPaid)) : 0;
+  const toGoals = sum(thisMonth.filter((c) => !c.debtId).map((c) => c.amount));
+  const loansToGoals = sum(thisMonth.filter((c) => c.debtId).map((c) => c.amount));
+  const planIncome = r2(sum(perLine.map((l) => Math.max(l.expected, l.received))) + otherIncome);
+  const comingIn = r2(planIncome + borrowed.total);
+  const spending = r2(sum(input.items.map((i) => Math.max(i.planned, i.paid))) + outside);
+  const saving = r2(Math.max(savings.plannedThisMonth, toGoals) + loansToGoals + (input.basketSavings?.committed ?? 0));
+  const plan = { comingIn, income: planIncome, spending, saving, left: r2(comingIn - spending - saving) };
+
+  const gotIncome = r2(received + otherIncome);
+  const netSaved = act ? r2(act.saved - act.withdrawn) : r2(toGoals + loansToGoals);
+  const soFar = {
+    cameIn: r2(gotIncome + borrowed.arrived),
+    income: gotIncome,
+    borrowed: borrowed.arrived,
+    spent: act ? act.spent : paidExp,
+    saved: Math.max(0, netSaved),
+    fromSavings: Math.max(0, r2(-netSaved)),
+  };
+
+  return { expenses, income, savings, transfers, borrowed, otherIncome, plan, soFar };
+}
+
+/** Each loan's money in the month (see the report's rules above). */
+function borrowedIn(input: MoneyMonthInput): MoneyMonth['borrowed'] {
+  const { month } = input;
+  const keyOf = (debtId: string | null | undefined) => (debtId ? `debt:${debtId}` : 'loan');
+  const arrived = new Map<string, { amount: number; on: Date }>();
+  for (const t of input.income) {
+    if (!isBorrowing(t) || countsFor(t) !== month) continue;
+    const at = arrived.get(keyOf(t.debtId));
+    arrived.set(keyOf(t.debtId), { amount: r2((at?.amount ?? 0) + t.amount), on: at && at.on > t.date ? at.on : t.date });
+  }
+  const used = new Map<string, number>();
+  const addUse = (key: string, amount: number) => used.set(key, r2((used.get(key) ?? 0) + amount));
+  for (const i of input.items) for (const f of i.funding) if (f.lineId.startsWith('debt:')) addUse(f.lineId, f.amount);
+  for (const c of input.contributions) if (c.debtId && countsFor(c) === month) addUse(keyOf(c.debtId), c.amount);
+
+  const loans = new Map((input.loans ?? []).map((l) => [l.key, l]));
+  const perLoan: BorrowedLoan[] = [];
+  for (const key of new Set([...arrived.keys(), ...loans.keys()])) {
+    const loan = loans.get(key);
+    const at = arrived.get(key);
+    const base = { key, debtId: key.startsWith('debt:') ? key.slice(5) : null, name: loan?.name ?? 'Borrowed money', walletId: loan?.walletId ?? null };
+    if (at) perLoan.push({ ...base, amount: at.amount, state: 'arrived', on: at.on });
+    if (!loan) continue;
+    if (loan.received <= 0.004) {
+      // Planned: money to spend only in the month it is expected.
+      if (!at && (loan.expected ?? 0) > 0.004 && loan.expectedOn && countsFor({ date: loan.expectedOn }) === month) perLoan.push({ ...base, amount: loan.expected!, state: 'expected', on: loan.expectedOn });
+      continue;
+    }
+    const before = r2(Math.min(used.get(key) ?? 0, loan.received) - (at?.amount ?? 0));
+    if (before > 0.004) perLoan.push({ ...base, key: `${key}:earlier`, amount: before, state: 'earlier', on: null });
+  }
+  const of = (state: BorrowedLoan['state']) => sum(perLoan.filter((l) => l.state === state).map((l) => l.amount));
+  return { total: sum(perLoan.map((l) => l.amount)), arrived: of('arrived'), earlier: of('earlier'), expected: of('expected'), perLoan };
 }
 
 function monthEnd(month: string): Date {

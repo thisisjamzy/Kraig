@@ -38,6 +38,8 @@ export interface IncomeTx {
   incomeSubtype?: string | null;
   /** The income line it was recorded against. */
   lineId?: string | null;
+  /** Borrowed money: the debt it belongs to. */
+  debtId?: string | null;
 }
 
 export const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;

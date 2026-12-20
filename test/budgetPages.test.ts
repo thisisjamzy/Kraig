@@ -19,14 +19,14 @@ const type = (id: string) => TYPES[id] ?? null;
 test('N1 Overview: card, breakdown and the most urgent callout', () => {
   const p = overviewPage(ctx(), type);
   assert.equal(p.card.label, 'Not planned yet in December');
-  assert.equal(p.card.pill, '88% planned');
+  assert.equal(p.card.pill, '90% planned');
   assert.equal(p.card.figure, 115_000);
-  assert.equal(p.card.line, '985,000 coming in. 870,000 already has a job.');
-  assert.deepEqual(p.card.parts.map((x) => [x.name, x.amount, x.tone]), [['Spending', 770_000, 1], ['Savings', 100_000, 2], ['Not planned', 115_000, 3]]);
+  assert.equal(p.card.line, '985,000 income and 200,000 borrowed coming in. 1,070,000 already has a job.');
+  assert.deepEqual(p.card.parts.map((x) => [x.name, x.amount, x.tone]), [['Spending', 770_000, 1], ['Savings', 300_000, 2], ['Not planned', 115_000, 3]]);
   assert.deepEqual(p.card.stats.map((s) => s.value), [402_000, 208_000, 186_000]);
   assert.deepEqual(p.list.rows.map((r) => [r.name, r.amount, r.detail, r.caption]), [
     ['Expenses', 770_000, '402,000 paid, 368,000 to go', '52% paid'],
-    ['Income', 985_000, '740,000 received, 245,000 to come', '75% received'],
+    ['Income', 1_185_000, '200,000 of it borrowed', '79% received'],
     ['Savings', 570_000, 'Emergency fund and New laptop', 'of 1,600,000'],
     ['Transfers', 516_000, '330,000 moved, charges due 612', '186,000 to go'],
   ]);
@@ -62,17 +62,17 @@ test('per item: moves made cover the soonest due first; unreceived income waits'
 
 test('N4 Income: lines and the no-job callout', () => {
   const p = incomePage(ctx());
-  assert.equal(p.card.pill, '75% received');
-  assert.equal(p.card.line, '740,000 received, 245,000 still to come');
+  assert.equal(p.card.pill, '79% received');
+  assert.equal(p.card.line, '985,000 income and 200,000 borrowed. 940,000 received.');
   assert.deepEqual(p.card.stats.map((s) => s.value), [870_000, 115_000, 25_000]);
   assert.deepEqual(p.list.rows.map((r) => [r.name, r.amount, r.caption]), [
+    ['Afriland loan', 200_000, 'borrowed'],
     ['Salary', 600_000, 'received'],
     ['Shop sales', 140_000, 'of 310,000 so far'],
     ['Client payment', 50_000, 'expected'],
-    ['Treasury bond coupon', 25_000, 'expected'],
   ]);
-  assert.equal(p.list.rows[0].detail, 'Salary, into SGC, came 28 Nov');
-  assert.equal(p.list.rows[1].detail, 'Business, MTN MoMo, 10,000 a day');
+  assert.equal(p.list.rows[1].detail, 'Salary, into SGC, came 28 Nov');
+  assert.equal(p.list.rows[2].detail, 'Business, MTN MoMo, 10,000 a day');
   assert.equal(p.callout?.title, '115,000 coming in has no job yet');
   assert.equal(p.callout?.text, 'Salary 80,000, Bond coupon 25,000 and Shop sales 10,000.');
 });

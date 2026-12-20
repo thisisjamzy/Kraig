@@ -3,8 +3,9 @@
 // selected area's lists on the left, and Needs you on the right with every
 // callout from the four areas and the transfer charges line. Pure.
 
-import { andList, areaPage, type BudgetArea, type PageCallout, type PageContext, type PageRow } from './budgetPages';
+import { andList, areaPage, basketGroup, incomeFigures, planCard, reportCard, type BudgetArea, type PageCallout, type PageCard, type PageContext, type PageRow } from './budgetPages';
 import { ringShare } from './budgetCard';
+import { REPAYMENTS_BASKET } from './moneyMonth';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -26,6 +27,8 @@ export interface WebList {
 }
 
 export interface WebBudget {
+  /** The month at a glance: the plan, and what really happened. */
+  summary: PageCard[];
   cards: WebCard[];
   lists: WebList[];
   needsYou: PageCallout[];
@@ -37,7 +40,7 @@ function basketRows(ctx: PageContext): PageRow[] {
   const { input, fmt } = ctx;
   const lineName = new Map([...input.incomeLines.map((l) => [l.id, l.name] as const), ...(input.loans ?? []).map((l) => [l.key, l.name] as const)]);
   const byBasket = new Map<string, typeof input.items>();
-  for (const i of input.items) byBasket.set(i.basketId, [...(byBasket.get(i.basketId) ?? []), i]);
+  for (const i of input.items) byBasket.set(basketGroup(i.basketId), [...(byBasket.get(basketGroup(i.basketId)) ?? []), i]);
   return [...byBasket.entries()].map(([id, items]) => {
     const planned = r2(items.reduce((s, i) => s + i.planned, 0));
     const paid = r2(items.reduce((s, i) => s + Math.min(i.paid, i.planned), 0));
@@ -52,7 +55,7 @@ function basketRows(ctx: PageContext): PageRow[] {
     const detail = allowance
       ? `Allowance, ${wallet}, ${fmt(Math.round(planned / 4))} a week`
       : `${wallet}, ${main ? `funded by ${lineName.get(main[0]) ?? 'an income'}` : funders.length ? `funded by ${andList(funders)}` : 'not funded yet'}`;
-    return { key: id, name: items[0].basketName, detail, amount: paid, caption: `of ${fmt(planned)} ${allowance ? 'spent' : 'paid'}`, captionTone: 'muted' as const, ring: { share: ringShare(paid, planned), tone: 'primary' as const }, href: `/budget/basket/${encodeURIComponent(id)}` };
+    return { key: id, name: items[0].basketName, detail, amount: paid, caption: `of ${fmt(planned)} ${allowance ? 'spent' : 'paid'}`, captionTone: 'muted' as const, ring: { share: ringShare(paid, planned), tone: 'primary' as const }, href: id === REPAYMENTS_BASKET ? '/debts' : `/budget/basket/${encodeURIComponent(id)}` };
   });
 }
 
@@ -72,6 +75,7 @@ function goalCallouts(ctx: PageContext): PageCallout[] {
 /** One callout per income line with money not planned ("80,000 of Salary not planned"). */
 function incomeCallouts(ctx: PageContext): PageCallout[] {
   const { fmt } = ctx;
+  if (ctx.month.plan.left <= 0.004) return [];
   return ctx.month.income.perLine
     .map((l) => ({ l, left: r2(l.expected - l.planned) }))
     .filter((x) => x.left > 0.004)
@@ -83,9 +87,10 @@ function incomeCallouts(ctx: PageContext): PageCallout[] {
 export function webBudget(ctx: PageContext, area: BudgetArea, walletType: (id: string) => string | null, offers: string[] = []): WebBudget {
   const { month: mm, fmt } = ctx;
   const goals = mm.savings.goals.length;
+  const inc = incomeFigures(mm);
   const cards: WebCard[] = [
     { area: 'expenses', label: 'Expenses', figure: mm.expenses.planned, line: `${fmt(mm.expenses.paid)} paid, ${fmt(mm.expenses.toGo)} to go`, share: ringShare(mm.expenses.paid, mm.expenses.planned) },
-    { area: 'income', label: 'Income', figure: mm.income.expected, line: `${fmt(mm.income.received)} received, ${fmt(mm.income.notPlanned)} not planned`, share: ringShare(mm.income.received, mm.income.expected) },
+    { area: 'income', label: 'Income', figure: inc.total, line: mm.borrowed.total > 0.004 ? `${fmt(inc.received)} received, ${fmt(mm.borrowed.total)} borrowed` : `${fmt(inc.received)} received, ${fmt(inc.toCome)} to come`, share: ringShare(inc.received, inc.total) },
     { area: 'savings', label: 'Savings', figure: mm.savings.saved, line: `of ${fmt(mm.savings.target)} across ${goals === 1 ? '1 goal' : `${goals} goals`}`, share: ringShare(mm.savings.saved, mm.savings.target) },
     { area: 'transfers', label: 'Transfers', figure: mm.transfers.total, line: `${fmt(mm.transfers.moved)} moved, charges due ${fmt(mm.transfers.chargesDue)}`, share: ringShare(mm.transfers.moved, mm.transfers.total) },
   ];
@@ -100,5 +105,5 @@ export function webBudget(ctx: PageContext, area: BudgetArea, walletType: (id: s
   const offer = areaPage('savings', ctx, walletType, false, offers).callout;
   const needsYou = [move, ...incomeCallouts(ctx), ...goalCallouts(ctx), offer].filter((c): c is PageCallout => Boolean(c));
   const charges = mm.transfers.chargesDue > 0.004 || mm.transfers.chargesPaid > 0.004 ? { due: mm.transfers.chargesDue, paid: mm.transfers.chargesPaid } : null;
-  return { cards, lists, needsYou, charges };
+  return { summary: [planCard(ctx), reportCard(ctx)], cards, lists, needsYou, charges };
 }

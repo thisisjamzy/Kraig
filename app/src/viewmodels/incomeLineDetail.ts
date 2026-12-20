@@ -3,9 +3,10 @@
 // (Shop sales). Pure: worked out from the money month and the line's own
 // receipts, so the sample month proves the figures (test/incomeLineDetail).
 
-import { andList, type PageContext } from './budgetPages';
+import { andList, itemHref, type PageContext } from './budgetPages';
 import { incomeProgress, returnsFor, type IncomeLineView } from './incomeLines';
 import { ringShare } from './budgetCard';
+import { DEBT_PLANS_BASKET } from './moneyMonth';
 import type { IncomeLineKind } from '@/src/shared/firestore/types';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -111,11 +112,13 @@ export function incomeLineDetail(ctx: PageContext, lineId: string, receipts: Rec
   const straight = shares.filter((s) => s.item.walletId === line.walletId);
   const moved = shares.filter((s) => s.item.walletId !== line.walletId);
   const denom = Math.max(expected, 1);
+  // Repayments read from a debt have no basket page: they open Debts.
+  const basketHref = (id: string) => (id === DEBT_PLANS_BASKET ? '/debts' : `/baskets/${id}`);
   const payFor: PayForRow[] = [];
   if (straight.length) {
     const baskets = [...new Set(straight.map((s) => s.item.basketName))];
     const amount = r2(straight.reduce((s, x) => s + x.amount, 0));
-    payFor.push({ key: 'straight', name: andList(baskets), detail: `Paid straight from ${wallet}`, amount, share: ringShare(amount, denom), tone: 'primary', href: baskets.length === 1 ? `/baskets/${straight[0].item.basketId}` : undefined });
+    payFor.push({ key: 'straight', name: andList(baskets), detail: `Paid straight from ${wallet}`, amount, share: ringShare(amount, denom), tone: 'primary', href: baskets.length === 1 ? basketHref(straight[0].item.basketId) : undefined });
   }
   const byBasket = new Map<string, typeof moved>();
   for (const s of moved) byBasket.set(s.item.basketId, [...(byBasket.get(s.item.basketId) ?? []), s]);
@@ -123,8 +126,8 @@ export function incomeLineDetail(ctx: PageContext, lineId: string, receipts: Rec
     const amount = r2(list.reduce((s, x) => s + x.amount, 0));
     const to = list[0].item.walletId ? walletName(list[0].item.walletId) : 'another wallet';
     const first = list.map((x) => x.item.due).filter((d): d is Date => Boolean(d)).sort((a, b) => a.getTime() - b.getTime())[0];
-    if (list.length === 1) payFor.push({ key: basketId, name: list[0].item.name, detail: `${list[0].item.basketName}, moved to ${to}${first ? ` by ${short(first)}` : ''}`, amount, share: ringShare(amount, denom), tone: 'primary', href: `/budget/item/${basketId}/${list[0].item.id}` });
-    else payFor.push({ key: basketId, name: list[0].item.basketName, detail: `Basket, moved ${wallet} to ${to}`, amount, share: ringShare(amount, denom), tone: 'primary', href: `/baskets/${basketId}` });
+    if (list.length === 1) payFor.push({ key: basketId, name: list[0].item.name, detail: `${list[0].item.basketName}, moved to ${to}${first ? ` by ${short(first)}` : ''}`, amount, share: ringShare(amount, denom), tone: 'primary', href: itemHref(list[0].item) });
+    else payFor.push({ key: basketId, name: list[0].item.basketName, detail: `Basket, moved ${wallet} to ${to}`, amount, share: ringShare(amount, denom), tone: 'primary', href: basketHref(basketId) });
   }
   const goalShares = input.goals.flatMap((g) => g.sources.filter((s) => s.type === 'income' && s.incomeLineId === lineId && (s.mode ?? 'fixed') === 'fixed' && (s.amount ?? 0) > 0).map((s) => ({ goal: g, amount: s.amount! })));
   if (goalShares.length) {

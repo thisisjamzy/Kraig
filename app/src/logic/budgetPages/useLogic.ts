@@ -8,6 +8,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useMoneyMonth } from '@/src/shared/hooks/useMoneyMonth';
+import { useMonthUnaccounted } from '@/src/shared/hooks/useMonthUnaccounted';
 import { useGoalOffers } from '@/src/logic/goal/useLogic';
 import { areaPage, overviewPage, type BudgetArea, type BudgetPageView } from '@/src/viewmodels/budgetPages';
 import { monthOf } from '@/src/viewmodels/planning';
@@ -19,6 +20,8 @@ export function useLogic(area: BudgetArea | 'overview') {
   const [month, setMonthState] = useState(() => (fromUrl && /^\d{4}-\d{2}$/.test(fromUrl) ? fromUrl : monthOf(new Date())));
   const all = params.get('all') === '1';
   const live = useMoneyMonth(month);
+  // Only the Overview (and web Budget) reports it.
+  const { unaccounted } = useMonthUnaccounted(month);
   const { offers } = useGoalOffers();
   const offerNames = useMemo(() => offers.map((o) => o.name), [offers]);
 
@@ -30,12 +33,12 @@ export function useLogic(area: BudgetArea | 'overview') {
   }, []);
 
   const page: BudgetPageView = useMemo(() => {
-    const ctx = { input: live.input, month: live.month, fmt: formatMoney, walletName: live.walletName };
+    const ctx = { input: live.input, month: live.month, fmt: formatMoney, walletName: live.walletName, unaccounted };
     return area === 'overview' ? overviewPage(ctx, live.walletType) : areaPage(area, ctx, live.walletType, all, offerNames);
-  }, [area, all, live.input, live.month, live.walletName, live.walletType, offerNames]);
+  }, [area, all, live.input, live.month, live.walletName, live.walletType, offerNames, unaccounted]);
 
   /** A Budget link that keeps the month. */
   const withMonth = useCallback((href: string) => (href.startsWith('/budget') ? `${href}${href.includes('?') ? '&' : '?'}month=${month}` : href), [month]);
 
-  return { month, setMonth, page, all, withMonth, loading: live.loading };
+  return { month, setMonth, live, unaccounted, offerNames, page, all, withMonth, loading: live.loading };
 }

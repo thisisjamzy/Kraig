@@ -134,9 +134,9 @@ export function newDebtImpact(
   const owed = `Adds ${format(input.amount)} to what you owe.`;
   if (!input.cash) return { lines: [`${owed} Your balances don't change.`], warnings: [] };
   const month = monthWord(input.borrowedOn, today);
-  const lines = [`Adds ${format(input.amount)} to ${input.accountName ?? 'the account'} and counts as ${month} income (borrowed).`, owed];
+  const lines = [`Adds ${format(input.amount)} to ${input.accountName ?? 'the account'} and shows in ${month}'s budget as borrowed money.`, owed];
   const sameMonth = input.borrowedOn.getFullYear() === today.getFullYear() && input.borrowedOn.getMonth() === today.getMonth();
-  return { lines, warnings: sameMonth ? [] : [`This adds ${format(input.amount)} to ${month}'s income and changes ${month}'s figures.`] };
+  return { lines, warnings: sameMonth ? [] : [`This adds ${format(input.amount)} of borrowed money to ${month} and changes ${month}'s figures.`] };
 }
 
 /** The Record repayment form's Impact card. */

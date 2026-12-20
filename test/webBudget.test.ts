@@ -15,7 +15,7 @@ test('W1 Expenses tab: cards, Due next, Baskets, Needs you', () => {
   const w = webBudget({ input, month: moneyMonth(input), fmt, walletName: (id) => NAMES[id] ?? id }, 'expenses', (id) => TYPES[id] ?? null);
   assert.deepEqual(w.cards.map((c) => [c.label, c.figure, c.line]), [
     ['Expenses', 770_000, '402,000 paid, 368,000 to go'],
-    ['Income', 985_000, '740,000 received, 115,000 not planned'],
+    ['Income', 1_185_000, '940,000 received, 200,000 borrowed'],
     ['Savings', 570_000, 'of 1,600,000 across 2 goals'],
     ['Transfers', 516_000, '330,000 moved, charges due 612'],
   ]);
