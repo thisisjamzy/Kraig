@@ -4,10 +4,13 @@
 // Phase 8) on the designs' sample figures: ?screen=W1, W1b or W1C.
 
 import dynamic from 'next/dynamic';
+import { useState } from 'react';
 import type { DebtFigures } from '@/src/viewmodels/debtsPage';
+import { repaymentMonth } from '@/src/viewmodels/debtRepaymentMonths';
 
 // Loaded on demand, so the web screens stay out of the phone line.
 const DebtsWebClosedView = dynamic(() => import('@/src/screens/DebtsWeb/DebtsWebClosedScreen').then((m) => m.DebtsWebClosedView), { ssr: false });
+const DebtsWebRepaymentsView = dynamic(() => import('@/src/screens/DebtsWeb/DebtsWebRepaymentsScreen').then((m) => m.DebtsWebRepaymentsView), { ssr: false });
 const DebtsWebListView = dynamic(() => import('@/src/screens/DebtsWeb/DebtsWebListScreen').then((m) => m.DebtsWebListView), { ssr: false });
 
 const d = (y: number, m: number, day: number) => new Date(y, m - 1, day);
@@ -33,7 +36,18 @@ const debts: DebtFigures[] = [
   f({ id: 'event', name: 'Event loan, Mboa Finance', status: 'not_happened', left: 0, expectedAmount: 300_000, expectedDate: d(2026, 10, 15), createdAt: d(2026, 9, 20) }),
 ];
 
+const paid = [
+  { id: 'r7', debtId: 'family', date: d(2026, 12, 3), amount: 10_000, fromWallet: false },
+  { id: 'r6', debtId: 'bank', date: d(2026, 11, 28), amount: 75_000, fromWallet: true },
+];
+function MonthPreview() {
+  const [month, setMonth] = useState('2026-12');
+  const view = repaymentMonth(debts, paid, month, today);
+  return <DebtsWebRepaymentsView view={view} onPrev={() => view.prev && setMonth(view.prev)} onNext={() => view.next && setMonth(view.next)} />;
+}
+
 export function WebPreview({ screen }: { screen: string }) {
+  if (screen === 'W1R') return <MonthPreview />;
   if (screen === 'W1C') return <DebtsWebClosedView figures={debts} loading={false} error={null} />;
   return (
     <DebtsWebListView

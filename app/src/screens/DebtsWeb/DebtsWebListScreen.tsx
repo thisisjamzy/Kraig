@@ -269,7 +269,9 @@ export function DebtsWebListView({
           <div>
             <div className={styles.sectionHead}>
               <h2>Coming up</h2>
-              <span className={styles.sectionHint}>Next 30 days</span>
+              <Link href="/debts/upcoming" className={styles.sectionHint} data-tone="link">
+                Repayments by month
+              </Link>
             </div>
             <div className={`${styles.card} ${styles.listCard}`}>
               {up.rows.length === 0 && <p className={styles.empty}>Nothing due in the next 30 days.</p>}

@@ -7,6 +7,7 @@
 // Forms open through useDebtForms (a side peek on wide screens, their own
 // page on a phone).
 
+import { useLoanUse } from '@/src/logic/loanUse/useLogic';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { orderBy, query, where } from 'firebase/firestore';
@@ -224,9 +225,12 @@ export function useLogic(debtId: string) {
     }
   }
 
+  const loanUse = useLoanUse(debt);
   return {
     debt,
     page,
+    /** A planned loan after it came in: planned against spent (null otherwise). */
+    loanUse,
     loading: ledger.loading,
     error: ledger.error,
     currency: debt?.currency || ledger.ctx.base,

@@ -13,6 +13,8 @@ import { useRouter } from 'next/navigation';
 import { Archive, ArrowLeftRight, ChevronDown, ChevronRight, Download, MoreHorizontal, Pencil, X } from 'lucide-react';
 import { useDebtStatementExport } from '@/src/logic/debtStatement/exportPdf';
 import { useLogic } from '@/src/logic/debtDetail/useLogic';
+import { LoanUseCard } from '@/src/widgets/Debts/LoanUse';
+import type { LoanUse } from '@/src/viewmodels/loanUse';
 import { DebtRing } from '@/src/widgets/Debts/DebtRing';
 import { Modal } from '@/src/widgets/Modal/Modal';
 import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
@@ -54,6 +56,7 @@ export function DebtDetailScreen({ debtId, initialWallet = false }: { debtId: st
         onArchive={logic.archive}
         onWallet={() => setWallet(true)}
         onExport={statement.ready ? statement.exportPdf : undefined}
+        loanUse={logic.loanUse}
       />
       <SettleSheet s={settle} debtName={debt.name} amount={page.hero.headlineAmount ?? 0} />
       {wallet && (
@@ -81,6 +84,7 @@ export function DebtDetailView({
   onArchive,
   onWallet,
   onExport,
+  loanUse = null,
   initialDetails = false,
   initialMenu = false,
 }: {
@@ -96,6 +100,8 @@ export function DebtDetailView({
   onWallet?: () => void;
   /** D03M Export as PDF (P1). */
   onExport?: () => void;
+  /** A planned loan after it came in: planned against spent. */
+  loanUse?: LoanUse | null;
   initialDetails?: boolean;
   initialMenu?: boolean;
 }) {
@@ -213,6 +219,8 @@ export function DebtDetailView({
           })}
         </div>
       )}
+
+      {loanUse && <LoanUseCard use={loanUse} variant="phone" />}
 
       {where && (
         <section className={styles.card} aria-label="Where the money went">

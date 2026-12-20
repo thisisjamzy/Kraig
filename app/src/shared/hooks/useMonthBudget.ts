@@ -13,7 +13,7 @@
 import { useMemo } from 'react';
 import { query, where, limit, Timestamp } from 'firebase/firestore';
 import { useFirestoreCollection } from '@/src/shared/firestore/hooks';
-import { allocationsRef, bucketsRef, incomeLinesRef, overspendJustificationsRef, transactionsRef, transfersRef } from '@/src/shared/firestore/refs';
+import { allocationsRef, bucketsRef, debtsRef, incomeLinesRef, overspendJustificationsRef, transactionsRef, transfersRef } from '@/src/shared/firestore/refs';
 import { incomeLineView } from '@/src/shared/firestore/incomeLines';
 import { plansIn } from '@/src/viewmodels/incomeLines';
 import { withIncomeLines } from '@/src/shared/budget/incomeLineItems';
@@ -23,10 +23,12 @@ import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { useBucketLineItemsByBucket } from '@/src/shared/hooks/useBucketLineItemsByBucket';
 import { buildMonthBudget, monthKeyOf, setAsideHistory } from '@/src/shared/budget/monthBudget';
 import { monthTotals } from '@/src/shared/budget/monthTotals';
+import { withScheduledLineLinks } from '@/src/shared/budget/repaymentLinks';
 import type {
   FirestoreIncomeLine,
   FirestoreAllocation,
   FirestoreBucket,
+  FirestoreDebt,
   FirestoreOverspendJustification,
   FirestoreTransaction,
   FirestoreTransfer,
@@ -57,9 +59,14 @@ export function useMonthBudget(monthOrNull: string | null) {
       [uid, month]
     )
   );
+  // Debts not archived (the same query useMoneyMonth reads): a dated
+  // repayment recorded from the debt but never linked to its budget line
+  // pays that line (shared/budget/repaymentLinks.ts).
+  const { data: debts, loading: debtsLoading } = useFirestoreCollection<FirestoreDebt>(
+    useMemo(() => (uid ? query(debtsRef(uid), where('archivedAt', '==', null)) : null), [uid])
+  );
   // Excluded transactions (a debt changed to record only) count nowhere;
   // the Transactions page lists them under "Show excluded".
-  const datedTransactions = useMemo(() => datedAll.filter(countsInFigures), [datedAll]);
   const excludedTransactions = useMemo(() => datedAll.filter((t) => !countsInFigures(t)), [datedAll]);
 
   const { data: datedTransfers, loading: datedTransfersLoading } = useFirestoreCollection<FirestoreTransfer>(
@@ -78,6 +85,11 @@ export function useMonthBudget(monthOrNull: string | null) {
   const { data: linkedEver, loading: linkedEverLoading } = useFirestoreCollection<FirestoreTransaction>(
     useMemo(() => (uid ? query(transactionsRef(uid), where('bucketItem', '!=', null)) : null), [uid])
   );
+
+  const datedTransactions = useMemo(() => {
+    const linkedItemIds = new Set(linkedEver.flatMap((t) => (t.bucketItem ? [t.bucketItem.itemId] : [])));
+    return withScheduledLineLinks(datedAll.filter(countsInFigures), debts, linkedItemIds);
+  }, [datedAll, debts, linkedEver]);
 
   const { data: allocations, loading: allocationsLoading } = useFirestoreCollection<FirestoreAllocation>(
     useMemo(() => (uid ? query(allocationsRef(uid), where('months', 'array-contains', month)) : null), [uid, month])
@@ -187,6 +199,7 @@ export function useMonthBudget(monthOrNull: string | null) {
       datedLoading ||
       datedTransfersLoading ||
       linkedEverLoading ||
+      debtsLoading ||
       allocationsLoading ||
       justificationsLoading ||
       accountsLoading ||

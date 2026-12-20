@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Archive, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ChevronRight, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import { useLogic } from '@/src/logic/debtDetail/useLogic';
+import { LoanUseCard } from '@/src/widgets/Debts/LoanUse';
 import { useLogic as useScheduleLogic } from '@/src/logic/debtFullSchedule/useLogic';
 import { useLogic as useRepaymentsLogic } from '@/src/logic/debtRepayments/useLogic';
 import { useDebtStatementExport } from '@/src/logic/debtStatement/exportPdf';
@@ -368,6 +369,8 @@ export function DebtsWebDetailScreen({
               )}
             </div>
           </div>
+
+          {logic.loanUse && <LoanUseCard use={logic.loanUse} />}
 
           <div className={styles.pair}>
             {page.comingUp.length > 0 && (
