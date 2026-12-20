@@ -15,7 +15,7 @@ import { BudgetCard, Callout, MoneyList, MoneyRow } from '@/src/widgets/MoneyPla
 import { ringShare, splitParts, wholePercent } from '@/src/viewmodels/budgetCard';
 import { formatMoney } from '@/src/widgets/Money/Money';
 import { BudgetPageLayout } from '@/src/phone/screens/Budget/BudgetPages';
-import { areaPage, overviewPage, type BudgetArea } from '@/src/viewmodels/budgetPages';
+import { areaPage, movesBanner, overviewPage, type BudgetArea } from '@/src/viewmodels/budgetPages';
 import { moneyMonth } from '@/src/viewmodels/moneyMonth';
 import { sampleMonth, SAMPLE_TODAY } from '@/src/viewmodels/moneyMonthSample';
 import { cameroonRates } from '@/src/shared/fees/cameroonRates';
@@ -46,15 +46,21 @@ const SAMPLE_WALLETS: Record<string, { name: string; type: string; balance: numb
   afl: { name: 'Afriland savings', type: 'Savings Account', balance: 570_000, feeRates: cameroonRates('bank', 'Afriland') },
 };
 
-function SamplePage({ area }: { area: BudgetArea | 'overview' }) {
+function useSampleBanner(b: ReturnType<typeof movesBanner>) {
+  const [hidden, setHidden] = useState(false);
+  return b && !hidden ? { ...b, onHide: () => setHidden(true) } : null;
+}
+
+function SamplePage({ area, all = null }: { area: BudgetArea | 'overview'; all?: string | null }) {
   const input = sampleMonth();
   const ctx = { input, month: moneyMonth(input), fmt: formatMoney, walletName: (id: string) => SAMPLE_WALLETS[id]?.name ?? id };
   const type = (id: string) => SAMPLE_WALLETS[id]?.type ?? null;
-  const page = area === 'overview' ? overviewPage(ctx, type) : areaPage(area, ctx, type);
+  const page = area === 'overview' ? overviewPage(ctx) : areaPage(area, ctx, type, Boolean(all));
+  const banner = useSampleBanner(movesBanner(ctx));
   const path = area === 'overview' ? '/budget' : `/budget/${area}`;
   return (
     <>
-      <BudgetPageLayout area={area} month="2026-12" setMonth={() => undefined} page={page} all={false} withMonth={(h) => h} loading={false} />
+      <BudgetPageLayout area={area} month="2026-12" setMonth={() => undefined} page={page} banner={banner} all={all} withMonth={(h) => h} loading={false} />
       <BottomActions at={path} />
     </>
   );
@@ -211,10 +217,12 @@ function SampleItem({ ask }: { ask?: boolean }) {
 
 function SampleWebBudget({ area }: { area: BudgetArea }) {
   const input = sampleMonth();
-  const view = webBudget({ input, month: moneyMonth(input), fmt: formatMoney, walletName: (id) => SAMPLE_WALLETS[id]?.name ?? id }, area, (id) => SAMPLE_WALLETS[id]?.type ?? null);
+  const ctx = { input, month: moneyMonth(input), fmt: formatMoney, walletName: (id: string) => SAMPLE_WALLETS[id]?.name ?? id };
+  const banner = useSampleBanner(movesBanner(ctx));
+  const view = webBudget(ctx, area, (id) => SAMPLE_WALLETS[id]?.type ?? null);
   return (
     <div style={{ padding: 32, maxWidth: 1200 }}>
-      <BudgetWebLayout view={view} area={area} onPick={() => undefined} />
+      <BudgetWebLayout banner={banner} view={view} area={area} onPick={() => undefined} />
     </div>
   );
 }
@@ -254,6 +262,7 @@ export function MoneyPlanningPreview({ screen }: { screen: string }) {
   if (screen === 'income-shop') return <SampleIncomeLine id="shop" />;
   if (screen === 'income-bond') return <SampleIncomeLine id="bond" />;
   if (screen === 'income-new') return <IncomeLineForm />;
+  if (screen === 'expenses-covered') return <SamplePage area="expenses" all="covered" />;
   if (screen === 'budget') return <SamplePage area="overview" />;
   if (screen === 'expenses' || screen === 'income' || screen === 'savings' || screen === 'transfers') return <SamplePage area={screen} />;
   if (screen === 'menu-money')

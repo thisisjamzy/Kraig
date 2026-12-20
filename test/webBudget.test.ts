@@ -17,15 +17,13 @@ test('W1 Expenses tab: cards, Due next, Baskets, Needs you', () => {
     ['Expenses', 770_000, '402,000 paid, 368,000 to go'],
     ['Income', 1_185_000, '940,000 received, 200,000 borrowed'],
     ['Savings', 570_000, 'of 1,600,000 across 2 goals'],
-    ['Transfers', 516_000, '330,000 moved, charges due 612'],
   ]);
-  assert.deepEqual(w.lists.map((l) => [l.title, l.count]), [['Due next', '3'], ['Baskets', '3']]);
-  assert.deepEqual(w.lists[1].rows.map((r) => [r.name, r.detail, r.amount, r.caption]), [
+  assert.deepEqual(w.lists.map((l) => [l.title, l.count]), [['Due next', '3'], ['Covered this month', '5'], ['Baskets', '3']]);
+  assert.deepEqual(w.lists[2].rows.map((r) => [r.name, r.detail, r.amount, r.caption]), [
     ['Monthly bills', 'UBA, funded by Salary', 312_000, 'of 520,000 paid'],
     ['Food', 'Allowance, MTN MoMo, 37,500 a week', 80_000, 'of 150,000 spent'],
     ['Shop stock', 'MTN MoMo, funded by Shop sales', 10_000, 'of 100,000 paid'],
   ]);
-  assert.deepEqual(w.needsYou.map((c) => c.title), ['Move 50,000 to UBA by 12 Dec', '80,000 of Salary not planned', 'New laptop has nothing planned']);
-  assert.equal(w.needsYou[2].text, 'It needs 113,000 a month to reach 600,000 by Mar 2027.');
-  assert.deepEqual(w.charges, { due: 612, paid: 404 });
+  assert.deepEqual(w.needsYou.map((c) => c.title), ['80,000 of Salary not planned', 'New laptop has nothing planned']);
+  assert.equal(w.needsYou[1].text, 'It needs 113,000 a month to reach 600,000 by Mar 2027.');
 });

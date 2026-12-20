@@ -41,12 +41,24 @@ export interface PageCallout {
   action: { label: string; href: string };
 }
 
+export interface PageList {
+  /** What ?all= holds to show this list alone, in full. */
+  key: string;
+  title: string;
+  count: string;
+  link: { label: string; href: string } | null;
+  rows: PageRow[];
+  total: number;
+}
+
 export interface BudgetPageView {
   title: string;
   card: PageCard;
   /** Overview: what really came in and where it went (reportCard). */
   report?: PageCard;
-  list: { title: string; count: string; link: { label: string; href: string } | null; rows: PageRow[]; total: number };
+  list: Omit<PageList, 'key'>;
+  /** Expenses: what is covered, and the baskets, under Due next. */
+  more?: PageList[];
   callout: PageCallout | null;
   /** Savings: the wallets the goals live in. */
   wallets?: { id: string; name: string; detail: string; amount: number }[];
@@ -74,7 +86,7 @@ export function andList(xs: string[]): string {
 }
 
 /** The full list of an area page (the overflow rule's "See all N"). */
-export const seeAllHref = (area: BudgetArea) => `/budget/${area}?all=1`;
+export const seeAllHref = (area: BudgetArea, list = '1') => `/budget/${area}?all=${list}`;
 
 const KIND_LABEL: Record<IncomeLineKind, string> = {
   salary: 'Salary',
@@ -149,6 +161,18 @@ export function itemMoveState(input: MoneyMonthInput, month: MoneyMonth): Map<st
   return out;
 }
 
+/**
+ * Money still to move between wallets, as one quiet line (owner, 20 Dec
+ * 2026): Budget never lists the moves itself, the Transfers page does.
+ */
+export function movesBanner(ctx: PageContext): { title: string; detail: string; href: string } | null {
+  const { transfers } = ctx.month;
+  const open = transfers.moves.filter((m) => m.toGo > 0.004);
+  if (!open.length) return null;
+  const by = open.map((m) => m.needBy).filter((d): d is Date => Boolean(d)).sort((a, b) => a.getTime() - b.getTime())[0];
+  return { title: open.length === 1 ? '1 transfer to make' : `${open.length} transfers to make`, detail: `${ctx.fmt(transfers.toGo)} in all${by ? `, first by ${short(by)}` : ''}`, href: '/budget/transfers' };
+}
+
 /** Where an expense row opens: its basket item, or its debt. */
 export const itemHref = (i: MonthItem) => (i.debtId ? `/debts/${i.debtId}` : `/budget/item/${i.basketId}/${i.id}`);
 
@@ -215,7 +239,7 @@ export function planCard(ctx: PageContext): PageCard {
     stats: [
       { label: 'Paid so far', value: mm.expenses.paid },
       { label: 'Next 7 days', value: mm.expenses.next7Days },
-      { label: 'Still to move', value: mm.transfers.toGo },
+      { label: 'Still to pay', value: stillToPay(ctx.input) },
     ],
   };
 }
@@ -227,7 +251,7 @@ export function incomeFigures(mm: MoneyMonth): { total: number; received: number
   return { total, received, toCome: r2(Math.max(0, total - received)) };
 }
 
-export function overviewPage(ctx: PageContext, walletType: (id: string) => string | null = () => null): BudgetPageView {
+export function overviewPage(ctx: PageContext): BudgetPageView {
   const { month: mm, fmt } = ctx;
   const inc = incomeFigures(mm);
   const goalNames = mm.savings.goals.map((g) => g.name);
@@ -235,14 +259,13 @@ export function overviewPage(ctx: PageContext, walletType: (id: string) => strin
     { key: 'expenses', name: 'Expenses', detail: `${fmt(mm.expenses.paid)} paid, ${fmt(mm.expenses.toGo)} to go`, amount: mm.expenses.planned, caption: `${mm.expenses.percent}% paid`, captionTone: 'muted', ring: { share: ringShare(mm.expenses.paid, mm.expenses.planned), tone: 'primary' }, href: '/budget/expenses' },
     { key: 'income', name: 'Income', detail: mm.borrowed.total > 0.004 ? `${fmt(mm.borrowed.total)} of it borrowed` : `${fmt(inc.received)} received, ${fmt(inc.toCome)} to come`, amount: inc.total, caption: `${wholePercent(inc.received, inc.total)}% received`, captionTone: 'muted', ring: { share: ringShare(inc.received, inc.total), tone: 'primary' }, href: '/budget/income' },
     { key: 'savings', name: 'Savings', detail: goalNames.length ? andList(goalNames) : 'No goals yet', amount: mm.savings.saved, caption: `of ${fmt(mm.savings.target)}`, captionTone: 'muted', ring: { share: ringShare(mm.savings.saved, mm.savings.target), tone: 'primary' }, href: '/budget/savings' },
-    { key: 'transfers', name: 'Transfers', detail: `${fmt(mm.transfers.moved)} moved, charges due ${fmt(mm.transfers.chargesDue)}`, amount: mm.transfers.total, caption: `${fmt(mm.transfers.toGo)} to go`, captionTone: 'muted', ring: { share: ringShare(mm.transfers.moved, mm.transfers.total), tone: 'primary' }, href: '/budget/transfers' },
   ];
   return {
     title: 'Budget',
     card: planCard(ctx),
     report: reportCard(ctx),
-    list: { title: 'Breakdown', count: '4', link: null, rows, total: 4 },
-    callout: moveCallout(ctx, walletType) ?? incomeCallout(ctx),
+    list: { title: 'Breakdown', count: String(rows.length), link: null, rows, total: rows.length },
+    callout: incomeCallout(ctx),
   };
 }
 
@@ -252,15 +275,50 @@ function isPayment(i: MonthItem): boolean {
   return !i.allowance && Boolean(i.due) && i.planned - i.paid > 0.004;
 }
 
-export function expensesPage(ctx: PageContext, walletType: (id: string) => string | null = () => null, all = false): BudgetPageView {
+/** What is left of each item, so one that went over never hides another still to pay. */
+const stillToPay = (input: MoneyMonthInput) => r2(input.items.reduce((s, i) => s + Math.max(0, i.planned - i.paid), 0));
+
+/** What is already covered: only money really paid counts (owner, 20 Dec 2026), newest first. */
+export function coveredRows(ctx: PageContext): PageRow[] {
+  const { input, fmt } = ctx;
+  const at = (i: MonthItem) => i.paidOn?.getTime() ?? 0;
+  return input.items
+    .filter((i) => i.paid > 0.004)
+    .sort((a, b) => at(b) - at(a))
+    .map((i) => {
+      const full = i.paid >= i.planned - 0.004;
+      const from = i.paidFromWalletId ?? i.walletId;
+      const detail = [i.allowance ? 'Spent so far' : `${full ? 'Paid' : 'Part paid'}${i.paidOn ? ` ${short(i.paidOn)}` : ''}`, from ? ctx.walletName(from) : ''].filter(Boolean).join(', ');
+      return { key: i.id, name: i.name, detail, amount: i.paid, caption: full ? (i.allowance ? 'spent' : 'paid') : `of ${fmt(i.planned)}`, captionTone: full ? ('good' as const) : ('muted' as const), ring: { share: ringShare(i.paid, i.planned), tone: 'good' as const }, href: itemHref(i) };
+    });
+}
+
+/** Each basket's row: its wallet and what funds it, or an allowance's weekly amount. */
+export function basketRows(ctx: PageContext): PageRow[] {
+  const { input, fmt } = ctx;
+  const lineName = new Map([...input.incomeLines.map((l) => [l.id, l.name] as const), ...(input.loans ?? []).map((l) => [l.key, l.name] as const)]);
+  const byBasket = new Map<string, typeof input.items>();
+  for (const i of input.items) byBasket.set(basketGroup(i.basketId), [...(byBasket.get(basketGroup(i.basketId)) ?? []), i]);
+  return [...byBasket.entries()].map(([id, items]) => {
+    const planned = r2(items.reduce((s, i) => s + i.planned, 0));
+    const paid = r2(items.reduce((s, i) => s + Math.min(i.paid, i.planned), 0));
+    const wallets = [...new Set(items.map((i) => i.walletId).filter((x): x is string => Boolean(x)))];
+    const wallet = wallets.length === 1 ? ctx.walletName(wallets[0]) : wallets.length ? 'Several wallets' : 'No wallet';
+    const allowance = items.every((i) => i.allowance);
+    const funders = [...new Set(items.flatMap((i) => i.funding.map((f) => f.lineId)))].map((x) => lineName.get(x) ?? 'an income');
+    // The basket's main funder: the line paying the most of it.
+    const weight = new Map<string, number>();
+    for (const i of items) for (const f of i.funding) weight.set(f.lineId, (weight.get(f.lineId) ?? 0) + f.amount);
+    const main = [...weight.entries()].sort((a, b) => b[1] - a[1])[0];
+    const detail = allowance
+      ? `Allowance, ${wallet}, ${fmt(Math.round(planned / 4))} a week`
+      : `${wallet}, ${main ? `funded by ${lineName.get(main[0]) ?? 'an income'}` : funders.length ? `funded by ${andList(funders)}` : 'not funded yet'}`;
+    return { key: id, name: items[0].basketName, detail, amount: paid, caption: `of ${fmt(planned)} ${allowance ? 'spent' : 'paid'}`, captionTone: 'muted' as const, ring: { share: ringShare(paid, planned), tone: 'primary' as const }, href: id === REPAYMENTS_BASKET ? '/debts' : `/budget/basket/${encodeURIComponent(id)}` };
+  });
+}
+
+export function expensesPage(ctx: PageContext, all = false): BudgetPageView {
   const { month: mm, fmt, input } = ctx;
-  const byBasket = new Map<string, { key: string; name: string; amount: number }>();
-  for (const i of input.items) {
-    const key = basketGroup(i.basketId);
-    const b = byBasket.get(key) ?? { key, name: i.basketName, amount: 0 };
-    b.amount = r2(b.amount + i.planned);
-    byBasket.set(key, b);
-  }
   const moveState = itemMoveState(input, mm);
   // Money not in yet: an item's shares from lines that have received nothing this month.
   const received = receivedByLine(input, mm);
@@ -271,30 +329,35 @@ export function expensesPage(ctx: PageContext, walletType: (id: string) => strin
     const st = { toMove: moveState.get(i.id)?.toMove ?? 0, waits: Math.min(notIn(i), left) };
     const wallet = i.walletId ? ctx.walletName(i.walletId) : 'No wallet';
     const head = `${wallet}, due ${short(i.due!)}`;
-    if (st.toMove >= left - 0.004 && st.toMove > 0)
-      return { key: i.id, name: i.name, detail: `${head}, waits for a move`, amount: left, caption: 'needs a move', captionTone: 'warning', ring: { share: 0, tone: 'warning', dashed: true }, href: itemHref(i) };
-    if (st.toMove > 0)
-      return { key: i.id, name: i.name, detail: `${head}, ${i.basketName}`, amount: left, caption: `${fmt(st.toMove)} to move`, captionTone: 'muted', ring: { share: ringShare(Math.max(0, left - st.toMove - st.waits), left), tone: 'good' }, href: itemHref(i) };
+    // A move still to make is the Transfers page's business, not this list's.
+    if (st.toMove > 0) return { key: i.id, name: i.name, detail: `${head}, ${i.basketName}`, amount: left, caption: 'to pay', captionTone: 'muted', ring: { share: ringShare(Math.max(0, left - st.toMove - st.waits), left), tone: 'good' }, href: itemHref(i) };
     if (st.waits > 0)
       return { key: i.id, name: i.name, detail: `${head}, ${i.basketName}`, amount: left, caption: 'waits for money', captionTone: 'muted', ring: { share: ringShare(left - st.waits, left), tone: 'good' }, href: itemHref(i) };
     return { key: i.id, name: i.name, detail: `${head}, ${i.basketName}`, amount: left, caption: 'ready', captionTone: 'muted', ring: { share: 1, tone: 'good' }, href: itemHref(i) };
   });
+  const left = stillToPay(input);
+  const covered = coveredRows(ctx);
+  const baskets = basketRows(ctx);
+  const top = (xs: PageRow[]) => (all ? xs : xs.slice(0, 3));
   return {
     title: 'Expenses',
     card: {
       label: `Spending planned for ${monthName(input.month)}`,
       pill: `${mm.expenses.percent}% paid`,
       figure: mm.expenses.planned,
-      line: `${fmt(mm.expenses.paid)} paid, ${fmt(mm.expenses.toGo)} to go`,
-      parts: splitParts([...byBasket.values()]),
+      line: `${fmt(mm.expenses.paid)} already covered`,
+      parts: splitParts([{ key: 'paid', name: 'Paid', amount: mm.expenses.paid }], { key: 'to-pay', name: 'Still to pay', amount: left }),
       stats: [
         { label: 'Next 7 days', value: mm.expenses.next7Days },
         { label: 'Overdue', value: mm.expenses.overdue },
-        { label: 'Needs a move', value: mm.expenses.needsMove },
       ],
     },
     list: { title: 'Due next', count: String(Math.min(rows.length, all ? rows.length : 3)), link: { label: 'Calendar', href: '/payments' }, rows: all ? rows : rows.slice(0, 3), total: rows.length },
-    callout: moveCallout(ctx, walletType),
+    more: [
+      { key: 'covered', title: 'Covered this month', count: String(covered.length), link: null, rows: top(covered), total: covered.length },
+      { key: 'baskets', title: 'Baskets', count: String(baskets.length), link: null, rows: top(baskets), total: baskets.length },
+    ],
+    callout: null,
   };
 }
 
@@ -490,7 +553,7 @@ export function transfersPage(ctx: PageContext, walletType: (id: string) => stri
 
 /** One area page by name. */
 export function areaPage(area: BudgetArea, ctx: PageContext, walletType: (id: string) => string | null, all = false, offers: string[] = []): BudgetPageView {
-  if (area === 'expenses') return expensesPage(ctx, walletType, all);
+  if (area === 'expenses') return expensesPage(ctx, all);
   if (area === 'income') return incomePage(ctx, all);
   if (area === 'savings') return savingsPage(ctx, all, offers);
   return transfersPage(ctx, walletType, all);

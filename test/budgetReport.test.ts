@@ -96,10 +96,10 @@ test('where the money went: everything in, spent, saved, unaccounted and left', 
 test('a debt payment shows on the Expenses page and opens its debt', () => {
   const input = sampleMonth();
   input.items.push(...run({ debts: [debt({ paymentPlan: { type: 'recurring', recurring: { amount: 50_000, interval: 'monthly', nextPaymentDate: ts(day(12, 10)), isActive: true } } })] }));
-  const p = expensesPage(ctxOf(input), () => null);
+  const p = expensesPage(ctxOf(input), true);
   assert.equal(p.card.figure, 820_000);
-  assert.deepEqual(p.card.parts.find((x) => x.name === 'Debt repayments')?.amount, 50_000);
+  assert.deepEqual(p.more![1].rows.find((r) => r.name === 'Debt repayments')?.caption, 'of 50,000 paid');
   assert.deepEqual([p.list.rows[0].name, p.list.rows[0].href], ['Momokash', '/debts/momo']);
   const web = webBudget(ctxOf(input), 'expenses', () => null);
-  assert.equal(web.lists[1].rows.find((r) => r.name === 'Debt repayments')?.href, '/debts');
+  assert.equal(web.lists[2].rows.find((r) => r.name === 'Debt repayments')?.href, '/debts');
 });
