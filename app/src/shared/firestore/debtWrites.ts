@@ -268,6 +268,8 @@ export async function settleDebt(uid: string, debtId: string, input: { kind: 'fo
       lines: [`${Math.round(amount).toLocaleString('en-US')} ${debt.currency} written off on ${input.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, ...(input.note.trim() ? [input.note.trim()] : [])],
     });
   });
+  // Its Debt repayments lines follow: removed once settled, back when reopened.
+  await (await import('./debtSchedule')).syncScheduledLines(uid, debtId).catch(() => undefined);
 }
 
 /** Reverses settleDebt: the remaining amount comes back, the status is open again. */
@@ -280,6 +282,8 @@ export async function reopenDebt(uid: string, debtId: string): Promise<void> {
     tx.update(debtRef(uid, debtId), { status: 'active', currentBalance: back, settledEvent: null, updatedAt: serverTimestamp() });
     writeDebtActivity(tx, uid, debtId, { kind: 'reopened', title: 'Reopened', lines: [`${Math.round(back).toLocaleString('en-US')} ${debt.currency} open again`] });
   });
+  // Its Debt repayments lines follow: removed once settled, back when reopened.
+  await (await import('./debtSchedule')).syncScheduledLines(uid, debtId).catch(() => undefined);
 }
 
 /** Who owes whom: set once, when the debt is created. */

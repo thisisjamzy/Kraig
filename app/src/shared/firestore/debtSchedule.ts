@@ -126,9 +126,11 @@ function writeLines(
 
   // "Everything left" includes the interest added by its date.
   const schedule = repaymentSchedule(debt.currentBalance, planLikeOf(debt), scheduledLikeOf(scheduled), 600, interestTermsOf(debt) ? stateFromStored(debt, new Date()) : null);
+  // Nothing left to pay: the lines still waiting are no payment to make.
+  const closed = debt.status === 'forgiven' || debt.status === 'cancelled' || debt.currentBalance <= 0.005;
   const out: FirestoreScheduledRepayment[] = [];
   for (const s of scheduled) {
-    const wantsLine = hasBudgetLine(debt, s.paidFrom);
+    const wantsLine = !closed && hasBudgetLine(debt, s.paidFrom);
     const id = s.itemId ?? lineIdOf(debtId, s.id);
     const snap = read.items.get(id);
     const paid = Boolean(snap?.exists() && (snap.data()?.payments?.length || snap.data()?.completed));

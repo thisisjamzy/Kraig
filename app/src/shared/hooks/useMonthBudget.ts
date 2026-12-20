@@ -23,7 +23,7 @@ import { useFirebaseUser } from '@/src/shared/hooks/useFirebaseUser';
 import { useBucketLineItemsByBucket } from '@/src/shared/hooks/useBucketLineItemsByBucket';
 import { buildMonthBudget, monthKeyOf, setAsideHistory } from '@/src/shared/budget/monthBudget';
 import { monthTotals } from '@/src/shared/budget/monthTotals';
-import { withScheduledLineLinks } from '@/src/shared/budget/repaymentLinks';
+import { withoutClosedDebtLines, withScheduledLineLinks } from '@/src/shared/budget/repaymentLinks';
 import type {
   FirestoreIncomeLine,
   FirestoreAllocation,
@@ -51,7 +51,7 @@ export function useMonthBudget(monthOrNull: string | null) {
     // something was recorded that month, so archiving hides no real money.
     useMemo(() => (uid ? query(bucketsRef(uid)) : null), [uid])
   );
-  const { itemsByBucket, loading: itemsLoading } = useBucketLineItemsByBucket(buckets);
+  const { itemsByBucket: storedItems, loading: itemsLoading } = useBucketLineItemsByBucket(buckets);
 
   const { data: datedAll, loading: datedLoading } = useFirestoreCollection<FirestoreTransaction>(
     useMemo(
@@ -90,6 +90,13 @@ export function useMonthBudget(monthOrNull: string | null) {
     const linkedItemIds = new Set(linkedEver.flatMap((t) => (t.bucketItem ? [t.bucketItem.itemId] : [])));
     return withScheduledLineLinks(datedAll.filter(countsInFigures), debts, linkedItemIds);
   }, [datedAll, debts, linkedEver]);
+
+  // A repaid, settled or archived debt's unpaid Debt repayments lines are
+  // no payment to make: left out of every page (repaymentLinks.ts).
+  const itemsByBucket = useMemo(() => {
+    const paid = new Set([...linkedEver, ...datedTransactions].flatMap((t) => (t.bucketItem ? [t.bucketItem.itemId] : [])));
+    return withoutClosedDebtLines(storedItems, debts, paid, !debtsLoading);
+  }, [storedItems, debts, linkedEver, datedTransactions, debtsLoading]);
 
   const { data: allocations, loading: allocationsLoading } = useFirestoreCollection<FirestoreAllocation>(
     useMemo(() => (uid ? query(allocationsRef(uid), where('months', 'array-contains', month)) : null), [uid, month])
