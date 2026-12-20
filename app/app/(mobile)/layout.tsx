@@ -18,6 +18,7 @@ import { NotificationsRunner } from '@/src/widgets/Notifications/NotificationsRu
 import { NotificationPrompt } from '@/src/widgets/Notifications/NotificationPrompt';
 import { NotificationSheet } from '@/src/phone/widgets/NotificationSheet/NotificationSheet';
 import { PlanSnapshotWorker } from '@/src/widgets/Notifications/PlanSnapshotWorker';
+import { NOTIFICATION_WRITES_ENABLED } from '@/src/shared/firestore/notificationWrites';
 import { PreferencesApplier } from '@/src/shared/settings/PreferencesApplier';
 import styles from './layout.module.css';
 
@@ -35,8 +36,8 @@ const AppShell = dynamic(() => import('@/src/widgets/AppShell/AppShell').then((m
 //     (docs/ARCHITECTURE-RESPONSIVE.md).
 // PanelHost sits outside both: on wide screens it shows the task side
 // panel from the URL, on a phone it turns such a link into the full page.
-// The runners keep the budget, the plan snapshot and the notifications up
-// to date; NotificationPrompt asks once a session about unread ones.
+// The runners keep the budget up to date; the notification runners are off
+// (see NOTIFICATION_WRITES_ENABLED). NotificationPrompt asks once a session about unread ones.
 export default function AppShellLayout({ children }: { children: ReactNode }) {
   const { isWide } = useLayout();
 
@@ -48,8 +49,8 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
       <CalendarSyncRunner />
       <BudgetRunner />
       <RefClaimsRunner />
-      <NotificationsRunner />
-      <PlanSnapshotWorker />
+      {NOTIFICATION_WRITES_ENABLED && <NotificationsRunner />}
+      {NOTIFICATION_WRITES_ENABLED && <PlanSnapshotWorker />}
       <PreferencesApplier />
       <AuthGuard>
         {isWide ? (
