@@ -40,3 +40,34 @@ export function withScheduledLineLinks<T extends Tx>(transactions: T[], debts: D
   if (!links.size) return transactions;
   return transactions.map((t) => (links.has(t.id) ? { ...t, bucketItem: links.get(t.id)! } : t));
 }
+
+/** A debt with nothing left to pay: paid off, forgiven or cancelled. */
+export function debtIsClosed(debt: Pick<FirestoreDebt, 'status' | 'currentBalance' | 'paidOffAt'>): boolean {
+  return debt.status === 'forgiven' || debt.status === 'cancelled' || Boolean(debt.paidOffAt) || ((debt.status ?? 'active') === 'active' && debt.currentBalance <= 0.005);
+}
+
+type Line = { id: string; debtId?: string | null; completed?: boolean | null; payments?: unknown[] | null };
+
+/**
+ * The Debt repayments lines still worth showing: a line nothing was paid
+ * against, for a debt that is paid off, settled, archived or deleted, is
+ * no longer a payment to make (owner, 20 Dec 2026: a repaid debt still
+ * showed upcoming payments). Paid lines stay, as real spending. With
+ * `debtsReady` false (still loading) nothing is dropped.
+ */
+export function withoutClosedDebtLines<T extends Line>(
+  itemsByBucket: Record<string, T[]>,
+  debts: Pick<FirestoreDebt, 'id' | 'status' | 'currentBalance' | 'paidOffAt'>[],
+  paidItemIds: Set<string>,
+  debtsReady: boolean
+): Record<string, T[]> {
+  const lines = itemsByBucket[REPAYMENTS_BASKET_ID];
+  if (!debtsReady || !lines?.length) return itemsByBucket;
+  const byId = new Map(debts.map((d) => [d.id, d]));
+  const keep = lines.filter((item) => {
+    if (!item.debtId || item.completed || item.payments?.length || paidItemIds.has(item.id)) return true;
+    const debt = byId.get(item.debtId);
+    return Boolean(debt) && !debtIsClosed(debt!);
+  });
+  return keep.length === lines.length ? itemsByBucket : { ...itemsByBucket, [REPAYMENTS_BASKET_ID]: keep };
+}

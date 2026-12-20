@@ -11,7 +11,7 @@
 import { useMemo, useState } from 'react';
 import { deleteRepayment, recordRepayment, syncLinkedItemPayment } from '@/src/shared/firestore/aggregation';
 import { standingStateOf } from '@/src/shared/debt/interest';
-import { planLikeOf, REPAYMENTS_BASKET_ID, scheduledLikeOf } from '@/src/shared/firestore/debtSchedule';
+import { planLikeOf, REPAYMENTS_BASKET_ID, scheduledLikeOf, syncScheduledLines } from '@/src/shared/firestore/debtSchedule';
 import { balanceOf } from '@/src/viewmodels/debtInterest';
 import { repaymentSchedule } from '@/src/viewmodels/debtSchedule';
 import { repayView } from '@/src/viewmodels/debtRepayments';
@@ -105,6 +105,8 @@ export function useLogic(debtId: string, prefillAmount: string | null, onSaved: 
         ctx
       );
       if (line && transactionId) await syncLinkedItemPayment(uid, line, transactionId, 'expense', { amount: amountValue, date: fromIso(date) }).catch(() => undefined);
+      // recordRepayment leaves a scheduled one's other lines as they were; paying it off removes them.
+      if (scheduledId) await syncScheduledLines(uid, debtId).catch(() => undefined);
       // "75,000 recorded" with Undo (deletes it again); "Paid off" when it clears the debt.
       const undo = {
         label: 'Undo',
