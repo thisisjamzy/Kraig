@@ -122,6 +122,11 @@ export function DebtsListView({ page, initialTab = 'owe' }: { page: DebtsPage; i
             <ChevronRight size={18} className={styles.chevron} />
           </Link>
         )}
+        <Link href="/debts/upcoming" className={styles.summaryLine}>
+          <span>Repayments</span>
+          <span>Paid and planned, by month</span>
+          <ChevronRight size={18} className={styles.chevron} />
+        </Link>
         {summary.owed.amount > 0 && (
           <button type="button" className={styles.summaryLine} onClick={() => setTab('owed')}>
             <span>Owed to you</span>

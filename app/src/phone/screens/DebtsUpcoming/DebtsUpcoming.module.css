@@ -1,0 +1,45 @@
+/* Repayments by month: the month stepper and the three figures. */
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: 0 var(--space-md);
+}
+.stepper button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.month {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0 var(--space-md);
+}
+.figures div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+.figures dt {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+.figures dd {
+  margin: 0;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}

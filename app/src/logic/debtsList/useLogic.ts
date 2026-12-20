@@ -269,6 +269,14 @@ export function useLogic() {
   }, [budget.budget]);
   const page = useMemo(() => debtsPage(figures, today, formatMoney), [figures, today]);
   const upcoming = useMemo(() => upcomingRepayments(figures, today), [figures, today]);
+  // Every repayment recorded, in the display currency (Repayments by month).
+  const recordedRepayments = useMemo(
+    () =>
+      debtDocs.flatMap((d) =>
+        (repaymentsByDebt[d.id] ?? []).map((r) => ({ id: r.id, debtId: d.id, date: r.date.toDate(), amount: round2(toDisplay(ctx, r.amount, d.currency || ctx.base)), fromWallet: Boolean(r.transactionId) }))
+      ),
+    [debtDocs, repaymentsByDebt, ctx]
+  );
   const closed = (kind: ClosedKind) => closedRows(figures, kind);
 
   async function archiveDebt(id: string) {
@@ -284,6 +292,7 @@ export function useLogic() {
     today,
     repaymentsBasket,
     upcoming,
+    recordedRepayments,
     closed,
     /** Planned (not received) debts, soonest first. */
     planned: planned.filter((d) => d.status === 'planned'),

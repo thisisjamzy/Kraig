@@ -1,0 +1,138 @@
+/* Planned and spent: a loan's plan against what was paid (LoanUse.tsx). */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+/* On a phone page the cards sit in from the edges. */
+.card[data-variant='phone'] {
+  margin: 0 var(--space-md);
+}
+.title {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin: 0;
+}
+.tiles div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tiles dt {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+.tiles dd {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tiles dd.tileSub {
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  color: var(--color-text-secondary);
+  white-space: normal;
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-border-default);
+}
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 44px;
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+.groupName {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-text-secondary);
+}
+.dot[data-tone='purple'] {
+  background: var(--color-brand-default);
+}
+.dot[data-tone='teal'] {
+  background: var(--label-teal-fg);
+}
+.dot[data-tone='blue'] {
+  background: var(--label-blue-fg);
+}
+.dot[data-tone='amber'] {
+  background: var(--label-amber-fg);
+}
+.dot[data-tone='rose'] {
+  background: var(--label-rose-fg);
+}
+.dot[data-tone='lime'] {
+  background: var(--label-lime-fg);
+}
+.dot[data-tone='orange'] {
+  background: var(--label-orange-fg);
+}
+.dot[data-tone='green'] {
+  background: var(--label-green-fg);
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) 0 var(--space-xs) calc(10px + var(--space-sm));
+}
+.itemText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+}
+.itemLine {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+.itemLine[data-over] {
+  color: var(--color-status-warning-fg);
+}
+.money {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.of {
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+.note {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}

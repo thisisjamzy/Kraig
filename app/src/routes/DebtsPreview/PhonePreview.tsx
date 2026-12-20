@@ -19,6 +19,10 @@ import { monthlyDrop, repaymentWords, repaymentsPage, schedulePage, upcomingWord
 import { debtsPage, type DebtFigures } from '@/src/viewmodels/debtsPage';
 import { debtDetailPage, type DetailInput } from '@/src/viewmodels/debtDetailPage';
 import { formatMoney } from '@/src/widgets/Money/Money';
+import { useState } from 'react';
+import { DebtsUpcomingView } from '@/src/phone/screens/DebtsUpcoming/DebtsUpcomingScreen';
+import { repaymentMonth } from '@/src/viewmodels/debtRepaymentMonths';
+import { loanUse } from '@/src/viewmodels/loanUse';
 
 const d = (y: number, m: number, day: number) => new Date(y, m - 1, day);
 const today = d(2026, 12, 8);
@@ -155,7 +159,36 @@ function sgc() {
 }
 const PLANNED_SHEET: Record<string, string> = { D09A: 'items', D09D: 'date', D09M: 'menu', D10: 'cameIn', 'D11-1': 'partly', 'D12-1': 'not' };
 
+// Repayments by month (D16): the bank loan's plan and its recorded repayments.
+const monthDebts: DebtFigures[] = debts.map((x) =>
+  x.id === 'bank' ? { ...x, upcoming: events.map((e, i) => ({ date: e.date, amount: e.amount, from: 'Afriland current account', last: i === events.length - 1 })) } : x.id === 'phone' ? { ...x, upcoming: [{ date: d(2026, 12, 1), amount: 20_000, from: null, last: false }] } : x
+);
+const monthPaid = [
+  { id: 'r7', debtId: 'family', date: d(2026, 12, 3), amount: 10_000, fromWallet: false },
+  { id: 'r6', debtId: 'bank', date: d(2026, 11, 28), amount: 75_000, fromWallet: true },
+  { id: 'r5', debtId: 'bank', date: d(2026, 10, 28), amount: 75_000, fromWallet: true },
+];
+function MonthPreview() {
+  const [month, setMonth] = useState('2026-12');
+  const view = repaymentMonth(monthDebts, monthPaid, month, today);
+  return <DebtsUpcomingView view={view} onPrev={() => view.prev && setMonth(view.prev)} onNext={() => view.next && setMonth(view.next)} />;
+}
+
+// A planned loan after it came in (D03L): planned against spent.
+export const sampleLoanUse = loanUse(
+  {
+    received: 500_000,
+    items: [
+      { bucketId: 'rent', bucketName: 'Rent', itemId: 'jan', name: 'January rent', planned: 200_000, actual: 200_000, share: 200_000 },
+      { bucketId: 'school', bucketName: 'School', itemId: 'fees', name: 'Second term fees', planned: 150_000, actual: 50_000, share: 150_000 },
+      { bucketId: 'school', bucketName: 'School', itemId: 'books', name: 'Books', planned: 50_000, actual: 65_000, share: 50_000 },
+    ],
+  },
+  formatMoney
+);
+
 export function PhonePreview({ screen }: { screen: string }) {
+  if (screen === 'D16') return <MonthPreview />;
   // The forms (Phase 4) on their own logic, signed out: empty fields.
   const form = /^D04(P?)-([1-4])$/.exec(screen);
   if (form) {
@@ -214,6 +247,7 @@ export function PhonePreview({ screen }: { screen: string }) {
       initialDetails={screen === 'D03b'}
       initialMenu={screen === 'D03M'}
       onExport={() => {}}
+      loanUse={screen === 'D03L' ? sampleLoanUse : null}
     />
   );
 }

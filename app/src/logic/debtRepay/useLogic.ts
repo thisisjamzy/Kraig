@@ -9,9 +9,9 @@
 // than is owed only warns; an account without the money blocks the save.
 
 import { useMemo, useState } from 'react';
-import { deleteRepayment, recordRepayment } from '@/src/shared/firestore/aggregation';
+import { deleteRepayment, recordRepayment, syncLinkedItemPayment } from '@/src/shared/firestore/aggregation';
 import { standingStateOf } from '@/src/shared/debt/interest';
-import { planLikeOf, scheduledLikeOf } from '@/src/shared/firestore/debtSchedule';
+import { planLikeOf, REPAYMENTS_BASKET_ID, scheduledLikeOf } from '@/src/shared/firestore/debtSchedule';
 import { balanceOf } from '@/src/viewmodels/debtInterest';
 import { repaymentSchedule } from '@/src/viewmodels/debtSchedule';
 import { repayView } from '@/src/viewmodels/debtRepayments';
@@ -94,12 +94,17 @@ export function useLogic(debtId: string, prefillAmount: string | null, onSaved: 
     setSaving(true);
     setSaveError(null);
     try {
-      const { repaymentId } = await recordRepayment(
+      // A dated repayment with a budget line pays that line too, as Mark
+      // paid does: without the link Budget showed it paid and still to pay.
+      const lineItemId = scheduledId ? ((debt.paymentPlan.scheduled ?? []).find((s) => s.id === scheduledId)?.itemId ?? null) : null;
+      const line = lineItemId ? { bucketId: REPAYMENTS_BASKET_ID, itemId: lineItemId } : null;
+      const { repaymentId, transactionId } = await recordRepayment(
         uid,
         { id: debtId, name: debt.name, debtType: debt.debtType, principalAmount: debt.principalAmount, paymentPlan: debt.paymentPlan },
-        { amount: amountValue, date: fromIso(date), notes: note.trim(), method, accountId: useAccount ? accountId : null, categoryId: null, checkFunds: !owed, scheduledId },
+        { amount: amountValue, date: fromIso(date), notes: note.trim(), method, accountId: useAccount ? accountId : null, categoryId: null, checkFunds: !owed, scheduledId, bucketItem: line },
         ctx
       );
+      if (line && transactionId) await syncLinkedItemPayment(uid, line, transactionId, 'expense', { amount: amountValue, date: fromIso(date) }).catch(() => undefined);
       // "75,000 recorded" with Undo (deletes it again); "Paid off" when it clears the debt.
       const undo = {
         label: 'Undo',
