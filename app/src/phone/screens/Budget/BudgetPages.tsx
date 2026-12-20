@@ -2,7 +2,7 @@
 
 // Budget on a phone (money planning brief, revision 4, section 2): the
 // Overview (N1) and one page per area (N3 to N6). Each is a white Budget
-// card, one list and the most urgent callout; the Menu and + buttons sit
+// card, its lists and the most urgent callout; the Menu and + buttons sit
 // below (the app layout's BottomActions). Everything shown comes worked
 // out from logic/budgetPages; this file only lays it out.
 
@@ -10,10 +10,10 @@ import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLogic } from '@/src/logic/budgetPages/useLogic';
 import { MonthPicker } from '@/src/phone/screens/Planning/MinimalParts';
-import { BudgetCard, Callout, MoneyList, MoneyRow } from '@/src/widgets/MoneyPlanning/MoneyPlanning';
+import { BudgetCard, Callout, MoneyList, MoneyRow, MovesBanner, type MovesBannerView } from '@/src/widgets/MoneyPlanning/MoneyPlanning';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { formatMoney } from '@/src/widgets/Money/Money';
-import { seeAllHref, type BudgetArea, type BudgetPageView } from '@/src/viewmodels/budgetPages';
+import { seeAllHref, type BudgetArea, type BudgetPageView, type PageList } from '@/src/viewmodels/budgetPages';
 import styles from './BudgetPages.module.css';
 
 export function BudgetPage({ area }: { area: BudgetArea | 'overview' }) {
@@ -27,6 +27,7 @@ export function BudgetPageLayout({
   month,
   setMonth,
   page,
+  banner,
   all,
   withMonth,
   loading,
@@ -35,11 +36,16 @@ export function BudgetPageLayout({
   month: string;
   setMonth: (month: string) => void;
   page: BudgetPageView;
-  all: boolean;
+  /** The list shown alone in full (?all=), or none. */
+  all: string | null;
+  banner: MovesBannerView | null;
   withMonth: (href: string) => string;
   loading: boolean;
 }) {
   const back = area === 'overview' ? null : all ? withMonth(`/budget/${area}`) : withMonth('/budget');
+
+  const every: PageList[] = [{ key: '1', ...page.list }, ...(page.more ?? [])];
+  const lists = all ? every.filter((l) => l.key === (every.some((x) => x.key === all) ? all : '1')) : every;
 
   return (
     <div className={styles.page}>
@@ -74,36 +80,40 @@ export function BudgetPageLayout({
                 )
             )}
 
-          <div className={styles.listHead}>
-            <h2>
-              {page.list.title} <span>{page.list.count}</span>
-            </h2>
-            {page.list.link && (
-              <Link href={withMonth(page.list.link.href)} className={styles.link}>
-                {page.list.link.label}
-              </Link>
-            )}
-          </div>
-          <div className={styles.bleed}>
-            {page.list.rows.length === 0 ? (
-              <p className={styles.empty}>{EMPTY[area]}</p>
-            ) : (
-              <MoneyList seeAll={!all && page.list.total > page.list.rows.length ? page.list.total : null} seeAllHref={area === 'overview' ? undefined : withMonth(seeAllHref(area))}>
-                {page.list.rows.map((r) => (
-                  <MoneyRow
-                    key={r.key}
-                    name={r.name}
-                    detail={r.detailTone ? <span className={styles.warn}>{r.detail}</span> : r.detail}
-                    amount={formatMoney(r.amount)}
-                    caption={r.caption}
-                    captionTone={r.captionTone}
-                    ring={r.ring}
-                    href={r.href ? withMonth(r.href) : undefined}
-                  />
-                ))}
-              </MoneyList>
-            )}
-          </div>
+          {lists.map((l) => (
+            <section key={l.key} className={styles.section}>
+              <div className={styles.listHead}>
+                <h2>
+                  {l.title} <span>{l.count}</span>
+                </h2>
+                {l.link && (
+                  <Link href={withMonth(l.link.href)} className={styles.link}>
+                    {l.link.label}
+                  </Link>
+                )}
+              </div>
+              <div className={styles.bleed}>
+                {l.rows.length === 0 ? (
+                  <p className={styles.empty}>{l.key === 'covered' ? 'Nothing paid yet this month.' : l.key === 'baskets' ? 'No baskets planned this month.' : EMPTY[area]}</p>
+                ) : (
+                  <MoneyList seeAll={!all && l.total > l.rows.length ? l.total : null} seeAllHref={area === 'overview' ? undefined : withMonth(seeAllHref(area, l.key))}>
+                    {l.rows.map((r) => (
+                      <MoneyRow
+                        key={r.key}
+                        name={r.name}
+                        detail={r.detailTone ? <span className={styles.warn}>{r.detail}</span> : r.detail}
+                        amount={formatMoney(r.amount)}
+                        caption={r.caption}
+                        captionTone={r.captionTone}
+                        ring={r.ring}
+                        href={r.href ? withMonth(r.href) : undefined}
+                      />
+                    ))}
+                  </MoneyList>
+                )}
+              </div>
+            </section>
+          ))}
 
           {!all &&
             page.wallets?.map((w) => (
@@ -118,6 +128,8 @@ export function BudgetPageLayout({
             ))}
 
           {!all && page.callout && <Callout tone={page.callout.tone} title={page.callout.title} text={page.callout.text} action={{ label: page.callout.action.label, href: withMonth(page.callout.action.href) }} />}
+
+          {area === 'overview' && <MovesBanner banner={banner} href={withMonth('/budget/transfers')} />}
         </>
       )}
     </div>

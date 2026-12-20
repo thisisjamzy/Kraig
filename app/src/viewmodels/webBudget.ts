@@ -1,11 +1,11 @@
 // Budget on a wide screen (money planning brief, revision 4, section 2,
-// W1): the four areas as compact white cards that are the tabs, the
+// W1): Expenses, Income and Savings as compact white cards that are the tabs, the
 // selected area's lists on the left, and Needs you on the right with every
-// callout from the four areas and the transfer charges line. Pure.
+// callout from them. Transfers are one banner that opens their own page
+// (owner, 20 Dec 2026). Pure.
 
-import { andList, areaPage, basketGroup, incomeFigures, planCard, reportCard, type BudgetArea, type PageCallout, type PageCard, type PageContext, type PageRow } from './budgetPages';
+import { areaPage, basketRows, coveredRows, incomeFigures, planCard, reportCard, seeAllHref, type BudgetArea, type PageCallout, type PageCard, type PageContext, type PageRow } from './budgetPages';
 import { ringShare } from './budgetCard';
-import { REPAYMENTS_BASKET } from './moneyMonth';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -32,31 +32,6 @@ export interface WebBudget {
   cards: WebCard[];
   lists: WebList[];
   needsYou: PageCallout[];
-  charges: { due: number; paid: number } | null;
-}
-
-/** Each basket's row: its wallet and what funds it, or an allowance's weekly amount. */
-function basketRows(ctx: PageContext): PageRow[] {
-  const { input, fmt } = ctx;
-  const lineName = new Map([...input.incomeLines.map((l) => [l.id, l.name] as const), ...(input.loans ?? []).map((l) => [l.key, l.name] as const)]);
-  const byBasket = new Map<string, typeof input.items>();
-  for (const i of input.items) byBasket.set(basketGroup(i.basketId), [...(byBasket.get(basketGroup(i.basketId)) ?? []), i]);
-  return [...byBasket.entries()].map(([id, items]) => {
-    const planned = r2(items.reduce((s, i) => s + i.planned, 0));
-    const paid = r2(items.reduce((s, i) => s + Math.min(i.paid, i.planned), 0));
-    const wallets = [...new Set(items.map((i) => i.walletId).filter((x): x is string => Boolean(x)))];
-    const wallet = wallets.length === 1 ? ctx.walletName(wallets[0]) : wallets.length ? 'Several wallets' : 'No wallet';
-    const allowance = items.every((i) => i.allowance);
-    const funders = [...new Set(items.flatMap((i) => i.funding.map((f) => f.lineId)))].map((x) => lineName.get(x) ?? 'an income');
-    // The basket's main funder: the line paying the most of it.
-    const weight = new Map<string, number>();
-    for (const i of items) for (const f of i.funding) weight.set(f.lineId, (weight.get(f.lineId) ?? 0) + f.amount);
-    const main = [...weight.entries()].sort((a, b) => b[1] - a[1])[0];
-    const detail = allowance
-      ? `Allowance, ${wallet}, ${fmt(Math.round(planned / 4))} a week`
-      : `${wallet}, ${main ? `funded by ${lineName.get(main[0]) ?? 'an income'}` : funders.length ? `funded by ${andList(funders)}` : 'not funded yet'}`;
-    return { key: id, name: items[0].basketName, detail, amount: paid, caption: `of ${fmt(planned)} ${allowance ? 'spent' : 'paid'}`, captionTone: 'muted' as const, ring: { share: ringShare(paid, planned), tone: 'primary' as const }, href: id === REPAYMENTS_BASKET ? '/debts' : `/budget/basket/${encodeURIComponent(id)}` };
-  });
 }
 
 /** Goals that need a plan (nothing planned, or behind): Needs you. */
@@ -92,18 +67,17 @@ export function webBudget(ctx: PageContext, area: BudgetArea, walletType: (id: s
     { area: 'expenses', label: 'Expenses', figure: mm.expenses.planned, line: `${fmt(mm.expenses.paid)} paid, ${fmt(mm.expenses.toGo)} to go`, share: ringShare(mm.expenses.paid, mm.expenses.planned) },
     { area: 'income', label: 'Income', figure: inc.total, line: mm.borrowed.total > 0.004 ? `${fmt(inc.received)} received, ${fmt(mm.borrowed.total)} borrowed` : `${fmt(inc.received)} received, ${fmt(inc.toCome)} to come`, share: ringShare(inc.received, inc.total) },
     { area: 'savings', label: 'Savings', figure: mm.savings.saved, line: `of ${fmt(mm.savings.target)} across ${goals === 1 ? '1 goal' : `${goals} goals`}`, share: ringShare(mm.savings.saved, mm.savings.target) },
-    { area: 'transfers', label: 'Transfers', figure: mm.transfers.total, line: `${fmt(mm.transfers.moved)} moved, charges due ${fmt(mm.transfers.chargesDue)}`, share: ringShare(mm.transfers.moved, mm.transfers.total) },
   ];
   const page = areaPage(area, ctx, walletType, true, offers);
   const first = area === 'expenses' ? page.list.rows.slice(0, 3) : page.list.rows;
   const lists: WebList[] = [{ title: page.list.title, count: area === 'expenses' ? String(first.length) : page.list.count, link: page.list.link, rows: first }];
   if (area === 'expenses') {
+    const covered = coveredRows(ctx);
+    lists.push({ title: 'Covered this month', count: String(covered.length), link: covered.length > 5 ? { label: 'See all', href: seeAllHref('expenses', 'covered') } : null, rows: covered.slice(0, 5) });
     const baskets = basketRows(ctx);
     lists.push({ title: 'Baskets', count: String(baskets.length), link: { label: 'New basket', href: '/budget/basket/new' }, rows: baskets });
   }
-  const move = areaPage('transfers', ctx, walletType, false).callout;
   const offer = areaPage('savings', ctx, walletType, false, offers).callout;
-  const needsYou = [move, ...incomeCallouts(ctx), ...goalCallouts(ctx), offer].filter((c): c is PageCallout => Boolean(c));
-  const charges = mm.transfers.chargesDue > 0.004 || mm.transfers.chargesPaid > 0.004 ? { due: mm.transfers.chargesDue, paid: mm.transfers.chargesPaid } : null;
-  return { summary: [planCard(ctx), reportCard(ctx)], cards, lists, needsYou, charges };
+  const needsYou = [...incomeCallouts(ctx), ...goalCallouts(ctx), offer].filter((c): c is PageCallout => Boolean(c));
+  return { summary: [planCard(ctx), reportCard(ctx)], cards, lists, needsYou };
 }

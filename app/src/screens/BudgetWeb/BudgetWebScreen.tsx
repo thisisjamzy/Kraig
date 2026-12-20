@@ -1,10 +1,10 @@
 'use client';
 
-// Budget on a wide screen (money planning brief, revision 4, W1). The four
+// Budget on a wide screen (money planning brief, revision 4, W1). The
 // areas are compact white Budget cards that act as tabs (the selected one
 // has a 2px primary border); the selected area's lists sit on the left and
-// Needs you on the right, with every callout from the four areas and the
-// transfer charges line. No description under the title. Tablet: the cards
+// Needs you on the right, with every callout. Transfers are one banner
+// that opens their own page. No description under the title. Tablet: the cards
 // in a 2 by 2 grid and Needs you under the lists.
 
 import { useMemo } from 'react';
@@ -14,7 +14,7 @@ import { Plus } from 'lucide-react';
 import { useLogic } from '@/src/logic/budgetPages/useLogic';
 import { TopBarActions, TopBarTitle } from '@/src/widgets/AppShell/TopBarSlot';
 import { useBreadcrumb } from '@/src/widgets/AppShell/breadcrumb';
-import { BudgetCard, Callout, MoneyList, MoneyRing, MoneyRow } from '@/src/widgets/MoneyPlanning/MoneyPlanning';
+import { BudgetCard, Callout, MoneyList, MoneyRing, MoneyRow, MovesBanner, type MovesBannerView } from '@/src/widgets/MoneyPlanning/MoneyPlanning';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { formatMoney } from '@/src/widgets/Money/Money';
 import { MonthPicker } from '@/src/widgets/Database/MonthPicker';
@@ -22,14 +22,14 @@ import { webBudget, type WebBudget } from '@/src/viewmodels/webBudget';
 import type { BudgetArea } from '@/src/viewmodels/budgetPages';
 import styles from './BudgetWeb.module.css';
 
-const AREAS: BudgetArea[] = ['expenses', 'income', 'savings', 'transfers'];
+const AREAS: BudgetArea[] = ['expenses', 'income', 'savings'];
 
 export function BudgetWebScreen() {
   const params = useSearchParams();
   const router = useRouter();
   const fromUrl = params.get('area');
   const area: BudgetArea = AREAS.includes(fromUrl as BudgetArea) ? (fromUrl as BudgetArea) : 'expenses';
-  const { month, setMonth, withMonth, live, unaccounted, offerNames } = useLogic('overview');
+  const { month, setMonth, withMonth, live, unaccounted, offerNames, banner } = useLogic('overview');
   const view = useMemo(
     () => webBudget({ input: live.input, month: live.month, fmt: formatMoney, walletName: live.walletName, unaccounted }, area, live.walletType, offerNames),
     [area, live.input, live.month, live.walletName, live.walletType, offerNames, unaccounted]
@@ -57,13 +57,13 @@ export function BudgetWebScreen() {
         </Link>
       </TopBarActions>
 
-      {live.loading ? <ScreenState loading /> : <BudgetWebLayout view={view} area={area} onPick={pick} withMonth={withMonth} />}
+      {live.loading ? <ScreenState loading /> : <BudgetWebLayout view={view} area={area} banner={banner} onPick={pick} withMonth={withMonth} />}
     </div>
   );
 }
 
 /** W1's cards, lists and Needs you (also the sample preview). */
-export function BudgetWebLayout({ view, area, onPick, withMonth = (h) => h }: { view: WebBudget; area: BudgetArea; onPick: (area: BudgetArea) => void; withMonth?: (href: string) => string }) {
+export function BudgetWebLayout({ view, area, banner, onPick, withMonth = (h) => h }: { view: WebBudget; area: BudgetArea; banner: MovesBannerView | null; onPick: (area: BudgetArea) => void; withMonth?: (href: string) => string }) {
   return (
     <>
           <div className={styles.summary}>
@@ -130,15 +130,7 @@ export function BudgetWebLayout({ view, area, onPick, withMonth = (h) => h }: { 
               {view.needsYou.map((c) => (
                 <Callout key={c.title} tone={c.tone} title={c.title} text={c.text} action={{ label: c.action.label, href: withMonth(c.action.href) }} />
               ))}
-              {view.charges && (
-                <Link href={withMonth('/budget/transfers')} className={styles.charges}>
-                  <span className={styles.chargesText}>
-                    <strong>Transfer charges</strong>
-                    <span>Due this month{view.charges.paid > 0.004 ? `, ${formatMoney(view.charges.paid)} already paid` : ''}</span>
-                  </span>
-                  <span className={styles.chargesAmount}>{formatMoney(view.charges.due)}</span>
-                </Link>
-              )}
+              <MovesBanner banner={banner} href={withMonth('/budget/transfers')} />
             </aside>
           </div>
     </>

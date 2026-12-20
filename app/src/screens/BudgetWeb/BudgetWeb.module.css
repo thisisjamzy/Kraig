@@ -27,7 +27,7 @@
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -131,40 +131,7 @@
   color: var(--color-text-secondary);
 }
 
-.charges {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 20px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 20px;
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  text-decoration: none;
-}
-
-.chargesText {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.chargesText span {
-  color: var(--color-text-secondary);
-  font-size: 14px;
-}
-
-.chargesAmount {
-  font-family: var(--font-family-mono);
-  font-weight: 700;
-}
-
 @media (max-width: 1199px) {
-  .cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .body {
     grid-template-columns: minmax(0, 1fr);
   }

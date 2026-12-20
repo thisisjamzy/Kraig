@@ -8,7 +8,7 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 import type { SplitPart } from '@/src/viewmodels/budgetCard';
 import styles from './MoneyPlanning.module.css';
 
@@ -229,6 +229,37 @@ export function Callout({ tone, title, text, action }: { tone: CalloutTone; titl
           {action.label}
         </button>
       )}
+    </aside>
+  );
+}
+
+export interface MovesBannerView {
+  title: string;
+  detail: string;
+  href: string;
+  onHide: () => void;
+}
+
+/** Transfers on Budget: one quiet line that opens the list, easy to hide. Hidden, a plain link stays. */
+export function MovesBanner({ banner, href }: { banner: MovesBannerView | null; href: string }) {
+  if (!banner)
+    return (
+      <Link href={href} className={styles.movesLink}>
+        Transfers
+      </Link>
+    );
+  return (
+    <aside className={styles.moves} aria-label="Transfers">
+      <Link href={href} className={styles.movesOpen}>
+        <span className={styles.movesText}>
+          <span>{banner.title}</span>
+          <span className={styles.movesDetail}>{banner.detail}</span>
+        </span>
+        <ChevronRight size={18} strokeWidth={2} aria-hidden />
+      </Link>
+      <button type="button" className={styles.movesHide} aria-label="Hide transfers for this month" onClick={banner.onHide}>
+        <X size={16} strokeWidth={2} aria-hidden />
+      </button>
     </aside>
   );
 }
