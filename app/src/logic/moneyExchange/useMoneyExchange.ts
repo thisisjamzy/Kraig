@@ -121,6 +121,11 @@ export function useMoneyExport() {
         // 2. Budget's figures for the last month of the range.
         const budget = finance.data.budget?.(to);
         const figures = new Map((budget?.items ?? []).map((i) => [i.itemId, { planned: i.available, spent: i.actual, left: i.remaining }]));
+        // Each month's plan, for Income use (what each income and loan was planned to pay).
+        const months: Record<string, { itemId: string; type: string; available: number; funding: { lineId: string; amount: number }[] }[]> = {};
+        for (let m = from; m <= to; m = nextMonth(m)) {
+          months[m] = (finance.data.budget?.(m)?.items ?? []).map((i) => ({ itemId: i.itemId, type: i.type, available: i.available, funding: i.funding }));
+        }
 
         const exportDoc = doc(exportsRef(uid));
         const applies = appliesFrom ?? nextMonth(to);
@@ -134,6 +139,7 @@ export function useMoneyExport() {
           transfers: withRef(d.transfers, (r) => transferRef(uid, r.id)),
           debts: withRef(d.debts, (r) => debtRef(uid, r.id)),
           figures,
+          months,
         });
 
         // 3. The snapshot first: the import compares the file against it.

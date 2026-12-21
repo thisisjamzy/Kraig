@@ -10,7 +10,7 @@
 // buildMoneySteps is pure. runMoneySteps and undoMoneySteps take the
 // writes as `io`, so tests run them without Firestore.
 
-import { fundingPatch } from '@/src/shared/budget/funding';
+import { debtLineKey, fundingPatch } from '@/src/shared/budget/funding';
 import { parseRef } from '@/src/shared/refs/format';
 import type { FirestoreBucketLineItem, FirestoreTransaction, FirestoreTransfer, ItemKind } from '@/src/shared/firestore/types';
 import { planFor } from '@/src/shared/budget/itemLife';
@@ -216,8 +216,10 @@ export function buildMoneySteps(review: MoneyReview, live: MoneyLive, choices: M
             const raw = String(v.paidFromLineId);
             const p = raw ? parseRef(raw) : null;
             const line = p && p.ok ? live.items.find((x) => x.ref === p.ref) : undefined;
+            const loan = p && p.ok && !line ? live.debts.find((x) => x.ref === p.ref) : undefined;
+            const key = line ? line.id : loan ? debtLineKey(loan) : null;
             const recurring = Boolean(i.recurrence?.frequency && i.recurrence.frequency !== 'Once');
-            const fp = fundingPatch(month, line ? [{ lineId: line.id, amount: null }] : [], 'future', recurring, i.changesFrom?.[month] ?? null);
+            const fp = fundingPatch(month, key ? [{ lineId: key, amount: null }] : [], 'future', recurring, i.changesFrom?.[month] ?? null);
             steps.push({
               ...h, key: `${r.key}:funding`, op: 'updateItem', id: i.id, bucketId: i.goalId,
               patch: { ...fp.set, ...Object.fromEntries(fp.remove.map((k) => [k, null])) },

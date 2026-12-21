@@ -147,7 +147,7 @@ describe('Money export', () => {
     const exp = exportOf(liveData());
     assert.equal(exp.workbook.fileName, 'dreda-money-2026-11.xlsx');
     const names = exp.workbook.sheets.map((s) => s.def.name);
-    assert.deepEqual(names, ['Categories', 'Baskets', 'Basket items', 'Transactions', 'Debts', 'Wallets']);
+    assert.deepEqual(names, ['Categories', 'Baskets', 'Basket items', 'Transactions', 'Debts', 'Wallets', 'Income use', 'Income trail']);
     const wallets = exp.workbook.sheets.find((s) => s.def.name === 'Wallets')!.rows;
     assert.ok(wallets.some((w) => w.id === UNACCOUNTED_REF && w.name === 'Unaccounted money'));
     const tx = exp.workbook.sheets.find((s) => s.def.name === 'Transactions')!.rows;
@@ -562,7 +562,8 @@ describe('Paid from line (brief "income links", 7 Dec 2026, Part 8)', () => {
     assert.equal(veg[headerIndex(items, 'Split')], 'Yes');
     assert.ok(headerIndex(sheets['Transactions'], 'Paid from line ID') >= 0);
     const about = JSON.stringify(sheets);
-    assert.ok(about.includes("Link each basket item to the income line that pays for it, using the line's ID from the Basket items of the Income baskets."));
+    assert.ok(about.includes("Link each basket item to the income line that pays for it, using the line's ID from the Basket items of the Income baskets,"));
+    assert.ok(about.includes('or to a loan you owe, using its ID from Debts.'));
   });
 
   test('a Paid from line ID on an item links it from Applies from; undo puts the month back', async () => {
@@ -579,6 +580,26 @@ describe('Paid from line (brief "income links", 7 Dec 2026, Part 8)', () => {
     if (s.op !== 'updateItem') return;
     assert.deepEqual(s.patch['changesFrom.2026-12'], { funding: [{ lineId: 'salaryLine', amount: null }] });
     assert.deepEqual(s.before, { 'changesFrom.2026-12': null, 'fundingOverrides.2026-12': null });
+  });
+
+  test('a loan you owe (DB-) can pay for an item; one owed to you cannot', async () => {
+    const live = liveData();
+    const { sheets, snapshot } = await fileOf(live);
+    setCell(sheets, 'Basket items', R.rentItem, 'Paid from line ID', R.debt);
+    const rv = review(sheets, live, snapshot);
+    const r = row(rv, 'items', 'Rent');
+    assert.deepEqual(r.problems, []);
+    assert.ok(r.notes.some((n) => n.includes('Paid from Paul (loan) from December 2026')), r.notes.join(' '));
+    const s = buildMoneySteps(rv, live).steps.find((x) => x.key.endsWith(':funding'))!;
+    if (s.op !== 'updateItem') return assert.fail(s.op);
+    assert.deepEqual(s.patch['changesFrom.2026-12'], { funding: [{ debtId: 'debt', amount: null }] });
+
+    const owed = liveData();
+    owed.debts = owed.debts.map((d) => ({ ...d, direction: 'owed' as const }));
+    const file = await fileOf(owed);
+    setCell(file.sheets, 'Basket items', R.rentItem, 'Paid from line ID', R.debt);
+    const refused = row(review(file.sheets, owed, file.snapshot), 'items', 'Rent');
+    assert.ok(refused.problems.some((p) => p.includes('while you owe it')), refused.problems.join(' '));
   });
 
   test('a line ID that is not an income line is refused', async () => {

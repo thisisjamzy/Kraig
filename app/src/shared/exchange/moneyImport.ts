@@ -446,7 +446,11 @@ export function planMoneyImport(input: MoneyImportInput, choices: MoneyChoices =
           else if (raw) {
             const p = parseRef(raw);
             const line = p.ok ? itemByRef.get(p.ref) : undefined;
-            if (!line || live.buckets.find((b) => b.id === line.goalId)?.type !== 'Income') row.problems.push('Paid from line ID: use the ID of an item in an Income basket.');
+            const loan = p.ok && !line ? debtByRef.get(p.ref) : undefined;
+            if (loan) {
+              if (!isLoanSource(loan)) row.problems.push('Paid from line ID: a loan pays for items only while you owe it, planned or received.');
+              else row.notes.push(`Paid from ${loan.name} (loan) from ${monthLabel(row.appliesFrom)}; earlier months keep what they had.`);
+            } else if (!line || live.buckets.find((b) => b.id === line.goalId)?.type !== 'Income') row.problems.push('Paid from line ID: use the ID of an item in an Income basket, or of a loan you owe.');
             else row.notes.push(`Paid from ${line.name} from ${monthLabel(row.appliesFrom)}; earlier months keep what they had.`);
           } else row.notes.push(`Not linked to an income from ${monthLabel(row.appliesFrom)}.`);
         }
@@ -641,3 +645,8 @@ export function moneyTabCounts(review: MoneyReview): Record<MoneySheetKey, numbe
 }
 
 export { monthBefore };
+
+/** A debt that can pay for items (Debts, "paid from" a loan): one you owe, planned or received and not archived. */
+export function isLoanSource(d: FirestoreDebt): boolean {
+  return (d.direction ?? 'owe') === 'owe' && !d.archivedAt && ((d.status ?? 'active') === 'planned' || (d.status ?? 'active') === 'active');
+}

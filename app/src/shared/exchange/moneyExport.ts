@@ -9,13 +9,18 @@
 // month, Spent and Left are Budget's figures for the last month of the
 // range (the caller passes them from buildMonthBudget).
 //
+// Income use and Income trail (owner, 21 Dec 2026, incomeTrail.ts) show
+// where each income line's and loan's money came from and what it paid.
+// Debts lists every debt, archived and paid off ones too.
+//
 // Pure.
 
 import type { FirestoreAccount, FirestoreBucket, FirestoreBucketLineItem, FirestoreCategory, FirestoreDebt, FirestoreTransaction, FirestoreTransfer } from '@/src/shared/firestore/types';
 import { planFor } from '@/src/shared/budget/itemLife';
 import { storedFundingIn } from '@/src/shared/budget/funding';
 import { dateText, dateTimeText, isoWeekOf, localParts } from './dateTime';
-import { BASKET_ITEMS_SHEET, BASKETS_SHEET, CATEGORIES_SHEET, DEBTS_SHEET, DEBT_STATUS_WORDS, DIRECTION_WORDS, ITEM_KIND_WORDS, MONEY_LISTS, MONEY_SCHEMA, moneyInstructions, TRANSACTIONS_SHEET, WALLETS_SHEET } from './schema/money';
+import { BASKET_ITEMS_SHEET, BASKETS_SHEET, CATEGORIES_SHEET, DEBTS_SHEET, DEBT_STATUS_WORDS, DIRECTION_WORDS, INCOME_TRAIL_SHEET, INCOME_USE_SHEET, ITEM_KIND_WORDS, MONEY_LISTS, MONEY_SCHEMA, moneyInstructions, TRANSACTIONS_SHEET, WALLETS_SHEET } from './schema/money';
+import { buildIncomeTrail, FROM_ITEM_PLAN, LINK_WORDS, NOT_FROM_INCOME, sourceLabel, sourceResolver, type TrailMonthItem } from './incomeTrail';
 import type { BuiltSheet, BuiltWorkbook, CellValue } from './schema/types';
 
 /** The Unaccounted money wallet's id and its reserved ref. */
@@ -49,6 +54,8 @@ export interface MoneyExportInput {
   debts: FirestoreDebt[];
   /** Budget's figures for `to`, by item id. */
   figures: Map<string, { planned: number; spent: number; left: number }>;
+  /** Budget's items for each month of the range, for Income use (absent: no plan figures there). */
+  months?: Record<string, TrailMonthItem[]>;
 }
 
 export interface MoneyExport {
@@ -89,6 +96,7 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
   const categoryById = new Map(input.categories.map((c) => [c.id, c]));
   const bucketById = new Map(input.buckets.map((b) => [b.id, b]));
   const itemById = new Map(input.items.map((i) => [i.id, i]));
+  const sources = sourceResolver(input.items, input.buckets, input.debts);
 
   // ---- Categories, Baskets ------------------------------------------------
   const categories = input.categories
@@ -110,8 +118,9 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
   // Paid from: the line, and Split (read only) when more than one income pays for it.
   const paidFrom = (entries: { lineId: string; amount: number | null }[]) => {
     const split = entries.length > 1 || (entries.length === 1 && entries[0].amount !== null);
-    const line = entries[0] ? itemById.get(entries[0].lineId) : undefined;
-    return { paidFromLineId: split ? '' : (line?.ref ?? ''), paidFromLine: split ? entries.map((e) => itemById.get(e.lineId)?.name ?? '').filter(Boolean).join(', ') : (line?.name ?? ''), split: split ? 'Yes' : '' };
+    const named = entries.map((e) => sources.of(e.lineId));
+    const one = named[0];
+    return { paidFromLineId: split ? '' : (one?.ref ?? ''), paidFromLine: split ? named.map((s) => (s ? sourceLabel(s) : '')).filter(Boolean).join(', ') : one ? sourceLabel(one) : '', split: split ? 'Yes' : '' };
   };
   const liveBuckets = new Set(buckets.map((b) => b.id));
   const items = input.items
@@ -145,9 +154,18 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
     });
 
   // ---- Paid from (brief "income links", 7 Dec 2026, Part 8) -----------------
-  function lineCells(lineId: string | null | undefined) {
-    const line = lineId ? itemById.get(lineId) : undefined;
-    return { paidFromLineId: line?.ref ?? '', paidFromLine: line?.name ?? '' };
+  // An income line or a loan; how it was linked. Never written: the item's link
+  // for the month (recorded before income tracking), as the income ledger reads it.
+  function lineCells(t: { type?: string; fundingLineId?: string | null; fundingSource?: string | null; bucketItem?: { itemId: string } | null }, month: string) {
+    if (t.type === 'Income') return { paidFromLineId: '', paidFromLine: '', paidFromLink: '' };
+    if (t.fundingLineId === null) return { paidFromLineId: '', paidFromLine: '', paidFromLink: NOT_FROM_INCOME };
+    if (t.fundingLineId !== undefined) {
+      const s = sources.of(t.fundingLineId);
+      return { paidFromLineId: s?.ref ?? '', paidFromLine: s ? sourceLabel(s) : '', paidFromLink: s ? (LINK_WORDS[t.fundingSource ?? ''] ?? 'Chosen') : '' };
+    }
+    const item = t.bucketItem ? itemById.get(t.bucketItem.itemId) : undefined;
+    const s = item ? sources.of(storedFundingIn(item, month, bucketById.get(item.goalId))[0]?.lineId) : null;
+    return { paidFromLineId: s?.ref ?? '', paidFromLine: s ? sourceLabel(s) : '', paidFromLink: s ? FROM_ITEM_PLAN : '' };
   }
 
   // ---- Transactions and transfers ----------------------------------------
@@ -180,7 +198,7 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
         categoryId: cat?.ref ?? '',
         category: cat?.name ?? '',
         description: t.description ?? '',
-        ...lineCells(t.fundingLineId),
+        ...lineCells(t, month),
         debtId: t.linkedDebtId ? (input.debts.find((d) => d.id === t.linkedDebtId)?.ref ?? '') : '',
         unplanned: t.type === 'Expense' ? (t.bucketItem ? 'No' : 'Yes') : '',
         month,
@@ -210,7 +228,7 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
         categoryId: '',
         category: '',
         description: t.description ?? '',
-        ...lineCells(t.fundingLineId),
+        ...lineCells({ type: 'Transfer', fundingLineId: t.fundingLineId, fundingSource: t.fundingSource, bucketItem: t.bucketItem }, month),
         debtId: '',
         unplanned: '',
         month,
@@ -223,8 +241,18 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
   txRows.sort((a, b) => a.at.localeCompare(b.at));
 
   // ---- Debts, Wallets -----------------------------------------------------
+  // Every debt, archived and paid off ones too (Shown under says where Dreda lists it).
+  const shownUnder = (d: FirestoreDebt) => {
+    if (d.archivedAt) return 'Archived';
+    const status = d.status ?? 'active';
+    if (status === 'planned') return 'Planned';
+    if (status !== 'active') return 'Closed';
+    if (d.paidOffAt || (d.currentBalance ?? 0) <= 0.004) return 'Paid off';
+    return DIRECTION_WORDS[d.direction ?? 'owe'];
+  };
   const debts = input.debts
-    .filter((d) => !d.archivedAt)
+    .slice()
+    .sort((a, b) => Number(Boolean(a.archivedAt)) - Number(Boolean(b.archivedAt)) || a.name.localeCompare(b.name))
     .map((d) => ({
       id: d.ref ?? '',
       person: d.name,
@@ -235,6 +263,10 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
       notes: d.notes ?? '',
       paid: r2(d.totalRepaid ?? 0),
       left: r2(d.currentBalance ?? 0),
+      started: d.startDate ? dateText(localParts(d.startDate.toDate(), tz).date) : '',
+      wallet: walletName(d.accountId ?? d.expectedWalletId),
+      paidOff: d.paidOffAt ? dateText(localParts(d.paidOffAt.toDate(), tz).date) : '',
+      shownUnder: shownUnder(d),
       lastChanged: changed(d),
       action: '',
     }));
@@ -245,6 +277,10 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
     { id: UNACCOUNTED_REF, name: 'Unaccounted money', type: 'System', currency: input.currency, balance: r2(accountById.get(UNACCOUNTED_ID)?.currentBalance ?? 0) },
   ];
 
+  const trail = buildIncomeTrail({
+    from: input.from, to: input.to, timeZone: tz, buckets: input.buckets, items: input.items, transactions: input.transactions, transfers: input.transfers, debts: input.debts, walletName, months: input.months,
+  });
+
   const sheets: BuiltSheet[] = [
     { def: CATEGORIES_SHEET, rows: categories },
     { def: BASKETS_SHEET, rows: baskets },
@@ -252,6 +288,8 @@ export function buildMoneyExport(input: MoneyExportInput): MoneyExport {
     { def: TRANSACTIONS_SHEET, rows: txRows.map((x) => x.row) },
     { def: DEBTS_SHEET, rows: debts },
     { def: WALLETS_SHEET, rows: wallets },
+    { def: INCOME_USE_SHEET, rows: trail.use },
+    { def: INCOME_TRAIL_SHEET, rows: trail.trail },
   ];
   const range = input.from === input.to ? monthLabel(input.from) : `${monthLabel(input.from)} to ${monthLabel(input.to)}`;
   const workbook: BuiltWorkbook = {
