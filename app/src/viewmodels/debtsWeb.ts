@@ -15,6 +15,11 @@ const short = (d: Date) => ukDate(d, { day: 'numeric', month: 'short' });
 const long = (d: Date) => ukDate(d, { day: 'numeric', month: 'short', year: 'numeric' });
 const toHundred = (n: number) => Math.round(n / 100) * 100;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** "in 8 months", "in under a month". */
+function monthsBetween(from: Date, to: Date): string {
+  const m = (to.getFullYear() - from.getFullYear()) * 12 + to.getMonth() - from.getMonth() - (to.getDate() < from.getDate() ? 1 : 0);
+  return m < 1 ? 'in under a month' : `in ${plural(m, 'month', 'months')}`;
+}
 
 const isOpen = (d: DebtFigures) => d.status === 'active' && d.left > 0.005;
 const isPlanned = (d: DebtFigures) => d.status === 'planned';
@@ -69,7 +74,7 @@ export function webSummary(debts: DebtFigures[], format: Format): WebSummary {
 
 export interface WebRow {
   id: string;
-  ring: { share: number; state: 'active' | 'overdue' | 'planned' };
+  ring: { share: number; state: 'active' | 'overdue' | 'planned' | 'paidOff' };
   name: string;
   sub: string;
   cells: Cell[];
@@ -83,6 +88,28 @@ const SURE: Record<string, { value: string; sub: string }> = {
 
 /** W1 columns: Interest, Next payment, Left to pay. W1b (planned): How sure, Expected, Amount. */
 export function webRows(tab: DebtsTab, debts: DebtFigures[], today: Date, format: Format): WebRow[] {
+  // Paid (owner, 21 Dec 2026): what each paid-off debt was. Borrowed, Paid off on, Repaid.
+  if (tab === 'paid') {
+    return debts
+      .filter((d) => d.status === 'active' && d.left <= 0.005)
+      .sort((a, b) => (b.paidOffAt?.getTime() ?? 0) - (a.paidOffAt?.getTime() ?? 0))
+      .map((d) => {
+        const owe = d.direction === 'owe';
+        const w = interestWords(d.terms ?? null);
+        const interest = d.totalRepaid - d.principal;
+        return {
+          id: d.id,
+          ring: { share: 1, state: 'paidOff' as const },
+          name: d.name,
+          sub: [d.lender, owe ? 'you owed' : 'owed to you'].filter(Boolean).join(' · '),
+          cells: [
+            { value: format(d.principal), sub: d.startDate ? `${owe ? 'Taken' : 'Lent'} ${long(d.startDate)}` : d.terms ? w.rate : undefined },
+            { value: d.paidOffAt ? long(d.paidOffAt) : 'Paid off', sub: d.startDate && d.paidOffAt ? monthsBetween(d.startDate, d.paidOffAt) : undefined },
+            { value: format(d.totalRepaid), sub: interest > 0.5 ? `${format(interest)} interest` : undefined },
+          ],
+        };
+      });
+  }
   if (tab === 'planned') {
     return debts
       .filter(isPlanned)
@@ -219,7 +246,7 @@ export function comingUp(debts: DebtFigures[], today: Date, format: Format, days
   };
 }
 
-export type ClosedFilter = 'all' | 'paid' | 'settled' | 'not_happened';
+export type ClosedFilter = 'all' | 'paid' | 'settled' | 'not_happened' | 'archived';
 
 export interface ClosedWebRow {
   id: string;
@@ -302,8 +329,8 @@ export function closedWeb(debts: DebtFigures[], filter: ClosedFilter, format: Fo
     });
 }
 
-/** "2 paid off, 1 forgiven or cancelled, 1 did not happen", or null when none. */
-export function closedCounts(c: { paidOff: number; settled: number; notHappened: number }): string | null {
-  const parts = [c.paidOff ? `${c.paidOff} paid off` : '', c.settled ? `${c.settled} forgiven or cancelled` : '', c.notHappened ? `${c.notHappened} did not happen` : ''].filter(Boolean);
+/** "2 paid off, 1 forgiven or cancelled, 1 did not happen, 1 archived", or null when none. */
+export function closedCounts(c: { paidOff: number; settled: number; notHappened: number; archived?: number }): string | null {
+  const parts = [c.paidOff ? `${c.paidOff} paid off` : '', c.settled ? `${c.settled} forgiven or cancelled` : '', c.notHappened ? `${c.notHappened} did not happen` : '', c.archived ? `${c.archived} archived` : ''].filter(Boolean);
   return parts.length ? parts.join(', ') : null;
 }

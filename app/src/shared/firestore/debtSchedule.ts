@@ -28,6 +28,7 @@ import type { PlanLike } from '../../viewmodels/debt';
 import type { DebtPaidFrom, DebtPriority, FirestoreDebt, FirestoreScheduledRepayment, ItemAutomation, Priority } from './types';
 import { guardWrite } from './writeGuard';
 import { markRefDeleted, stampRef, runRefTransaction } from '@/src/shared/refs/registry';
+import { debtLineKey, toStoredFunding } from '@/src/shared/budget/funding';
 
 export const REPAYMENTS_BASKET_ID = 'debt-repayments';
 export const REPAYMENTS_CATEGORY_ID = 'debt-repayments';
@@ -67,21 +68,44 @@ function automationOf(s: Pick<FirestoreScheduledRepayment, 'automation' | 'paidF
   return { mode: s.automation, trigger: 'due', amountMode: 'fixed' };
 }
 
-function accountOf(debt: Pick<DebtDoc, 'accountId'>, p: DebtPaidFrom | null): string | null {
+/** A loan paying a repayment: its funding key and where its money lands (read in readLines). */
+export type LoanFrom = { key: string; accountId: string | null };
+
+function accountOf(debt: Pick<DebtDoc, 'accountId'>, p: DebtPaidFrom | null, loans?: Map<string, LoanFrom>): string | null {
   if (p?.kind === 'account') return p.accountId;
   if (p?.kind === 'savings') return p.accountId;
+  if (p?.kind === 'loan') return loans?.get(p.debtId)?.accountId ?? debt.accountId ?? null;
   return debt.accountId ?? null;
+}
+
+/** The loan a line is paid from, as its stored funding (owner, 21 Dec 2026), or null. */
+export function loanFundingOf(p: DebtPaidFrom | null | undefined, loans: Map<string, LoanFrom>) {
+  if (p?.kind !== 'loan') return null;
+  const loan = loans.get(p.debtId);
+  return loan ? toStoredFunding([{ lineId: loan.key, amount: null }]) : null;
+}
+
+/** The funding key and wallet of a loan doc. */
+export function loanFromDoc(id: string, d: Pick<DebtDoc, 'incomeLineId' | 'fundingMovedAt' | 'accountId' | 'expectedWalletId'>): LoanFrom {
+  return { key: debtLineKey({ id, incomeLineId: d.incomeLineId, fundingMovedAt: d.fundingMovedAt }), accountId: d.accountId ?? d.expectedWalletId ?? null };
 }
 
 /** Reads everything rewriting the lines needs (a transaction reads before it writes). */
 async function readLines(tx: Transaction, uid: string, debtId: string, scheduled: FirestoreScheduledRepayment[], extraItemIds: string[]) {
   const ids = [...new Set([...scheduled.map((s) => s.itemId ?? lineIdOf(debtId, s.id)), ...extraItemIds])];
-  const [basket, category, ...items] = await Promise.all([
+  const loanIds = [...new Set(scheduled.flatMap((s) => (s.paidFrom?.kind === 'loan' && !s.repaymentId ? [s.paidFrom.debtId] : [])))];
+  const [basket, category, items, loanSnaps] = await Promise.all([
     tx.get(bucketRef(uid, REPAYMENTS_BASKET_ID)),
     tx.get(categoryRef(uid, REPAYMENTS_CATEGORY_ID)),
-    ...ids.map((id) => tx.get(bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id))),
+    Promise.all(ids.map((id) => tx.get(bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id)))),
+    Promise.all(loanIds.map((id) => tx.get(debtRef(uid, id)))),
   ]);
-  return { basket, category, items: new Map(ids.map((id, i) => [id, items[i]])) };
+  const loans = new Map<string, LoanFrom>();
+  loanIds.forEach((id, i) => {
+    const snap = loanSnaps[i];
+    if (snap.exists()) loans.set(id, loanFromDoc(id, snap.data() as DebtDoc));
+  });
+  return { basket, category, items: new Map(ids.map((id, i) => [id, items[i]])), loans };
 }
 
 /**
@@ -157,7 +181,7 @@ function writeLines(
       necessity: 'MustHave' as const,
       expenseKind: 'Fixed' as const,
       categoryId: REPAYMENTS_CATEGORY_ID,
-      accountId: accountOf(debt, s.paidFrom),
+      accountId: accountOf(debt, s.paidFrom, read.loans),
       toAccountId: null,
       charges: null,
       dueDate: s.date,
@@ -168,10 +192,16 @@ function writeLines(
       source: 'budget_line' as const,
       updatedAt: serverTimestamp(),
     };
-    if (snap?.exists()) tx.update(bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id), fields as never);
+    // Paid from a loan: the line is spending of that loan, so its funding
+    // names the loan. Back off it, the link goes (only one this wrote).
+    const loanFunding = loanFundingOf(s.paidFrom, read.loans);
+    const wroteLoan = Boolean(snap?.exists() && (snap.data() as { fundingFromDebtPlan?: boolean } | undefined)?.fundingFromDebtPlan);
+    const fundingFields = loanFunding ? { funding: loanFunding, fundingFromDebtPlan: true } : wroteLoan ? { funding: deleteField(), fundingFromDebtPlan: deleteField() } : {};
+    if (snap?.exists()) tx.update(bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id), { ...fields, ...fundingFields } as never);
     else
       tx.set(bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id), {
         ...fields,
+        ...(loanFunding ? { funding: loanFunding, fundingFromDebtPlan: true } : {}),
         ref: stampRef(tx, uid, 'basketItem', bucketLineItemRef(uid, REPAYMENTS_BASKET_ID, id)),
         subItems: [],
         rank: Date.now(),

@@ -17,7 +17,7 @@ import { deleteDebt, setDebtArchived, undoDebtChange, updateDebtDetails } from '
 import { useDebtLedger } from '@/src/shared/hooks/useDebtLedger';
 import { useDebtForms } from '@/src/shared/navigation/useDebtForms';
 import { round2 } from '@/src/shared/firestore/currency';
-import { paidFromLabel, useIncomeLines, paidFromKey } from '@/src/logic/debtForm/planFields';
+import { paidFromLabel, useIncomeLines, useLoanSources, paidFromKey } from '@/src/logic/debtForm/planFields';
 import { daysLate, debtStateSentence, planSentence, projectPayments, type PlanLike } from '@/src/viewmodels/debt';
 import { formatMoney } from '@/src/widgets/Money/Money';
 import { showToast } from '@/src/widgets/Toast/Toast';
@@ -61,6 +61,7 @@ export function useLogic(debtId: string) {
   const ledger = useDebtLedger(debtId);
   const { uid, debt, repayments, linked, accounts } = ledger;
   const incomeLines = useIncomeLines();
+  const loans = useLoanSources();
   const { data: activity } = useFirestoreCollection<FirestoreDebtActivity>(
     useMemo(() => (uid ? query(debtActivityRef(uid, debtId), orderBy('at', 'desc')) : null), [uid, debtId])
   );
@@ -82,7 +83,7 @@ export function useLogic(debtId: string) {
   // Next payment and plan from the repeating plan and the dated repayments (owner, 7 Dec 2026).
   const scheduledLike = (debt?.paymentPlan.scheduled ?? []).map((x) => ({ id: x.id, date: x.date.toDate(), amountMode: x.amountMode, amount: x.amount, recorded: Boolean(x.repaymentId) }));
   const percent = debt && debt.principalAmount > 0 ? Math.min(1, debt.totalRepaid / debt.principalAmount) : 0;
-  const paidFrom = recurring ? paidFromLabel(paidFromKey(recurring.paidFrom), accounts, incomeLines) : null;
+  const paidFrom = recurring ? paidFromLabel(paidFromKey(recurring.paidFrom), accounts, incomeLines, loans) : null;
   const nextAndPlan = debtNextAndPlan(balance, plan, scheduledLike, plan && plan.isActive ? planSentence(plan, paidFrom, formatMoney) : null);
   const next = nextAndPlan.next;
   const late = next && balance > 0 ? daysLate(next.date, today) : 0;
@@ -157,8 +158,8 @@ export function useLogic(debtId: string) {
 
   // Scheduled one-off repayments and the next repayments, both kinds together.
   const schedule = useMemo(
-    () => debtScheduleRows(debt, (p) => (p ? paidFromLabel(paidFromKey(p), accounts, incomeLines) : null)),
-    [debt, accounts, incomeLines]
+    () => debtScheduleRows(debt, (p) => (p ? paidFromLabel(paidFromKey(p), accounts, incomeLines, loans) : null)),
+    [debt, accounts, incomeLines, loans]
   );
 
   // The phone page (brief "Debts rebuild", Phase 3): where it stands
@@ -283,6 +284,14 @@ export function useLogic(debtId: string) {
         router.replace('/debts');
       }, 'Could not archive this debt.');
     },
+    /** Back from the archive, into the lists it left. */
+    async restore() {
+      if (!uid) return;
+      await guard(async () => {
+        await setDebtArchived(uid, debtId, false);
+        showToast(`${debt?.name ?? 'Debt'} is back in your debts`);
+      }, 'Could not restore this debt.');
+    },
     async remove() {
       if (!uid) return;
       await guard(async () => {
@@ -299,5 +308,7 @@ export function useLogic(debtId: string) {
       }, 'Could not save. Check your connection and try again.');
     },
     canDelete: repayments.length === 0,
+    /** Archived: hidden from the lists until restored. */
+    archived: Boolean(debt?.archivedAt),
   };
 }

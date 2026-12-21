@@ -197,8 +197,8 @@ export function PhonePreview({ screen }: { screen: string }) {
   }
   if (screen === 'D01b') return <DebtsListView page={debtsPage([], today, formatMoney)} />;
   if (screen.startsWith('D01')) {
-    const tab = screen === 'D01c' ? 'owed' : screen === 'D01d' ? 'planned' : 'owe';
-    return <DebtsListView page={debtsPage(debts, today, formatMoney)} initialTab={tab} />;
+    const tab = screen === 'D01c' ? 'owed' : screen === 'D01d' ? 'planned' : screen === 'D01P' ? 'paid' : 'owe';
+    return <DebtsListView page={debtsPage(debts, today, formatMoney)} archivedCount={2} initialTab={tab} />;
   }
   if (screen === 'D09' || screen in PLANNED_SHEET || screen === 'D11-2' || screen === 'D12-2') {
     return (

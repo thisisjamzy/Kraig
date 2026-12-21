@@ -13,7 +13,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
 import { useLogic } from '@/src/logic/debtFullSchedule/useLogic';
 import { useLogic as useOneOff } from '@/src/logic/debtSchedule/useLogic';
-import { paidFromLabel, useIncomeLines } from '@/src/logic/debtForm/planFields';
+import { loanOptions, paidFromLabel, useIncomeLines, useLoanSources } from '@/src/logic/debtForm/planFields';
 import { debtFormPageHref } from '@/src/shared/navigation/debtForms';
 import { soonerWords, type ScheduleRow } from '@/src/viewmodels/debtRepayments';
 import type { ScheduleEvent } from '@/src/viewmodels/debtSchedule';
@@ -211,12 +211,14 @@ export function DebtScheduleView({
 export function OneOffSheet({ debtId, scheduledId = null, onClose }: { debtId: string; scheduledId?: string | null; onClose: () => void }) {
   const v = useOneOff(debtId, scheduledId, onClose);
   const incomeLines = useIncomeLines();
+  const loans = useLoanSources(debtId);
   const [paidFromSheet, setPaidFromSheet] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const options = [
     ...v.accounts.map((a) => ({ value: `account:${a.id}`, label: a.name })),
     { value: 'anyIncome', label: 'Any income' },
     ...incomeLines.map((l) => ({ value: `income:${l.bucketId}:${l.itemId}`, label: `${l.name} (income)` })),
+    ...loanOptions(loans),
     { value: 'savings', label: 'Savings' },
   ];
   const sooner = v.amountMode === 'set' && v.current > 0 ? soonerWords(v.paidOffWithout, v.paidOffWith) : null;
@@ -243,7 +245,7 @@ export function OneOffSheet({ debtId, scheduledId = null, onClose }: { debtId: s
           <p className={fs.info}>About {formatMoney(v.expected)} on that date, worked out again if anything changes before.</p>
         )}
         <Field label="Paid from">
-          <PickBox value={paidFromLabel(v.paidFrom, v.accounts, incomeLines)} placeholder="Choose where it comes from" onClick={() => setPaidFromSheet(true)} />
+          <PickBox value={paidFromLabel(v.paidFrom, v.accounts, incomeLines, loans)} placeholder="Choose where it comes from" onClick={() => setPaidFromSheet(true)} />
         </Field>
         {v.saveError && <p className={fs.saveError}>{v.saveError}</p>}
         <button

@@ -10,7 +10,7 @@ import { loadReceiptAssets } from '@/src/logic/planningBucket/receiptPdf';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Archive, ArrowLeftRight, ChevronDown, ChevronRight, Download, MoreHorizontal, Pencil, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeftRight, ChevronDown, ChevronRight, Download, MoreHorizontal, Pencil, X } from 'lucide-react';
 import { useDebtStatementExport } from '@/src/logic/debtStatement/exportPdf';
 import { useLogic } from '@/src/logic/debtDetail/useLogic';
 import { LoanUseCard } from '@/src/widgets/Debts/LoanUse';
@@ -54,6 +54,8 @@ export function DebtDetailScreen({ debtId, initialWallet = false }: { debtId: st
         onSettle={settle.start}
         onReopen={logic.reopen}
         onArchive={logic.archive}
+        archived={logic.archived}
+        onRestore={logic.restore}
         onWallet={() => setWallet(true)}
         onExport={statement.ready ? statement.exportPdf : undefined}
         loanUse={logic.loanUse}
@@ -82,6 +84,8 @@ export function DebtDetailView({
   onSettle,
   onReopen,
   onArchive,
+  archived = false,
+  onRestore,
   onWallet,
   onExport,
   loanUse = null,
@@ -96,6 +100,9 @@ export function DebtDetailView({
   onSettle: () => void;
   onReopen: () => Promise<void>;
   onArchive: () => Promise<void>;
+  /** Archived: the menu offers Restore in place of Archive. */
+  archived?: boolean;
+  onRestore?: () => Promise<void>;
   /** D15 opens as a sheet; without it the row links to the wallet page. */
   onWallet?: () => void;
   /** D03M Export as PDF (P1). */
@@ -373,16 +380,29 @@ export function DebtDetailView({
                 }}
               />
             )}
-            <MenuRow
-              icon={<Archive size={18} />}
-              tone="grey"
-              title="Archive"
-              sub="Hide it from your lists. History stays."
-              onClick={() => {
-                setMenu(false);
-                setArchiving(true);
-              }}
-            />
+            {archived && onRestore ? (
+              <MenuRow
+                icon={<ArchiveRestore size={18} />}
+                tone="grey"
+                title="Restore"
+                sub="Bring it back into your lists."
+                onClick={() => {
+                  setMenu(false);
+                  void onRestore();
+                }}
+              />
+            ) : (
+              <MenuRow
+                icon={<Archive size={18} />}
+                tone="grey"
+                title="Archive"
+                sub="Hide it from your lists. History stays."
+                onClick={() => {
+                  setMenu(false);
+                  setArchiving(true);
+                }}
+              />
+            )}
             <button type="button" className={styles.cancel} onClick={() => setMenu(false)}>
               Cancel
             </button>
@@ -393,7 +413,7 @@ export function DebtDetailView({
       {archiving && (
         <ConfirmDialog
           title={`Archive ${debt.name}?`}
-          message="It leaves your lists. Its history stays in Insights, and you can bring it back from Archived."
+          message="It leaves your lists. Its history stays in Insights, and you can bring it back from Archived on the Debts page."
           confirmLabel="Archive"
           cancelLabel="Cancel"
           tone="neutral"

@@ -980,7 +980,10 @@ export type DebtPaidFrom =
   | { kind: 'account'; accountId: string }
   | { kind: 'anyIncome' }
   | { kind: 'incomeLine'; itemId: string; bucketId: string }
-  | { kind: 'savings'; accountId: string | null };
+  | { kind: 'savings'; accountId: string | null }
+  // Another loan's money (owner, 21 Dec 2026): the repayment counts as
+  // spending from that loan, planned or received.
+  | { kind: 'loan'; debtId: string };
 
 export interface FirestoreDebtRecurringPlan {
   amount: number;

@@ -28,6 +28,7 @@ const TABS: { value: DebtsTab; label: string }[] = [
   { value: 'owe', label: 'You owe' },
   { value: 'owed', label: 'Owed to you' },
   { value: 'planned', label: 'Planned' },
+  { value: 'paid', label: 'Paid' },
 ];
 
 const COLUMNS: Record<DebtsTab, Column[]> = {
@@ -48,6 +49,12 @@ const COLUMNS: Record<DebtsTab, Column[]> = {
     { key: 'c0', label: 'How sure', width: '150px' },
     { key: 'c1', label: 'Expected', width: '150px' },
     { key: 'c2', label: 'Amount', width: '130px', align: 'end' },
+  ],
+  paid: [
+    { key: 'debt', label: 'Debt', width: 'minmax(0, 1fr)' },
+    { key: 'c0', label: 'Borrowed', width: '170px' },
+    { key: 'c1', label: 'Paid off on', width: '150px' },
+    { key: 'c2', label: 'Repaid', width: '130px', align: 'end' },
   ],
 };
 
@@ -112,7 +119,7 @@ function SummaryCard({ ring, label, amount, line, href }: { ring: ReactNode; lab
 
 export function DebtsWebListScreen({ initialTab = 'owe' }: { initialTab?: DebtsTab }) {
   const v = useLogic();
-  return <DebtsWebListView figures={v.figures} today={v.today} closed={v.page.closed} basket={v.repaymentsBasket} loading={v.loading} error={v.error} initialTab={initialTab} />;
+  return <DebtsWebListView figures={v.figures} today={v.today} closed={{ ...v.page.closed, archived: v.archivedCount }} basket={v.repaymentsBasket} loading={v.loading} error={v.error} initialTab={initialTab} />;
 }
 
 /** The page from its figures (also on /dev/debts/web with sample data). */
@@ -127,7 +134,7 @@ export function DebtsWebListView({
 }: {
   figures: DebtFigures[];
   today: Date;
-  closed: { paidOff: number; settled: number; notHappened: number };
+  closed: { paidOff: number; settled: number; notHappened: number; archived?: number };
   basket: { available: number; remaining: number } | null;
   loading: boolean;
   error: string | null;
@@ -143,7 +150,7 @@ export function DebtsWebListView({
   const summary = useMemo(() => webSummary(figures, formatMoney), [figures]);
   const rows = useMemo(() => webRows(tab, figures, today, formatMoney), [tab, figures, today]);
   const up = useMemo(() => comingUp(figures, today, formatMoney), [figures, today]);
-  const closedLine = closedCounts(closed);
+  const closedLine = closedCounts({ ...closed, paidOff: 0 });
   const month = ukDate(today, { month: 'long' });
 
   const header = (
@@ -180,7 +187,7 @@ export function DebtsWebListView({
     cells: {
       debt: <DebtNameCell ring={r.ring} name={r.name} sub={r.sub} />,
       c0: <TwoLines cell={r.cells[0]} />,
-      c1: <TwoLines cell={r.cells[1]} amount={tab !== 'planned' && (!r.cells[1].tone || r.cells[1].tone === 'late')} onSub={() => router.push(`/debts/${encodeURIComponent(r.id)}/plan`)} />,
+      c1: <TwoLines cell={r.cells[1]} amount={tab !== 'planned' && tab !== 'paid' && (!r.cells[1].tone || r.cells[1].tone === 'late')} onSub={() => router.push(`/debts/${encodeURIComponent(r.id)}/plan`)} />,
       c2: <TwoLines cell={r.cells[2]} amount />,
     },
   }));
@@ -189,6 +196,7 @@ export function DebtsWebListView({
     owe: 'You do not owe anyone. Add a debt when you borrow.',
     owed: 'Nobody owes you money right now.',
     planned: 'No planned debts. Plan one when you expect a loan.',
+    paid: 'No debts paid off yet. They move here once the last payment is in.',
   };
 
   return (

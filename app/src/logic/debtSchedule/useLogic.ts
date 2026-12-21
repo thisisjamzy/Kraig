@@ -18,7 +18,7 @@ import { useLogic as useDebtsList } from '@/src/logic/debtsList/useLogic';
 import { balanceBefore, repaymentSchedule, scheduledImpact } from '@/src/viewmodels/debtSchedule';
 import { formatMoney } from '@/src/widgets/Money/Money';
 import { showToast } from '@/src/widgets/Toast/Toast';
-import { paidFromKey, paidFromLabel, paidFromOf, useIncomeLines, type AutomationMode } from '@/src/logic/debtForm/planFields';
+import { paidFromKey, paidFromLabel, paidFromOf, useIncomeLines, useLoanSources, type AutomationMode } from '@/src/logic/debtForm/planFields';
 import { standingStateOf } from '@/src/shared/debt/interest';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -34,6 +34,7 @@ export function useLogic(initialDebtId: string | null, scheduledId: string | nul
   const { uid, debt, accounts, repayments } = ledger;
   const list = useDebtsList();
   const incomeLines = useIncomeLines();
+  const loans = useLoanSources();
 
   const [date, setDate] = useState(() => {
     const d = new Date();
@@ -92,7 +93,7 @@ export function useLogic(initialDebtId: string | null, scheduledId: string | nul
     return [repaymentSchedule(balance, active, others, 600, interest).paidOffOn, repaymentSchedule(balance, active, [...others, mine], 600, interest).paidOffOn];
   }, [debt, repayments, scheduled, scheduledId, when, amountMode, value, balance, plan]);
 
-  const fromName = paidFromLabel(paidFrom, accounts, incomeLines);
+  const fromName = paidFromLabel(paidFrom, accounts, incomeLines, loans);
   const impact = scheduledImpact({ amount: value, date: when, from: fromName, expected, overBy, everything: amountMode === 'everything' }, formatMoney);
   const recordOnly = debt?.debtType === 'existing' && !paidFrom;
 
