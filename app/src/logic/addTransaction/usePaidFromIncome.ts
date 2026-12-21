@@ -8,6 +8,8 @@
 //   - Unplanned spending (no item, or over the item's plan): suggestFunding,
 //     with a "Suggested" tag and what it takes from. 'suggested'.
 //   - Changing it: 'user'. "Not from a planned income" is always offered.
+//   - Edit (owner, 21 Dec 2026): the money is already spent, so any income
+//     can be chosen; one that cannot cover it says so but never blocks Save.
 
 import { useMemo, useState } from 'react';
 import { useFundingLines } from '@/src/shared/hooks/useFundingLines';
@@ -98,18 +100,22 @@ export function usePaidFromIncome(input: {
 
   // The picker: each income active this month by name with what it can
   // still cover; one that cannot cover this amount is shown but not choosable.
+  const editing = Boolean(input.transactionId);
   const choices: IncomeChoice[] = [
     ...f.activeLines
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((l) => {
         const left = unplannedLeft(l.lineId) + itemShareLeft(l.lineId);
-        return { value: l.lineId, name: l.name, left, disabledWhy: input.amount > left + 0.5 ? (left > 0.5 ? `Only ${fmt(left)} left unplanned` : 'Nothing left unplanned') : null };
+        return { value: l.lineId, name: l.name, left, disabledWhy: !editing && input.amount > left + 0.5 ? (left > 0.5 ? `Only ${fmt(left)} left unplanned` : 'Nothing left unplanned') : null };
       }),
     { value: NOT_FROM_INCOME, name: 'Not from a planned income' },
   ];
   // A link the transaction already had when the edit opened is left as it is.
   const chosenTooBig = !keepInitial && Boolean(chosen && chosen !== NOT_FROM_INCOME && choices.find((c) => c.value === chosen)?.disabledWhy);
+  // Edit: a chosen income that cannot cover it, said, not blocked.
+  const chosenLeft = chosen && chosen !== NOT_FROM_INCOME ? choices.find((c) => c.value === chosen)?.left : undefined;
+  const overNote = editing && userPick !== null && chosenLeft !== undefined && input.amount > chosenLeft + 0.5 ? `${f.nameOf(chosen)} had ${fmt(chosenLeft)} left unplanned, so this takes it ${fmt(input.amount - chosenLeft)} over plan.` : null;
 
   return {
     enabled: input.enabled,
@@ -118,7 +124,7 @@ export function usePaidFromIncome(input: {
     /** The fields to save, or undefined (income, or nothing chosen yet). */
     fields: !input.enabled || !source ? undefined : { fundingLineId: chosen && chosen !== NOT_FROM_INCOME ? chosen : null, fundingSource: chosen ? source : ('user' as FundingSource) },
     suggested: userPick === null && !keepInitial && auto?.source === 'suggested' && Boolean(auto.lineId),
-    note: userPick === null && !keepInitial ? (auto?.note ?? null) : null,
+    note: overNote ?? (userPick === null && !keepInitial ? (auto?.note ?? null) : null),
     choices,
     display: chosen === NOT_FROM_INCOME ? 'Not from a planned income' : chosen ? `${f.nameOf(chosen)}${userPick === null && !keepInitial && auto?.source === 'suggested' ? ' · Suggested' : ''}` : null,
     /** The chosen income has less left unplanned than this amount. */

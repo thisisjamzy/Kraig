@@ -85,6 +85,17 @@ export function IncomeLineLayout({ detail: d, loading, withMonth, onArchive }: {
             </>
           )}
 
+          {d.spent.length > 0 && (
+            <>
+              <h2 className={styles.section}>Spent from it</h2>
+              <div className={styles.card}>
+                {d.spent.map((r) => (
+                  <Use key={r.key} name={r.name} detail={r.detail} amount={r.amount} href={r.href} />
+                ))}
+              </div>
+            </>
+          )}
+
           {d.next && (
             <div className={styles.card}>
               <Use name={d.next.name} detail={d.next.detail} amount={d.next.amount} />

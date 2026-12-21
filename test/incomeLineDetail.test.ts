@@ -58,3 +58,26 @@ test('B12 Bond coupon: the investment and what has come back', () => {
   assert.equal(d.actions.primary.label, 'Mark received');
   assert.equal(d.next, null);
 });
+
+test('Paid from it on the transaction: listed, and what is spent without a plan leaves Not planned', () => {
+  const c = ctx();
+  const planned = c.input.items.find((i) => i.funding.some((f) => f.lineId === 'salary'))!;
+  const spends = [
+    { id: 't1', name: 'Taxi', amount: 30_000, date: new Date(2026, 11, 5), walletId: 'sgc', itemId: null },
+    { id: 't2', name: planned.name, amount: 10_000, date: new Date(2026, 11, 6), walletId: 'uba', itemId: planned.id },
+    // Another month: not this page's.
+    { id: 't3', name: 'Old', amount: 5_000, date: new Date(2026, 10, 2), walletId: 'sgc', itemId: null },
+  ];
+  const d = incomeLineDetail(c, 'salary', [], null, spends)!;
+  assert.deepEqual(d.spent.map((r) => [r.key, r.detail, r.amount, r.href]), [
+    ['t2', '6 Dec from UBA, as planned', 10_000, '/transactions/t2'],
+    ['t1', '5 Dec from SGC', 30_000, '/transactions/t1'],
+  ]);
+  assert.deepEqual(d.payFor.slice(-2).map((r) => [r.name, r.detail, r.amount]), [
+    ['Spent without a plan', '1 payment, listed below', 30_000],
+    ['Not planned yet', 'Still sitting in SGC with no job', 50_000],
+  ]);
+  assert.equal(d.notPlanned, 50_000);
+  // None given: as before.
+  assert.deepEqual(incomeLineDetail(ctx(), 'salary', [], null)!.spent, []);
+});
