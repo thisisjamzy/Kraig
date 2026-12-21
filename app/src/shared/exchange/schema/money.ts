@@ -70,7 +70,7 @@ export const BASKET_ITEMS_SHEET: SheetDef = {
     { key: 'kind', header: 'Kind', list: 'Item kind', width: 11 },
     { key: 'appliesFrom', header: 'Applies from', type: 'month', text: true, width: 12, note: 'yyyy-mm. Amount, Due day and Kind change from this month; earlier months keep what they had. Retire: the first month without the item.' },
     { key: 'note', header: 'Note', width: 24 },
-    { key: 'paidFromLineId', header: 'Paid from line ID', width: 13, note: 'The income line that pays for this item: the ID of an item in an Income basket. Applies from the month in Applies from.' },
+    { key: 'paidFromLineId', header: 'Paid from line ID', width: 13, note: 'What pays for this item: the ID of an item in an Income basket, or of a loan you owe (DB-). Applies from the month in Applies from.' },
     { key: 'paidFromLine', header: 'Paid from line', width: 20 },
     { key: 'split', header: 'Split', readOnly: true, width: 7, note: 'Yes: paid by more than one income. Change its links in Dreda.' },
     { key: 'activeFrom', header: 'Active from', readOnly: true, text: true, width: 11 },
@@ -104,8 +104,9 @@ export const TRANSACTIONS_SHEET: SheetDef = {
     { key: 'categoryId', header: 'Category ID', width: 13 },
     { key: 'category', header: 'Category', width: 18 },
     { key: 'description', header: 'Description', width: 28 },
-    { key: 'paidFromLineId', header: 'Paid from line ID', readOnly: true, width: 13, note: 'Expenses and transfers out: the income line whose money paid for it. Change it in Dreda.' },
+    { key: 'paidFromLineId', header: 'Paid from line ID', readOnly: true, width: 13, note: 'Expenses and transfers out: the income line (BI-) or loan (DB-) whose money paid for it. Change it in Dreda.' },
     { key: 'paidFromLine', header: 'Paid from line', readOnly: true, width: 20 },
+    { key: 'paidFromLink', header: 'Linked by', readOnly: true, width: 16, note: 'Planned payment, Chosen, Suggested, From the item plan, or Not from income.' },
     { key: 'debtId', header: 'Debt ID', readOnly: true, width: 13 },
     { key: 'unplanned', header: 'Unplanned', readOnly: true, width: 10 },
     { key: 'month', header: 'Month', readOnly: true, text: true, width: 9 },
@@ -129,7 +130,54 @@ export const DEBTS_SHEET: SheetDef = {
     { key: 'notes', header: 'Notes', width: 28 },
     money('paid', 'Paid', true),
     money('left', 'Left', true),
+    { key: 'started', header: 'Started', readOnly: true, text: true, width: 12 },
+    { key: 'wallet', header: 'Wallet', readOnly: true, width: 18, note: 'The wallet the money came into or went out of.' },
+    { key: 'paidOff', header: 'Paid off on', readOnly: true, text: true, width: 12 },
+    { key: 'shownUnder', header: 'Shown under', readOnly: true, width: 12, note: 'Where Dreda lists it: I owe, Owed to me, Planned, Paid off, Closed or Archived.' },
     lastChanged,
+  ],
+};
+
+export const INCOME_USE_SHEET: SheetDef = {
+  name: 'Income use',
+  readOnly: true,
+  purpose: 'each income line and loan, month by month: what was expected, what came, what was planned from it, what it paid for and what is left',
+  columns: [
+    { key: 'month', header: 'Month', text: true, width: 9 },
+    { key: 'sourceId', header: 'Source ID', width: 13, note: 'An income line (BI-) or a loan (DB-).' },
+    { key: 'source', header: 'Source', width: 24 },
+    { key: 'sourceType', header: 'Source type', width: 11 },
+    money('expected', 'Expected'),
+    money('received', 'Received'),
+    money('planned', 'Planned to pay'),
+    money('notPlanned', 'Not planned'),
+    money('spentPlanned', 'Spent as planned'),
+    money('spentUnplanned', 'Spent without a plan'),
+    money('movedOut', 'Moved out'),
+    money('left', 'Left'),
+    { key: 'paysFor', header: 'Planned to pay for', width: 40 },
+  ],
+};
+
+export const INCOME_TRAIL_SHEET: SheetDef = {
+  name: 'Income trail',
+  readOnly: true,
+  purpose: 'every payment in and out of each income line and loan, in date order, with what is left after each one',
+  columns: [
+    { key: 'sourceId', header: 'Source ID', width: 13 },
+    { key: 'source', header: 'Source', width: 24 },
+    { key: 'sourceType', header: 'Source type', width: 11 },
+    { key: 'date', header: 'Date', text: true, width: 12 },
+    { key: 'time', header: 'Time', text: true, width: 8 },
+    money('moneyIn', 'Money in'),
+    money('moneyOut', 'Money out'),
+    { ...money('leftAfter', 'Left after'), note: 'Money in less money out for this source so far, from the start of the file.' },
+    { key: 'what', header: 'What', width: 28 },
+    { key: 'basket', header: 'Basket', width: 18 },
+    { key: 'wallet', header: 'Wallet', width: 18 },
+    { key: 'plan', header: 'Plan', width: 16, note: 'As planned: it pays an item planned from this source. Without a plan: anything else.' },
+    { key: 'link', header: 'Linked by', width: 18, note: 'Received; Planned payment (from the item); Chosen (picked by you); Suggested (Dreda); From the item plan (recorded before income tracking).' },
+    { key: 'transactionId', header: 'Transaction ID', width: 13 },
   ],
 };
 
@@ -149,7 +197,7 @@ export const WALLETS_SHEET: SheetDef = {
 
 /** The editable sheets, in the order the import applies them (parents first). */
 export const MONEY_EDITABLE = [CATEGORIES_SHEET, BASKETS_SHEET, BASKET_ITEMS_SHEET, DEBTS_SHEET, TRANSACTIONS_SHEET];
-export const MONEY_READ_ONLY = [WALLETS_SHEET];
+export const MONEY_READ_ONLY = [WALLETS_SHEET, INCOME_USE_SHEET, INCOME_TRAIL_SHEET];
 
 export interface MoneyInstructionValues {
   range: string;
@@ -197,6 +245,12 @@ Plans
   Applies from (${v.appliesFrom} unless you change it); earlier months keep what they had.
 - Item names, categories and notes are labels and change everywhere.
 - Retire stops an item from the month in Applies from. Delete only works for an item with no payments.
-- Link each basket item to the income line that pays for it, using the line's ID from the Basket items of the Income baskets.
-  The link applies from the month in Applies from. Items marked Split are changed in Dreda.`;
+- Link each basket item to the income line that pays for it, using the line's ID from the Basket items of the Income baskets,
+  or to a loan you owe, using its ID from Debts. The link applies from the month in Applies from. Items marked Split are changed in Dreda.
+
+Where the money came from and went (read only)
+- Income use: one row per income line or loan per month. Received less Spent as planned, Spent without a plan and Moved out is Left.
+- Income trail: every payment in and out of each income line or loan in date order, with Left after each one.
+- Transactions: Paid from line and Linked by say which income or loan paid for each expense and how it was linked.
+- Debts lists every debt, archived and paid off ones too; Shown under says where Dreda lists it.`;
 }
