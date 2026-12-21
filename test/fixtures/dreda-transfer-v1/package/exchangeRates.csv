@@ -1,0 +1,2 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"exchangeRates/USD","USD","","","","","","","{""code"":""USD"",""rate"":600,""base"":""XAF"",""updatedAt"":{""$ts"":""2026-11-12T08:00:00.000Z""}}"

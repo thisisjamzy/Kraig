@@ -1,0 +1,2 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"moveResolutions/mr-1","mr-1","","","","2026-11-12","6000","","{""fromWalletId"":""momo"",""toWalletId"":""usd"",""month"":""2026-11"",""how"":""direct"",""amount"":6000,""itemIds"":[""li-rent""],""viaWalletId"":null,""at"":{""$ts"":""2026-11-12T08:00:00.000Z""}}"

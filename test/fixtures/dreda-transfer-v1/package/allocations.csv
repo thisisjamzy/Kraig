@@ -1,0 +1,2 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"allocations/al-1","al-1","","","","2026-11-25","5000","","{""month"":""2026-11"",""source"":{""kind"":""leftover"",""bucketId"":""g-bills"",""itemId"":""li-rent""},""target"":{""kind"":""item"",""bucketId"":""g-bills"",""itemId"":""li-school""},""amount"":5000,""createdAt"":{""$ts"":""2026-11-25T08:00:00.000Z""}}"

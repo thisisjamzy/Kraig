@@ -1,0 +1,2 @@
+# The dreda-transfer golden package is compared byte for byte (CRLF, BOM): never touch its line ends.
+test/fixtures/dreda-transfer-v1/** -text

@@ -1,0 +1,2 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"transactionTemplates/tt-1","tt-1","","","Taxi","2026-06-01","1500","Cash","{""name"":""Taxi"",""type"":""Expense"",""amount"":1500,""accountId"":""cash"",""categoryId"":null,""createdAt"":{""$ts"":""2026-06-01T08:00:00.000Z""}}"

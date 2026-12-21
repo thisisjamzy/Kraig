@@ -1,0 +1,2 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"savingsGoals/sg-car","sg-car","","","Car","2026-06-01","","","{""name"":""Car"",""target"":2000000,""targetDate"":{""$ts"":""2027-12-31T08:00:00.000Z""},""walletId"":""usd"",""sources"":[{""kind"":""monthly"",""amount"":50000}],""alreadySaved"":0,""archived"":false,""createdAt"":{""$ts"":""2026-06-01T08:00:00.000Z""}}"

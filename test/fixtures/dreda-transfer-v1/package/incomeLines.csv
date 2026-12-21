@@ -1,0 +1,2 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"incomeLines/il-salary","il-salary","","","Salary","2026-06-01","300000","","{""name"":""Salary"",""kind"":""salary"",""mode"":""lump_sum"",""amount"":300000,""cadence"":""monthly"",""expectedOn"":{""$ts"":""2026-11-01T08:00:00.000Z""},""walletId"":""momo"",""currency"":""XAF"",""createdAt"":{""$ts"":""2026-06-01T08:00:00.000Z""}}"

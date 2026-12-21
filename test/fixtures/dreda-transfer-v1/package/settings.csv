@@ -1,0 +1,5 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"settings/app","app","","","Fixture home","","","","{""defaultCurrency"":""XAF"",""displayCurrency"":""XAF"",""timezone"":""Africa/Douala"",""householdName"":""Fixture home""}"
+"settings/finance","finance","","","","","","","{""savingsTarget"":0.2,""forecastItems"":[{""id"":""f1"",""name"":""Bonus"",""month"":""2026-12"",""kind"":""income"",""amount"":50000}]}"
+"settings/moves","moves","","","","","","","{""ways"":{""momo>cash"":""cash"",""momo>usd"":""direct""}}"
+"settings/notifications","notifications","","","","","","","{""enabled"":false,""quietHours"":{""from"":""22:00"",""to"":""07:00""}}"

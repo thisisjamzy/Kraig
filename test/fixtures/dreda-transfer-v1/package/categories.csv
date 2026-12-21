@@ -1,0 +1,4 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"categories/old","old","","CT-0LDC1T","Café, ""old"" one","","","","{""ref"":""CT-0LDC1T"",""name"":""Café, \""old\"" one"",""transactionType"":""Expense"",""group"":null,""notes"":""Line one\nLine two"",""archived"":true}"
+"categories/rent","rent","","CT-RENT1T","Rent","","","","{""ref"":""CT-RENT1T"",""name"":""Rent"",""transactionType"":""Expense"",""group"":null,""notes"":"""",""archived"":false}"
+"categories/salary","salary","","CT-SAKRY7","Salary","","","","{""ref"":""CT-SAKRY7"",""name"":""Salary"",""transactionType"":""Income"",""group"":null,""notes"":"""",""archived"":false}"
