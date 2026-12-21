@@ -1,0 +1,325 @@
+{
+  "format": "dreda-transfer",
+  "version": 1,
+  "exportId": "6f1c2b8e-0d4a-4b7e-9a35-2c1d7e9f0a11",
+  "exportedAt": "2026-12-21T12:00:00.000Z",
+  "appVersion": "0.1.0",
+  "timeZone": "Africa/Douala",
+  "currency": {
+    "default": "XAF",
+    "display": "XAF"
+  },
+  "files": [
+    {
+      "path": "settings.csv",
+      "collection": "settings",
+      "count": 4,
+      "sha256": "983115e91fc032c8aac35691ff3d8e897ce57c4ad62dafd0d6da8f5d81526f3a"
+    },
+    {
+      "path": "accounts.csv",
+      "collection": "accounts",
+      "count": 5,
+      "sha256": "32b8ffd4c88e43350bd8aa8072a19bda603dc84e8005138f8ec7c91963707953"
+    },
+    {
+      "path": "categories.csv",
+      "collection": "categories",
+      "count": 3,
+      "sha256": "223e111a23c324504016d57c9dc7c029e2fcc5496241090ea697b32735e7a2e0"
+    },
+    {
+      "path": "incomeLines.csv",
+      "collection": "incomeLines",
+      "count": 1,
+      "sha256": "1db2373d97493290cdbfc2bbe5fbe2a0f639d24cf44169a112a0fe58597805ad"
+    },
+    {
+      "path": "savingsGoals.csv",
+      "collection": "savingsGoals",
+      "count": 1,
+      "sha256": "74d48db88ee59039fe13e84a2f1c3b8e2f1d964976a64e30084939bbb3fd5779"
+    },
+    {
+      "path": "goals.csv",
+      "collection": "goals",
+      "count": 4,
+      "sha256": "edee96e88e222a9217265df334f9b7bcaf7fe5a23d523c4b9aafa1d844dd9942"
+    },
+    {
+      "path": "goals__lineItems.csv",
+      "collection": "goals/lineItems",
+      "count": 4,
+      "sha256": "c09c7a9538ee344dd58a3fec0533e9c6bf40e114653187ce287681e2d3547a86"
+    },
+    {
+      "path": "debts.csv",
+      "collection": "debts",
+      "count": 3,
+      "sha256": "9fe0f4c1aabef91a9220cbe3cacbbd042301ac497be4f63f400125494bbcd302"
+    },
+    {
+      "path": "debts__repayments.csv",
+      "collection": "debts/repayments",
+      "count": 2,
+      "sha256": "7e1aed6d9b2600a421e0a4f38bf6856970d9b19914bc36546475e5d095959511"
+    },
+    {
+      "path": "debts__activity.csv",
+      "collection": "debts/activity",
+      "count": 2,
+      "sha256": "5ba529ba9e9abf6f15def70eb71ec1410629ecca3b80902dc7281a4f4a4eaaf6"
+    },
+    {
+      "path": "transactions.csv",
+      "collection": "transactions",
+      "count": 8,
+      "sha256": "14361b219f5efcb36815e30a796fcc582b66cfa7cd999e93682817aad6137766"
+    },
+    {
+      "path": "transfers.csv",
+      "collection": "transfers",
+      "count": 2,
+      "sha256": "a686b3c73155fd763bb773a3330b3ae32ef194a1d092e5db5cb76830e09d0189"
+    },
+    {
+      "path": "allocations.csv",
+      "collection": "allocations",
+      "count": 1,
+      "sha256": "cb5623d4ecc88c8a909836101ebdef324bd05f78b9058b3982ecd82eb717d29f"
+    },
+    {
+      "path": "overspendJustifications.csv",
+      "collection": "overspendJustifications",
+      "count": 1,
+      "sha256": "edcd4ddefd6a63eeb391c174f93e561eaefe0ad97c0533ddee247b173ae3e610"
+    },
+    {
+      "path": "transactionTemplates.csv",
+      "collection": "transactionTemplates",
+      "count": 1,
+      "sha256": "fa1869fadb887d582b5a47dbbd43db69c968da3ef0a0c9f366fbf39769a44d76"
+    },
+    {
+      "path": "plannedPayments.csv",
+      "collection": "plannedPayments",
+      "count": 1,
+      "sha256": "1087c58b430a7b823c60d97c02988f1d04d99ba898d8199fecd4ca6919e3987c"
+    },
+    {
+      "path": "budgetMonths.csv",
+      "collection": "budgetMonths",
+      "count": 1,
+      "sha256": "7e62b53cd5ef991b84c6285da8bc79d21580ef681bbd750f9bcb975763da213b"
+    },
+    {
+      "path": "paymentQueue.csv",
+      "collection": "paymentQueue",
+      "count": 1,
+      "sha256": "d1a58b97617ee6bc7b40f2a1331b140a98ec0ef61f2e7f14c00e305a162f8000"
+    },
+    {
+      "path": "moveResolutions.csv",
+      "collection": "moveResolutions",
+      "count": 1,
+      "sha256": "ee3599a5bbd31aac8ef2f78a5512a44179bc19562e1a17785af9c522adc2640f"
+    },
+    {
+      "path": "exchangeRates.csv",
+      "collection": "exchangeRates",
+      "count": 1,
+      "sha256": "59c5b6e873e29564d6a4fddc5526eacac484258f100f5db6df137646f2de1434"
+    },
+    {
+      "path": "reconciliations.csv",
+      "collection": "reconciliations",
+      "count": 1,
+      "sha256": "78d78a0929f5a4505abcd246ed601529469bd295107ee54db64c7b5404791a9a"
+    },
+    {
+      "path": "auditReports.csv",
+      "collection": "auditReports",
+      "count": 1,
+      "sha256": "f43bf76dcdc5009a5737db5f72db6b3531731e34bc5d6b614545422ff47c0eca"
+    },
+    {
+      "path": "migrations.csv",
+      "collection": "migrations",
+      "count": 1,
+      "sha256": "92a64aeaabbe4b2cd63b9200b1b0b38faa26805fa4d6a9e3c8bc529a0941b320"
+    },
+    {
+      "path": "budgetRules.csv",
+      "collection": "budgetRules",
+      "count": 1,
+      "sha256": "c487ca84a8979f7cd5373a7f47ea5026dc1c604eaa50398b551d13cee9062238"
+    },
+    {
+      "path": "budgetPlans.csv",
+      "collection": "budgetPlans",
+      "count": 1,
+      "sha256": "6b068cc79cce86d3e80f916ee77aaa376ee73a480f496d876269cf4737cbed1f"
+    },
+    {
+      "path": "refs.csv",
+      "collection": "refs",
+      "count": 3,
+      "sha256": "e3af8e48eb0e18dc343f9b299b58a90386d534f56080987149dfec9853bd95b7"
+    }
+  ],
+  "controls": {
+    "wallets": {
+      "cash": {
+        "startingBalance": 20000,
+        "currentBalance": 25000,
+        "transactions": 1,
+        "transfers": 1
+      },
+      "momo": {
+        "startingBalance": 100000,
+        "currentBalance": 218900,
+        "transactions": 7,
+        "transfers": 2
+      },
+      "old": {
+        "startingBalance": 5000,
+        "currentBalance": 5000,
+        "transactions": 0,
+        "transfers": 0
+      },
+      "unjustified": {
+        "startingBalance": 0,
+        "currentBalance": 500,
+        "transactions": 0,
+        "transfers": 0
+      },
+      "usd": {
+        "startingBalance": 0,
+        "currentBalance": 6000,
+        "transactions": 0,
+        "transfers": 1
+      }
+    },
+    "debts": {
+      "d-aunt": {
+        "principalAmount": 50000,
+        "currentBalance": 0,
+        "totalRepaid": 50000,
+        "repayments": 2
+      },
+      "d-lent": {
+        "principalAmount": 10000,
+        "currentBalance": 10000,
+        "totalRepaid": 0,
+        "repayments": 0
+      },
+      "d-loan": {
+        "principalAmount": 100000,
+        "currentBalance": 100000,
+        "totalRepaid": 0,
+        "repayments": 0
+      }
+    },
+    "months": {
+      "2026-06": {
+        "income": {
+          "count": 0,
+          "total": 0
+        },
+        "expense": {
+          "count": 0,
+          "total": 0
+        },
+        "savings": {
+          "count": 0,
+          "total": 0
+        },
+        "transfers": {
+          "count": 0,
+          "total": 0
+        },
+        "excluded": {
+          "count": 1,
+          "total": 50000
+        }
+      },
+      "2026-11": {
+        "income": {
+          "count": 2,
+          "total": 400000
+        },
+        "expense": {
+          "count": 4,
+          "total": 259500
+        },
+        "savings": {
+          "count": 1,
+          "total": 10000
+        },
+        "transfers": {
+          "count": 2,
+          "total": 16000
+        },
+        "excluded": {
+          "count": 0,
+          "total": 0
+        }
+      }
+    },
+    "baskets": {
+      "g-bills": {
+        "lineItems": 2
+      },
+      "g-debtplans": {
+        "lineItems": 1
+      },
+      "g-income": {
+        "lineItems": 1
+      },
+      "g-old": {
+        "lineItems": 0
+      }
+    },
+    "stats": {
+      "stats": {
+        "home": {
+          "totalBalance": 255400,
+          "updatedAt": {
+            "$ts": "2026-11-30T08:00:00.000Z"
+          }
+        }
+      },
+      "statsMonthly": {
+        "2026-11": {
+          "income": 400000,
+          "expense": 259500,
+          "savings": 10000,
+          "perCategorySpend": {
+            "rent": 150000
+          },
+          "updatedAt": {
+            "$ts": "2026-11-30T08:00:00.000Z"
+          }
+        }
+      },
+      "statsBudgetProgress": {
+        "2026-09": {
+          "rules": {
+            "br-1": {
+              "spent": 150000,
+              "budget": 150000
+            }
+          }
+        }
+      }
+    }
+  },
+  "warnings": [
+    {
+      "kind": "no_ref",
+      "path": "transactions/t-market",
+      "field": "ref",
+      "detail": "This record has no ref yet."
+    }
+  ]
+}

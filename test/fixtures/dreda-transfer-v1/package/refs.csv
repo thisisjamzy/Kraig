@@ -1,0 +1,4 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"refs/BI-RENTA8","BI-RENTA8","","","","2026-06-01","","","{""kind"":""basketItem"",""collection"":""lineItems"",""docId"":""li-rent"",""path"":""goals/g-bills/lineItems/li-rent"",""createdAt"":{""$ts"":""2026-06-01T08:00:00.000Z""},""deletedAt"":null}"
+"refs/DB-BANK10","DB-BANK10","","","","2026-06-01","","","{""kind"":""debt"",""collection"":""debts"",""docId"":""d-loan"",""path"":""debts/d-loan"",""createdAt"":{""$ts"":""2026-06-01T08:00:00.000Z""},""deletedAt"":null}"
+"refs/WL-M0M0AT","WL-M0M0AT","","","","2026-06-01","","","{""kind"":""wallet"",""collection"":""accounts"",""docId"":""momo"",""path"":""accounts/momo"",""createdAt"":{""$ts"":""2026-06-01T08:00:00.000Z""},""deletedAt"":null}"

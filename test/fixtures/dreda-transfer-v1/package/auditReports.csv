@@ -1,0 +1,2 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"auditReports/ar-1","ar-1","","","","2026-12-01","","","{""meta"":{""periodType"":""Month"",""label"":""November 2026"",""generatedAt"":{""$ts"":""2026-12-01T08:00:00.000Z""}},""data"":{""summary"":{""income"":400000,""expense"":269500},""months"":[{""month"":""2026-11"",""at"":{""$ts"":""2026-11-30T08:00:00.000Z""}}]},""createdAt"":{""$ts"":""2026-12-01T08:00:00.000Z""}}"

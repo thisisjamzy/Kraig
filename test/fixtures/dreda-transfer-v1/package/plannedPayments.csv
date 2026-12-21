@@ -1,0 +1,2 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"plannedPayments/pp-1","pp-1","","","Internet","2026-06-01","15000","MoMo","{""name"":""Internet"",""amount"":15000,""dueDate"":{""$ts"":""2026-12-10T08:00:00.000Z""},""categoryId"":null,""accountId"":""momo"",""recurrence"":{""frequency"":""Monthly"",""interval"":1},""createdAt"":{""$ts"":""2026-06-01T08:00:00.000Z""}}"

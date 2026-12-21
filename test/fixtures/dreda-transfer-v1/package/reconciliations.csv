@@ -1,0 +1,2 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"reconciliations/rec-1","rec-1","","","","2026-11-30","","","{""uid"":""fixture-uid"",""performedAt"":{""$ts"":""2026-11-30T08:00:00.000Z""},""reportedBalances"":{""cash"":25000},""ledgerBalancesAtTime"":{""cash"":25500},""totalGap"":500,""adjustments"":{""cash"":-500,""unjustified"":500},""windowFrom"":null,""windowTo"":{""$ts"":""2026-11-30T08:00:00.000Z""}}"

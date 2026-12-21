@@ -1,0 +1,1143 @@
+{
+  "about": "A small household for the dreda-transfer v1 golden package (test/dreddaTransfer.test.ts). Paths are under users/{uid}; values use the transfer encoding ({\"$ts\": ...}).",
+  "exportId": "6f1c2b8e-0d4a-4b7e-9a35-2c1d7e9f0a11",
+  "exportedAt": "2026-12-21T12:00:00.000Z",
+  "appVersion": "0.1.0",
+  "docs": [
+    {
+      "path": "settings/app",
+      "data": {
+        "defaultCurrency": "XAF",
+        "displayCurrency": "XAF",
+        "timezone": "Africa/Douala",
+        "householdName": "Fixture home"
+      }
+    },
+    {
+      "path": "settings/finance",
+      "data": {
+        "savingsTarget": 0.2,
+        "forecastItems": [
+          {
+            "id": "f1",
+            "name": "Bonus",
+            "month": "2026-12",
+            "kind": "income",
+            "amount": 50000
+          }
+        ]
+      }
+    },
+    {
+      "path": "settings/moves",
+      "data": {
+        "ways": {
+          "momo>cash": "cash",
+          "momo>usd": "direct"
+        }
+      }
+    },
+    {
+      "path": "settings/notifications",
+      "data": {
+        "enabled": false,
+        "quietHours": {
+          "from": "22:00",
+          "to": "07:00"
+        }
+      }
+    },
+    {
+      "path": "settings/insights",
+      "data": {
+        "capacityHours": 8
+      }
+    },
+    {
+      "path": "accounts/momo",
+      "data": {
+        "ref": "WL-M0M0AT",
+        "name": "MoMo",
+        "type": "Mobile Money",
+        "currency": "XAF",
+        "startingBalance": 100000,
+        "currentBalance": 218900,
+        "archived": false,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "balanceAdjustments": 0
+      }
+    },
+    {
+      "path": "accounts/cash",
+      "data": {
+        "ref": "WL-CASH1R",
+        "name": "Cash",
+        "type": "Cash",
+        "currency": "XAF",
+        "startingBalance": 20000,
+        "currentBalance": 25000,
+        "archived": false,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "balanceAdjustments": -500
+      }
+    },
+    {
+      "path": "accounts/usd",
+      "data": {
+        "ref": "WL-USDC12",
+        "name": "Dollar card",
+        "type": "Bank Account",
+        "currency": "USD",
+        "startingBalance": 0,
+        "currentBalance": 6000,
+        "archived": false,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "balanceAdjustments": 0
+      }
+    },
+    {
+      "path": "accounts/old",
+      "data": {
+        "ref": "WL-0LDW1A",
+        "name": "Old savings box",
+        "type": "Cash",
+        "currency": "XAF",
+        "startingBalance": 5000,
+        "currentBalance": 5000,
+        "archived": true,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "archivedAt": {
+          "$ts": "2026-08-01T08:00:00.000Z"
+        },
+        "balanceAdjustments": 0
+      }
+    },
+    {
+      "path": "accounts/unjustified",
+      "data": {
+        "name": "Unaccounted money",
+        "type": "System",
+        "currency": "XAF",
+        "startingBalance": 0,
+        "currentBalance": 500,
+        "archived": false,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "isSystemWallet": true,
+        "balanceAdjustments": 500
+      }
+    },
+    {
+      "path": "categories/rent",
+      "data": {
+        "ref": "CT-RENT1T",
+        "name": "Rent",
+        "transactionType": "Expense",
+        "group": null,
+        "notes": "",
+        "archived": false
+      }
+    },
+    {
+      "path": "categories/salary",
+      "data": {
+        "ref": "CT-SAKRY7",
+        "name": "Salary",
+        "transactionType": "Income",
+        "group": null,
+        "notes": "",
+        "archived": false
+      }
+    },
+    {
+      "path": "categories/old",
+      "data": {
+        "ref": "CT-0LDC1T",
+        "name": "Café, \"old\" one",
+        "transactionType": "Expense",
+        "group": null,
+        "notes": "Line one\nLine two",
+        "archived": true
+      }
+    },
+    {
+      "path": "incomeLines/il-salary",
+      "data": {
+        "name": "Salary",
+        "kind": "salary",
+        "mode": "lump_sum",
+        "amount": 300000,
+        "cadence": "monthly",
+        "expectedOn": {
+          "$ts": "2026-11-01T08:00:00.000Z"
+        },
+        "walletId": "momo",
+        "currency": "XAF",
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "savingsGoals/sg-car",
+      "data": {
+        "name": "Car",
+        "target": 2000000,
+        "targetDate": {
+          "$ts": "2027-12-31T08:00:00.000Z"
+        },
+        "walletId": "usd",
+        "sources": [
+          {
+            "kind": "monthly",
+            "amount": 50000
+          }
+        ],
+        "alreadySaved": 0,
+        "archived": false,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "goals/g-income",
+      "data": {
+        "ref": "BK-INC0MD",
+        "name": "Salary",
+        "type": "Income",
+        "kind": "Fixed",
+        "archived": false,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "goals/g-bills",
+      "data": {
+        "ref": "BK-B1KKSW",
+        "name": "Bills",
+        "type": "Expense",
+        "kind": "Fixed",
+        "archived": false,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "goals/g-debtplans",
+      "data": {
+        "ref": "BK-DEBTPV",
+        "name": "Debt plans",
+        "type": "Expense",
+        "kind": "Fixed",
+        "managed": true,
+        "archived": false,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "goals/g-old",
+      "data": {
+        "ref": "BK-0LDB1V",
+        "name": "Old basket",
+        "type": "Expense",
+        "kind": "Variable",
+        "archived": true,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "goals/g-income/lineItems/li-salary",
+      "data": {
+        "ref": "BI-SALRYH",
+        "goalId": "g-income",
+        "name": "Salary",
+        "amount": 300000,
+        "categoryId": "salary",
+        "recurrence": {
+          "frequency": "Monthly",
+          "interval": 1
+        },
+        "dueDate": {
+          "$ts": "2026-01-01T08:00:00.000Z"
+        },
+        "activeFrom": "2026-01",
+        "rank": 0,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "goals/g-bills/lineItems/li-rent",
+      "data": {
+        "ref": "BI-RENTA8",
+        "goalId": "g-bills",
+        "name": "Rent",
+        "amount": 150000,
+        "categoryId": "rent",
+        "recurrence": {
+          "frequency": "Monthly",
+          "interval": 1
+        },
+        "dueDate": {
+          "$ts": "2026-01-05T08:00:00.000Z"
+        },
+        "itemKind": "payment",
+        "activeFrom": "2026-01",
+        "rank": 0,
+        "funding": [
+          {
+            "lineId": "li-salary",
+            "amount": null
+          }
+        ],
+        "changesFrom": {
+          "2026-12": {
+            "amount": 160000,
+            "dueDay": 3,
+            "funding": [
+              {
+                "lineId": "li-salary",
+                "amount": 120000
+              },
+              {
+                "debtId": "d-loan",
+                "amount": 40000
+              }
+            ]
+          }
+        },
+        "monthOverrides": {
+          "2026-10": {
+            "amount": 145000
+          }
+        },
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.123Z",
+          "$ns": 123456789
+        }
+      }
+    },
+    {
+      "path": "goals/g-bills/lineItems/li-school",
+      "data": {
+        "ref": "BI-SCH00Y",
+        "goalId": "g-bills",
+        "name": "School fees",
+        "amount": 80000,
+        "recurrence": {
+          "frequency": "Once"
+        },
+        "dueDate": {
+          "$ts": "2026-11-05T08:00:00.000Z"
+        },
+        "activeFrom": "2026-11",
+        "rank": 1,
+        "funding": [
+          {
+            "debtId": "d-loan",
+            "amount": null
+          }
+        ]
+      }
+    },
+    {
+      "path": "goals/g-debtplans/lineItems/li-aunt-plan",
+      "data": {
+        "ref": "BI-AUNTPW",
+        "goalId": "g-debtplans",
+        "name": "Aunt repayment",
+        "amount": 25000,
+        "recurrence": {
+          "frequency": "Monthly",
+          "interval": 1
+        },
+        "dueDate": {
+          "$ts": "2026-10-05T08:00:00.000Z"
+        },
+        "activeFrom": "2026-10",
+        "retiredAfter": "2026-11",
+        "rank": 0,
+        "debtId": "d-aunt",
+        "funding": [
+          {
+            "debtId": "d-loan",
+            "amount": 25000
+          }
+        ],
+        "fundingFromDebtPlan": true
+      }
+    },
+    {
+      "path": "debts/d-loan",
+      "data": {
+        "ref": "DB-BANK10",
+        "name": "Bank loan",
+        "description": "",
+        "debtType": "cash",
+        "direction": "owe",
+        "status": "active",
+        "accountId": "momo",
+        "principalAmount": 100000,
+        "currentBalance": 100000,
+        "totalRepaid": 0,
+        "currency": "XAF",
+        "priority": "High",
+        "startDate": {
+          "$ts": "2026-11-02T08:00:00.000Z"
+        },
+        "borrowingTransactionId": "t-loan",
+        "fundingMovedAt": {
+          "$ts": "2026-11-02T08:00:00.000Z"
+        },
+        "interest": null,
+        "lender": "Fixture Bank",
+        "notes": "",
+        "paymentPlan": {
+          "frequency": "Monthly",
+          "amount": 20000,
+          "nextPaymentDate": {
+            "$ts": "2026-12-02T08:00:00.000Z"
+          },
+          "isActive": true
+        },
+        "plannedRepayments": [
+          {
+            "date": {
+              "$ts": "2026-12-02T08:00:00.000Z"
+            },
+            "amount": 20000
+          },
+          {
+            "date": {
+              "$ts": "2027-01-02T08:00:00.000Z"
+            },
+            "amount": 20000
+          }
+        ],
+        "paidOffAt": null,
+        "archivedAt": null,
+        "createdAt": {
+          "$ts": "2026-11-02T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "debts/d-aunt",
+      "data": {
+        "ref": "DB-AUNT17",
+        "name": "Aunt",
+        "description": "Help with the deposit",
+        "debtType": "cash",
+        "direction": "owe",
+        "status": "active",
+        "accountId": "momo",
+        "principalAmount": 50000,
+        "currentBalance": 0,
+        "totalRepaid": 50000,
+        "currency": "XAF",
+        "priority": "Medium",
+        "startDate": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "borrowingTransactionId": "t-excluded",
+        "paidOffAt": {
+          "$ts": "2026-11-06T08:00:00.000Z"
+        },
+        "notes": "",
+        "paymentPlan": {
+          "frequency": "Monthly",
+          "amount": 25000,
+          "nextPaymentDate": {
+            "$ts": "2026-12-05T08:00:00.000Z"
+          },
+          "isActive": false
+        },
+        "archivedAt": null,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "debts/d-lent",
+      "data": {
+        "ref": "DB-ABEL15",
+        "name": "Abel",
+        "description": "",
+        "debtType": "existing",
+        "direction": "owed",
+        "status": "active",
+        "accountId": null,
+        "principalAmount": 10000,
+        "currentBalance": 10000,
+        "totalRepaid": 0,
+        "currency": "XAF",
+        "priority": "Low",
+        "startDate": {
+          "$ts": "2026-03-01T08:00:00.000Z"
+        },
+        "paymentPlan": null,
+        "notes": "",
+        "archivedAt": {
+          "$ts": "2026-09-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "debts/d-aunt/repayments/r-oct",
+      "data": {
+        "debtId": "d-aunt",
+        "amount": 25000,
+        "date": {
+          "$ts": "2026-10-05T08:00:00.000Z"
+        },
+        "method": "manual",
+        "notes": "Paid in cash before Dreda",
+        "transactionId": null,
+        "toInterest": 0,
+        "toPrincipal": 25000,
+        "createdAt": {
+          "$ts": "2026-10-05T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "debts/d-aunt/repayments/r-nov",
+      "data": {
+        "debtId": "d-aunt",
+        "amount": 25000,
+        "date": {
+          "$ts": "2026-11-06T08:00:00.000Z"
+        },
+        "method": "planned",
+        "notes": "",
+        "transactionId": "t-repay",
+        "toInterest": 0,
+        "toPrincipal": 25000,
+        "planBefore": {
+          "nextPaymentDate": {
+            "$ts": "2026-11-05T08:00:00.000Z"
+          },
+          "nextOverride": null,
+          "isActive": true
+        },
+        "createdAt": {
+          "$ts": "2026-11-06T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "debts/d-aunt/activity/a1",
+      "data": {
+        "at": {
+          "$ts": "2026-10-05T08:00:00.000Z"
+        },
+        "kind": "repayment",
+        "title": "Paid 25,000",
+        "changes": [
+          {
+            "label": "Left",
+            "from": "50,000",
+            "to": "25,000"
+          }
+        ],
+        "lines": [
+          "From MoMo"
+        ],
+        "plan": null,
+        "undoneAt": null,
+        "undoOf": null
+      }
+    },
+    {
+      "path": "debts/d-aunt/activity/a2",
+      "data": {
+        "at": {
+          "$ts": "2026-11-06T08:00:00.000Z"
+        },
+        "kind": "repayment",
+        "title": "Paid 25,000",
+        "changes": [
+          {
+            "label": "Left",
+            "from": "25,000",
+            "to": "0"
+          }
+        ],
+        "lines": [],
+        "plan": {
+          "moved": [
+            "2026-12"
+          ]
+        },
+        "undoneAt": null,
+        "undoOf": null
+      }
+    },
+    {
+      "path": "transactions/t-salary",
+      "data": {
+        "ref": "TX-SAL113",
+        "date": {
+          "$ts": "2026-10-31T23:00:00.000Z"
+        },
+        "occurredAt": {
+          "$ts": "2026-11-01T08:00:00.000Z"
+        },
+        "type": "Income",
+        "amount": 300000,
+        "accountId": "momo",
+        "direction": "Inflow",
+        "signedAmount": 300000,
+        "description": "November salary",
+        "createdBy": "fixture-uid",
+        "createdAt": {
+          "$ts": "2026-11-01T08:00:00.000Z"
+        },
+        "categoryId": "salary",
+        "bucketItem": {
+          "bucketId": "g-income",
+          "itemId": "li-salary",
+          "month": "2026-11"
+        }
+      }
+    },
+    {
+      "path": "transactions/t-loan",
+      "data": {
+        "ref": "TX-L0AN1R",
+        "date": {
+          "$ts": "2026-11-01T23:00:00.000Z"
+        },
+        "occurredAt": {
+          "$ts": "2026-11-02T08:00:00.000Z"
+        },
+        "type": "Income",
+        "amount": 100000,
+        "accountId": "momo",
+        "direction": "Inflow",
+        "signedAmount": 100000,
+        "description": "Bank loan",
+        "createdBy": "fixture-uid",
+        "createdAt": {
+          "$ts": "2026-11-02T08:00:00.000Z"
+        },
+        "linkedDebtId": "d-loan"
+      }
+    },
+    {
+      "path": "transactions/t-rent",
+      "data": {
+        "ref": "TX-RENT2R",
+        "date": {
+          "$ts": "2026-11-02T23:00:00.000Z"
+        },
+        "occurredAt": {
+          "$ts": "2026-11-03T08:00:00.000Z"
+        },
+        "type": "Expense",
+        "amount": 150000,
+        "accountId": "momo",
+        "direction": "Outflow",
+        "signedAmount": -150000,
+        "description": "November rent",
+        "createdBy": "fixture-uid",
+        "createdAt": {
+          "$ts": "2026-11-03T08:00:00.000Z"
+        },
+        "categoryId": "rent",
+        "bucketItem": {
+          "bucketId": "g-bills",
+          "itemId": "li-rent"
+        },
+        "fundingLineId": "li-salary",
+        "fundingSource": "item"
+      }
+    },
+    {
+      "path": "transactions/t-fees",
+      "data": {
+        "ref": "TX-FEES1X",
+        "date": {
+          "$ts": "2026-11-04T23:00:00.000Z"
+        },
+        "occurredAt": {
+          "$ts": "2026-11-05T08:00:00.000Z"
+        },
+        "type": "Expense",
+        "amount": 80000,
+        "accountId": "momo",
+        "direction": "Outflow",
+        "signedAmount": -80000,
+        "description": "School fees",
+        "createdBy": "fixture-uid",
+        "createdAt": {
+          "$ts": "2026-11-05T08:00:00.000Z"
+        },
+        "bucketItem": {
+          "bucketId": "g-bills",
+          "itemId": "li-school"
+        },
+        "fundingLineId": "debt:d-loan",
+        "fundingSource": "item"
+      }
+    },
+    {
+      "path": "transactions/t-repay",
+      "data": {
+        "ref": "TX-REPAYD",
+        "date": {
+          "$ts": "2026-11-05T23:00:00.000Z"
+        },
+        "occurredAt": {
+          "$ts": "2026-11-06T08:00:00.000Z"
+        },
+        "type": "Expense",
+        "amount": 25000,
+        "accountId": "momo",
+        "direction": "Outflow",
+        "signedAmount": -25000,
+        "description": "Aunt repayment",
+        "createdBy": "fixture-uid",
+        "createdAt": {
+          "$ts": "2026-11-06T08:00:00.000Z"
+        },
+        "linkedDebtId": "d-aunt",
+        "bucketItem": {
+          "bucketId": "g-debtplans",
+          "itemId": "li-aunt-plan"
+        },
+        "fundingLineId": "debt:d-loan",
+        "fundingSource": "item"
+      }
+    },
+    {
+      "path": "transactions/t-market",
+      "data": {
+        "date": {
+          "$ts": "2026-11-09T23:00:00.000Z"
+        },
+        "occurredAt": {
+          "$ts": "2026-11-10T08:00:00.000Z"
+        },
+        "type": "Expense",
+        "amount": 4500,
+        "accountId": "cash",
+        "direction": "Outflow",
+        "signedAmount": -4500,
+        "description": "Market, \"fresh\" tomatoes",
+        "createdBy": "fixture-uid",
+        "createdAt": {
+          "$ts": "2026-11-10T08:00:00.000Z"
+        },
+        "fundingLineId": null,
+        "fundingSource": "user",
+        "tags": [
+          "food",
+          "cash"
+        ]
+      }
+    },
+    {
+      "path": "transactions/t-save",
+      "data": {
+        "ref": "TX-SAVE1W",
+        "date": {
+          "$ts": "2026-11-19T23:00:00.000Z"
+        },
+        "occurredAt": {
+          "$ts": "2026-11-20T08:00:00.000Z"
+        },
+        "type": "Savings",
+        "amount": 10000,
+        "accountId": "momo",
+        "direction": "Outflow",
+        "signedAmount": -10000,
+        "description": "Put aside",
+        "createdBy": "fixture-uid",
+        "createdAt": {
+          "$ts": "2026-11-20T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "transactions/t-excluded",
+      "data": {
+        "ref": "TX-EXCL1F",
+        "date": {
+          "$ts": "2026-05-31T23:00:00.000Z"
+        },
+        "occurredAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "type": "Income",
+        "amount": 50000,
+        "accountId": "momo",
+        "direction": "Inflow",
+        "signedAmount": 50000,
+        "description": "Loan from Aunt",
+        "createdBy": "fixture-uid",
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "linkedDebtId": "d-aunt",
+        "excluded": true,
+        "excludedAt": {
+          "$ts": "2026-06-02T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "transfers/tr-usd",
+      "data": {
+        "ref": "TX-TRUSD3",
+        "date": {
+          "$ts": "2026-11-11T23:00:00.000Z"
+        },
+        "occurredAt": {
+          "$ts": "2026-11-12T08:00:00.000Z"
+        },
+        "description": "To dollar card",
+        "fromAccountId": "momo",
+        "toAccountId": "usd",
+        "amount": 6000,
+        "charges": 100,
+        "kind": "Wallet to wallet",
+        "notes": "XAF to USD, one amount",
+        "createdBy": "fixture-uid",
+        "fundingLineId": "li-salary",
+        "fundingSource": "user"
+      }
+    },
+    {
+      "path": "transfers/tr-cash",
+      "data": {
+        "ref": "TX-TRCSHZ",
+        "date": {
+          "$ts": "2026-11-07T23:00:00.000Z"
+        },
+        "occurredAt": {
+          "$ts": "2026-11-08T08:00:00.000Z"
+        },
+        "description": "Cash out",
+        "fromAccountId": "momo",
+        "toAccountId": "cash",
+        "amount": 10000,
+        "charges": 0,
+        "kind": "Wallet to wallet",
+        "notes": "",
+        "createdBy": "fixture-uid"
+      }
+    },
+    {
+      "path": "allocations/al-1",
+      "data": {
+        "month": "2026-11",
+        "source": {
+          "kind": "leftover",
+          "bucketId": "g-bills",
+          "itemId": "li-rent"
+        },
+        "target": {
+          "kind": "item",
+          "bucketId": "g-bills",
+          "itemId": "li-school"
+        },
+        "amount": 5000,
+        "createdAt": {
+          "$ts": "2026-11-25T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "overspendJustifications/oj-1",
+      "data": {
+        "month": "2026-11",
+        "bucketId": "g-bills",
+        "itemId": "li-school",
+        "amount": 2000,
+        "reason": "Books cost more",
+        "createdAt": {
+          "$ts": "2026-11-26T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "transactionTemplates/tt-1",
+      "data": {
+        "name": "Taxi",
+        "type": "Expense",
+        "amount": 1500,
+        "accountId": "cash",
+        "categoryId": null,
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "plannedPayments/pp-1",
+      "data": {
+        "name": "Internet",
+        "amount": 15000,
+        "dueDate": {
+          "$ts": "2026-12-10T08:00:00.000Z"
+        },
+        "categoryId": null,
+        "accountId": "momo",
+        "recurrence": {
+          "frequency": "Monthly",
+          "interval": 1
+        },
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "budgetMonths/2026-11",
+      "data": {
+        "month": "2026-11",
+        "closedAt": null,
+        "notes": "",
+        "plannedIncome": 400000
+      }
+    },
+    {
+      "path": "paymentQueue/pq-1",
+      "data": {
+        "itemId": "li-rent",
+        "bucketId": "g-bills",
+        "month": "2026-12",
+        "amount": 160000,
+        "status": "pending",
+        "dueDate": {
+          "$ts": "2026-12-03T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "moveResolutions/mr-1",
+      "data": {
+        "fromWalletId": "momo",
+        "toWalletId": "usd",
+        "month": "2026-11",
+        "how": "direct",
+        "amount": 6000,
+        "itemIds": [
+          "li-rent"
+        ],
+        "viaWalletId": null,
+        "at": {
+          "$ts": "2026-11-12T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "exchangeRates/USD",
+      "data": {
+        "code": "USD",
+        "rate": 600,
+        "base": "XAF",
+        "updatedAt": {
+          "$ts": "2026-11-12T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "reconciliations/rec-1",
+      "data": {
+        "uid": "fixture-uid",
+        "performedAt": {
+          "$ts": "2026-11-30T08:00:00.000Z"
+        },
+        "reportedBalances": {
+          "cash": 25000
+        },
+        "ledgerBalancesAtTime": {
+          "cash": 25500
+        },
+        "totalGap": 500,
+        "adjustments": {
+          "cash": -500,
+          "unjustified": 500
+        },
+        "windowFrom": null,
+        "windowTo": {
+          "$ts": "2026-11-30T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "auditReports/ar-1",
+      "data": {
+        "meta": {
+          "periodType": "Month",
+          "label": "November 2026",
+          "generatedAt": {
+            "$ts": "2026-12-01T08:00:00.000Z"
+          }
+        },
+        "data": {
+          "summary": {
+            "income": 400000,
+            "expense": 269500
+          },
+          "months": [
+            {
+              "month": "2026-11",
+              "at": {
+                "$ts": "2026-11-30T08:00:00.000Z"
+              }
+            }
+          ]
+        },
+        "createdAt": {
+          "$ts": "2026-12-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "migrations/baskets-v1",
+      "data": {
+        "version": 1,
+        "completedAt": {
+          "$ts": "2026-07-01T08:00:00.000Z"
+        },
+        "reviewedAt": null,
+        "report": [
+          {
+            "kind": "moved",
+            "subject": "Rent",
+            "detail": "Now a basket item"
+          }
+        ]
+      }
+    },
+    {
+      "path": "budgetRules/br-1",
+      "data": {
+        "categoryId": "rent",
+        "type": "Expense",
+        "amount": 150000,
+        "period": "Monthly",
+        "archived": true,
+        "archivedAt": {
+          "$ts": "2026-09-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "budgetPlans/2026-09",
+      "data": {
+        "totalBudget": 250000,
+        "projectedIncome": 300000,
+        "plannedSavings": 20000
+      }
+    },
+    {
+      "path": "refs/WL-M0M0AT",
+      "data": {
+        "kind": "wallet",
+        "collection": "accounts",
+        "docId": "momo",
+        "path": "accounts/momo",
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "deletedAt": null
+      }
+    },
+    {
+      "path": "refs/BI-RENTA8",
+      "data": {
+        "kind": "basketItem",
+        "collection": "lineItems",
+        "docId": "li-rent",
+        "path": "goals/g-bills/lineItems/li-rent",
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "deletedAt": null
+      }
+    },
+    {
+      "path": "refs/DB-BANK10",
+      "data": {
+        "kind": "debt",
+        "collection": "debts",
+        "docId": "d-loan",
+        "path": "debts/d-loan",
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "deletedAt": null
+      }
+    },
+    {
+      "path": "refs/PJ-PR0J17",
+      "data": {
+        "kind": "project",
+        "collection": "projects",
+        "docId": "p1",
+        "path": "projects/p1",
+        "createdAt": {
+          "$ts": "2026-06-01T08:00:00.000Z"
+        },
+        "deletedAt": null
+      }
+    },
+    {
+      "path": "stats/home",
+      "data": {
+        "totalBalance": 255400,
+        "updatedAt": {
+          "$ts": "2026-11-30T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "statsMonthly/2026-11",
+      "data": {
+        "income": 400000,
+        "expense": 259500,
+        "savings": 10000,
+        "perCategorySpend": {
+          "rent": 150000
+        },
+        "updatedAt": {
+          "$ts": "2026-11-30T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "path": "statsBudgetProgress/2026-09",
+      "data": {
+        "rules": {
+          "br-1": {
+            "spent": 150000,
+            "budget": 150000
+          }
+        }
+      }
+    }
+  ]
+}

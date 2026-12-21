@@ -1,0 +1,2 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"budgetRules/br-1","br-1","","","","","150000","","{""categoryId"":""rent"",""type"":""Expense"",""amount"":150000,""period"":""Monthly"",""archived"":true,""archivedAt"":{""$ts"":""2026-09-01T08:00:00.000Z""}}"

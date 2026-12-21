@@ -35,6 +35,7 @@ import type {
   FirestoreTransfer,
 } from '@/src/shared/firestore/types';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
+import { encodeValue } from '@/src/shared/exchange/transfer/encode';
 
 export type ExportFormat = 'xlsx' | 'csv' | 'json';
 
@@ -153,7 +154,8 @@ export function useLogic() {
         }
       } else {
         const picked = Object.fromEntries(Object.entries(data).filter(([k]) => keys.includes(k as EntityKey) || (k === 'repayments' && keys.includes('debts'))));
-        const json = JSON.stringify(picked, (_k, value) => (value && typeof value === 'object' && typeof value.toDate === 'function' ? value.toDate().toISOString() : value), 2);
+        // The transfer encoder: Timestamps stay Timestamps ({"$ts": ...}), nothing is turned into a plain string.
+        const json = JSON.stringify(encodeValue(picked), null, 2);
         downloadBlob(new Blob([json], { type: 'application/json' }), `dreda-export-${isoToday()}.json`);
       }
       setDone(true);

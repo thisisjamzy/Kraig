@@ -1,0 +1,5 @@
+﻿"Path","ID","Parent ID","Ref","Name","Date","Amount","Wallet","Record"
+"goals/g-bills","g-bills","","BK-B1KKSW","Bills","2026-06-01","","","{""ref"":""BK-B1KKSW"",""name"":""Bills"",""type"":""Expense"",""kind"":""Fixed"",""archived"":false,""createdAt"":{""$ts"":""2026-06-01T08:00:00.000Z""}}"
+"goals/g-debtplans","g-debtplans","","BK-DEBTPV","Debt plans","2026-06-01","","","{""ref"":""BK-DEBTPV"",""name"":""Debt plans"",""type"":""Expense"",""kind"":""Fixed"",""managed"":true,""archived"":false,""createdAt"":{""$ts"":""2026-06-01T08:00:00.000Z""}}"
+"goals/g-income","g-income","","BK-INC0MD","Salary","2026-06-01","","","{""ref"":""BK-INC0MD"",""name"":""Salary"",""type"":""Income"",""kind"":""Fixed"",""archived"":false,""createdAt"":{""$ts"":""2026-06-01T08:00:00.000Z""}}"
+"goals/g-old","g-old","","BK-0LDB1V","Old basket","2026-06-01","","","{""ref"":""BK-0LDB1V"",""name"":""Old basket"",""type"":""Expense"",""kind"":""Variable"",""archived"":true,""createdAt"":{""$ts"":""2026-06-01T08:00:00.000Z""}}"
