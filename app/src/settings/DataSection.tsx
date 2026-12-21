@@ -9,6 +9,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLogic as useExport } from '@/src/logic/exportData/useLogic';
+import { useDreddaTransfer } from '@/src/logic/exportData/useDreddaTransfer';
 import { addMonths, MAX_MONTHS, monthOf, useMoneyExport } from '@/src/logic/moneyExchange/useMoneyExchange';
 import { downloadMoneyTemplate, downloadTimeTemplate } from '@/src/logic/dataExchange/templates';
 import { useCurrencyContext } from '@/src/shared/firestore/queries';
@@ -18,6 +19,7 @@ import styles from './Settings.module.css';
 
 export function DataSection() {
   const ex = useExport();
+  const transfer = useDreddaTransfer();
   const busy = ex.exporting;
   const money = useMoneyExport();
   const { ctx } = useCurrencyContext();
@@ -112,6 +114,24 @@ export function DataSection() {
           <Link className={styles.link} href="/settings/import?mode=restore">
             Restore
           </Link>
+        </Row>
+      </Group>
+      <Group title="Move to Dredda">
+        <Row
+          stack
+          label="Dredda transfer file"
+          description={
+            transfer.error ??
+            (transfer.progress
+              ? `Reading ${transfer.progress.label}, ${transfer.progress.done} of ${transfer.progress.total}`
+              : transfer.result
+                ? `${transfer.result.fileName} downloaded: ${transfer.result.records.toLocaleString('en-GB')} records.${transfer.result.warnings > 0 ? ` ${transfer.result.warnings} ${transfer.result.warnings === 1 ? 'thing needs' : 'things need'} a look, listed under warnings in manifest.json.` : ''}`
+                : 'Every money record you have, from the start, archived and paid off ones too, in one zip file that Dredda reads.')
+          }
+        >
+          <button type="button" className={styles.button} disabled={transfer.busy} onClick={() => void transfer.run()}>
+            {transfer.busy ? 'Preparing…' : 'Download'}
+          </button>
         </Row>
       </Group>
     </>
