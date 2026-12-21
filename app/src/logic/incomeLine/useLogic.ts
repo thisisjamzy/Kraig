@@ -18,6 +18,7 @@ import { expectedReturn, incomeFormErrors, incomeLineDetail, INCOME_KIND_LABEL }
 import type { IncomeLineView } from '@/src/viewmodels/incomeLines';
 import { monthOf } from '@/src/viewmodels/planning';
 import { formatMoney } from '@/src/widgets/Money/Money';
+import { toDisplay } from '@/src/shared/firestore/currency';
 import { showToast } from '@/src/widgets/Toast/Toast';
 
 function useMonthParam() {
@@ -37,6 +38,8 @@ export function useIncomeLine(lineId: string) {
   // Every receipt on the line, any month (B12's history).
   const own = useFirestoreCollection<FirestoreTransaction>(useMemo(() => (uid ? query(transactionsRef(uid), where('incomeLineId', '==', lineId)) : null), [uid, lineId]));
   const linked = useFirestoreCollection<FirestoreTransaction>(useMemo(() => (uid ? query(transactionsRef(uid), where('bucketItem.itemId', '==', lineId)) : null), [uid, lineId]));
+  // Payments that say they were paid from this income (Paid from income on Add or Edit transaction).
+  const spentFrom = useFirestoreCollection<FirestoreTransaction>(useMemo(() => (uid ? query(transactionsRef(uid), where('fundingLineId', '==', lineId)) : null), [uid, lineId]));
   const expenseId = line?.linkedExpenseId ?? null;
   const expenseDoc = useFirestoreDoc<FirestoreTransaction>(useMemo(() => (uid && expenseId ? transactionRef(uid, expenseId) : null), [uid, expenseId]));
 
@@ -46,8 +49,11 @@ export function useIncomeLine(lineId: string) {
     const receipts = [...seen.values()].map((t) => ({ id: t.id, amount: t.amount, date: t.date.toDate(), walletId: t.accountId }));
     const e = expenseDoc.data;
     const expense = e ? { id: e.id, name: e.description || 'Investment', amount: e.amount, date: e.date.toDate(), walletId: e.accountId } : null;
-    return incomeLineDetail({ input: live.input, month: live.month, fmt: formatMoney, walletName: live.walletName }, lineId, receipts, expense);
-  }, [own.data, linked.data, expenseDoc.data, live.input, live.month, live.walletName, lineId]);
+    const spends = spentFrom.data
+      .filter((t) => t.type !== 'Income' && !t.excluded)
+      .map((t) => ({ id: t.id, name: t.description || 'Payment', amount: toDisplay(live.ctx, t.amount, live.accounts.find((a) => a.id === t.accountId)?.currency ?? live.ctx.base), date: t.date.toDate(), walletId: t.accountId, itemId: t.bucketItem?.itemId ?? null }));
+    return incomeLineDetail({ input: live.input, month: live.month, fmt: formatMoney, walletName: live.walletName }, lineId, receipts, expense, spends);
+  }, [own.data, linked.data, spentFrom.data, expenseDoc.data, live.input, live.month, live.walletName, live.ctx, live.accounts, lineId]);
 
   async function archive() {
     if (!uid || !line) return;
@@ -60,7 +66,7 @@ export function useIncomeLine(lineId: string) {
     router.push(`/budget/income?month=${month}`);
   }
 
-  return { month, detail, loading: live.loading || own.loading || linked.loading, archive, withMonth: (href: string) => (href.startsWith('/budget') ? `${href}${href.includes('?') ? '&' : '?'}month=${month}` : href) };
+  return { month, detail, loading: live.loading || own.loading || linked.loading || spentFrom.loading, archive, withMonth: (href: string) => (href.startsWith('/budget') ? `${href}${href.includes('?') ? '&' : '?'}month=${month}` : href) };
 }
 
 export const INCOME_KINDS: { value: IncomeLineKind; label: string }[] = (['salary', 'investment_return', 'business', 'freelance', 'other'] as IncomeLineKind[]).map((k) => ({ value: k, label: INCOME_KIND_LABEL[k] }));

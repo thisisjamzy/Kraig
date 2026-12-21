@@ -38,6 +38,17 @@ export interface LinkedExpense {
   walletId: string | null;
 }
 
+/** Spending linked to the line from the transaction itself (fundingLineId). */
+export interface LineSpend {
+  id: string;
+  name: string;
+  amount: number;
+  date: Date;
+  walletId: string | null;
+  /** The basket item it paid, if any. */
+  itemId: string | null;
+}
+
 export interface PayForRow {
   key: string;
   name: string;
@@ -65,6 +76,8 @@ export interface IncomeLineDetail {
   payForTitle: string;
   next: { name: string; detail: string; amount: number } | null;
   lastDays: { key: string; name: string; detail: string; amount: number }[];
+  /** Every payment this month that says it was paid from this income, newest first. */
+  spent: { key: string; name: string; detail: string; amount: number; href: string }[];
   notPlanned: number;
   actions: { secondary: { label: string; href: string }; primary: { label: string; href: string } };
 }
@@ -89,7 +102,7 @@ function cadenceText(line: IncomeLineView): string {
   return `Comes ${c}.`;
 }
 
-export function incomeLineDetail(ctx: PageContext, lineId: string, receipts: Receipt[], expense: LinkedExpense | null): IncomeLineDetail | null {
+export function incomeLineDetail(ctx: PageContext, lineId: string, receipts: Receipt[], expense: LinkedExpense | null, spends: LineSpend[] = []): IncomeLineDetail | null {
   const { input, month: mm, fmt, walletName } = ctx;
   const line = input.incomeLines.find((l) => l.id === lineId);
   if (!line) return null;
@@ -101,7 +114,14 @@ export function incomeLineDetail(ctx: PageContext, lineId: string, receipts: Rec
   const expected = per?.expected ?? progress.expected;
   const received = per?.received ?? progress.received;
   const planned = per?.planned ?? 0;
-  const notPlanned = r2(Math.max(0, expected - planned));
+  // Paid from it on the transaction (owner, 21 Dec 2026). One paying an
+  // item this line already plans for is inside that plan; the rest is
+  // spending without a plan and uses up what was not planned.
+  const monthOfDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const planned_ = new Set(input.items.filter((i) => i.funding.some((f) => f.lineId === lineId && f.amount > 0)).map((i) => i.id));
+  const monthSpends = spends.filter((s) => monthOfDate(s.date) === input.month).sort((a, b) => b.date.getTime() - a.date.getTime());
+  const unplannedSpent = r2(monthSpends.filter((s) => !s.itemId || !planned_.has(s.itemId)).reduce((sum, s) => sum + s.amount, 0));
+  const notPlanned = r2(Math.max(0, expected - planned - unplannedSpent));
   const done = expected > 0 && received >= expected - 0.004;
   const monthReceipts = input.income.filter((t) => t.lineId === lineId && (t.forMonth || `${t.date.getFullYear()}-${String(t.date.getMonth() + 1).padStart(2, '0')}`) === month);
   const lastIn = monthReceipts.reduce<Date | null>((at, t) => (!at || t.date > at ? t.date : at), null);
@@ -135,6 +155,10 @@ export function incomeLineDetail(ctx: PageContext, lineId: string, receipts: Rec
     const walletIds = [...new Set(goalShares.map((x) => x.goal.walletId))];
     const detail = walletIds.length === 1 && walletIds[0] !== line.walletId ? `Moved ${wallet} to ${walletName(walletIds[0])}` : andList(goalShares.map((x) => x.goal.name));
     payFor.push({ key: 'goals', name: goalShares.length === 1 ? goalShares[0].goal.name : 'Savings goals', detail, amount, share: ringShare(amount, denom), tone: 'info', href: '/budget/savings' });
+  }
+  if (unplannedSpent > 0.004) {
+    const n = monthSpends.filter((s) => !s.itemId || !planned_.has(s.itemId)).length;
+    payFor.push({ key: 'unplanned', name: 'Spent without a plan', detail: n === 1 ? '1 payment, listed below' : `${n} payments, listed below`, amount: unplannedSpent, share: ringShare(unplannedSpent, denom), tone: 'primary' });
   }
   if (notPlanned > 0.004) {
     const uses = shares.length + goalShares.length;
@@ -229,6 +253,7 @@ export function incomeLineDetail(ctx: PageContext, lineId: string, receipts: Rec
     payForTitle: trickle ? 'It pays for' : 'What it pays for',
     next: line.kind === 'investment_return' ? null : next,
     lastDays,
+    spent: monthSpends.map((s) => ({ key: s.id, name: s.name, detail: `${short(s.date)}${s.walletId ? ` from ${walletName(s.walletId)}` : ''}${s.itemId && planned_.has(s.itemId) ? ', as planned' : ''}`, amount: s.amount, href: `/transactions/${s.id}` })),
     notPlanned,
     actions,
   };
