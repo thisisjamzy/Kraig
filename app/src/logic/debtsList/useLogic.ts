@@ -24,7 +24,7 @@ import { useMonthBudget } from '@/src/shared/hooks/useMonthBudget';
 import { storedFundingIn } from '@/src/shared/budget/funding';
 import { paidFromKey, paidFromLabel, useIncomeLines } from '@/src/logic/debtForm/planFields';
 import { formatMoney } from '@/src/widgets/Money/Money';
-import { closedRows, debtsPage, upcomingRepayments, type ClosedKind } from '@/src/viewmodels/debtsPage';
+import { archivedRows, closedRows, debtsPage, upcomingRepayments, type ArchivedDebt, type ClosedKind } from '@/src/viewmodels/debtsPage';
 import { debtFiguresOf } from './figures';
 
 const PRIORITY_ORDER: DebtPriority[] = ['high', 'medium', 'low'];
@@ -37,6 +37,26 @@ export function useLogic() {
 
   const debtsQuery = useMemo(() => (uid ? query(debtsRef(uid), where('archivedAt', '==', null)) : null), [uid]);
   const { data: debtDocs, loading: debtsLoading, error: debtsError } = useFirestoreCollection<FirestoreDebt>(debtsQuery);
+
+  // Archived debts, for Archived and Restore (owner, 21 Dec 2026).
+  const archivedQuery = useMemo(() => (uid ? query(debtsRef(uid), where('archivedAt', '!=', null)) : null), [uid]);
+  const { data: archivedDocs } = useFirestoreCollection<FirestoreDebt>(archivedQuery);
+  const archived = useMemo<ArchivedDebt[]>(
+    () =>
+      archivedDocs.map((d) => {
+        const status = d.status ?? 'active';
+        const planned = status === 'planned' || status === 'not_happened';
+        return {
+          id: d.id,
+          name: d.name,
+          status,
+          direction: d.direction ?? 'owe',
+          amount: planned ? round2(toDisplay(ctx, d.expectedAmount ?? 0, d.currency ?? ctx.base)) : round2(toDisplay(ctx, d.currentBalance, ctx.base)),
+          archivedAt: d.archivedAt?.toDate() ?? null,
+        };
+      }),
+    [archivedDocs, ctx]
+  );
 
   const currency = ctx.display;
 
@@ -245,7 +265,7 @@ export function useLogic() {
         : debt.paymentPlan.type === 'recurring'
           ? debt.paymentPlan.recurring?.paidFrom
           : null;
-      return from ? paidFromLabel(paidFromKey(from), accounts, incomeLines) : null;
+      return from ? paidFromLabel(paidFromKey(from), accounts, incomeLines, debtDocs) : null;
     };
     // How many baskets a planned debt pays for, in its expected month.
     const basketsFor = (debt: FirestoreDebt) => {
@@ -277,16 +297,25 @@ export function useLogic() {
       ),
     [debtDocs, repaymentsByDebt, ctx]
   );
-  const closed = (kind: ClosedKind) => closedRows(figures, kind);
+  const closed = (kind: ClosedKind) => (kind === 'archived' ? archivedRows(archived, formatMoney) : closedRows(figures, kind));
 
   async function archiveDebt(id: string) {
     if (!uid) return;
     await setDebtArchived(uid, id, true);
   }
 
+  /** Out of the archive and back in the lists. */
+  async function restoreDebt(id: string) {
+    if (!uid) return;
+    await setDebtArchived(uid, id, false);
+  }
+
   return {
     /** The phone list (D01, D01L, D16). */
     page,
+    /** Archived debts (Archived on the closed card, Restore). */
+    archivedCount: archived.length,
+    archived,
     /** Each debt's figures, for the web pages (viewmodels/debtsWeb.ts). */
     figures,
     today,
@@ -306,6 +335,7 @@ export function useLogic() {
     borrowedThisYear,
     repaidThisYear,
     archiveDebt,
+    restoreDebt,
     loading: ctxLoading || debtsLoading,
     error: debtsError,
   };

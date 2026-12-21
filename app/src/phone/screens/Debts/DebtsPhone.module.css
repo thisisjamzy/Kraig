@@ -171,6 +171,7 @@
 }
 .sectionTitle {
   margin: 0;
+  white-space: nowrap;
   font-family: var(--font-family-heading);
   font-size: var(--font-size-lg);
   font-weight: 600;
@@ -671,4 +672,24 @@ a.tile {
   background: var(--label-amber-bg);
   font-size: var(--font-size-sm);
   color: var(--color-status-warning-fg);
+}
+
+/* Archived: the row with Restore beside it. */
+.restoreRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.restoreRow > a {
+  flex: 1;
+  min-width: 0;
+  border-bottom: none;
+}
+
+/* Your debts with four tabs: the tabs drop under the title when they do not fit. */
+.sectionHeadWrap {
+  flex-wrap: wrap;
+  row-gap: var(--space-sm);
 }

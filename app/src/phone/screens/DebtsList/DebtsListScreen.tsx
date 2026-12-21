@@ -22,8 +22,10 @@ const TABS: { value: DebtsTab; label: string }[] = [
   { value: 'owe', label: 'Owe' },
   { value: 'owed', label: 'Owed' },
   { value: 'planned', label: 'Planned' },
+  { value: 'paid', label: 'Paid' },
 ];
-const UNIT: Record<string, string> = { left: 'left', 'to come': 'to come', expected: 'expected' };
+const UNIT: Record<string, string> = { left: 'left', 'to come': 'to come', expected: 'expected', repaid: 'repaid' };
+const EMPTY: Record<DebtsTab, string> = { owe: 'Nothing you owe right now.', owed: 'Nobody owes you money right now.', planned: 'No planned debts.', paid: 'No debts paid off yet.' };
 const short = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).replace('Sept', 'Sep');
 
 export function AddDebtSheet({ onClose }: { onClose: () => void }) {
@@ -43,7 +45,7 @@ export function AddDebtSheet({ onClose }: { onClose: () => void }) {
 
 export function DebtsListScreen() {
   const router = useRouter();
-  const { page, loading, error } = useLogic();
+  const { page, archivedCount, loading, error } = useLogic();
   if (loading || error) {
     return (
       <div className={styles.page}>
@@ -52,11 +54,11 @@ export function DebtsListScreen() {
       </div>
     );
   }
-  return <DebtsListView page={page} />;
+  return <DebtsListView page={page} archivedCount={archivedCount} />;
 }
 
 /** The list itself, from its page model (also on /dev/debts with sample data). */
-export function DebtsListView({ page, initialTab = 'owe' }: { page: DebtsPage; initialTab?: DebtsTab }) {
+export function DebtsListView({ page, archivedCount = 0, initialTab = 'owe' }: { page: DebtsPage; archivedCount?: number; initialTab?: DebtsTab }) {
   const [tab, setTab] = useState<DebtsTab>(initialTab);
   const [adding, setAdding] = useState(false);
 
@@ -66,7 +68,7 @@ export function DebtsListView({ page, initialTab = 'owe' }: { page: DebtsPage; i
     </button>
   );
 
-  if (page.empty) {
+  if (page.empty && archivedCount === 0) {
     return (
       <div className={styles.page}>
         <TopBar big title="Debts" fallback="/home" right={add} />
@@ -90,10 +92,11 @@ export function DebtsListView({ page, initialTab = 'owe' }: { page: DebtsPage; i
 
   const { summary, closed } = page;
   const rows = page.tabs[tab];
+  // Paid off has its own tab (Paid); the rest close here.
   const closedRows = [
-    { kind: 'paid', label: 'Paid off', count: closed.paidOff },
     { kind: 'settled', label: 'Forgiven or cancelled', count: closed.settled },
     { kind: 'not_happened', label: 'Did not happen', count: closed.notHappened },
+    { kind: 'archived', label: 'Archived', count: archivedCount },
   ].filter((r) => r.count > 0);
 
   return (
@@ -151,14 +154,14 @@ export function DebtsListView({ page, initialTab = 'owe' }: { page: DebtsPage; i
       )}
 
       <div>
-        <div className={styles.sectionHead}>
+        <div className={`${styles.sectionHead} ${styles.sectionHeadWrap}`}>
           <h2 className={styles.sectionTitle}>Your debts</h2>
           <ListTabs options={TABS} value={tab} onChange={setTab} variant="phone" label="Your debts" />
         </div>
         <div className={styles.band} style={{ marginTop: 'var(--space-md)' }}>
           {rows.length === 0 && (
             <p className={styles.rowLine} style={{ padding: 'var(--space-lg) 0' }}>
-              {tab === 'owe' ? 'Nothing you owe right now.' : tab === 'owed' ? 'Nobody owes you money right now.' : 'No planned debts.'}
+              {EMPTY[tab]}
             </p>
           )}
           {rows.slice(0, 5).map((r) => (

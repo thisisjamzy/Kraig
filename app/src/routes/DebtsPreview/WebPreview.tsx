@@ -1,9 +1,10 @@
 'use client';
 
 // Development only: the web Debts list pages (brief "Debts rebuild",
-// Phase 8) on the designs' sample figures: ?screen=W1, W1b or W1C.
+// Phase 8) on the designs' sample figures: ?screen=W1, W1b, W1P (Paid), W1C or W1A (Archived).
 
 import dynamic from 'next/dynamic';
+import type { ArchivedDebt } from '@/src/viewmodels/debtsPage';
 import { useState } from 'react';
 import type { DebtFigures } from '@/src/viewmodels/debtsPage';
 import { repaymentMonth } from '@/src/viewmodels/debtRepaymentMonths';
@@ -46,9 +47,16 @@ function MonthPreview() {
   return <DebtsWebRepaymentsView view={view} onPrev={() => view.prev && setMonth(view.prev)} onNext={() => view.next && setMonth(view.next)} />;
 }
 
+
+const SAMPLE_ARCHIVED: ArchivedDebt[] = [
+  { id: 'phone', name: 'Phone on credit', status: 'active', direction: 'owe', amount: 20_000, archivedAt: new Date(2026, 9, 2) },
+  { id: 'car', name: 'Car loan', status: 'planned', direction: 'owe', amount: 2_000_000, archivedAt: new Date(2026, 11, 1) },
+];
+
 export function WebPreview({ screen }: { screen: string }) {
   if (screen === 'W1R') return <MonthPreview />;
   if (screen === 'W1C') return <DebtsWebClosedView figures={debts} loading={false} error={null} />;
+  if (screen === 'W1A') return <DebtsWebClosedView figures={debts} archived={SAMPLE_ARCHIVED} onRestore={async () => {}} loading={false} error={null} kind="archived" />;
   return (
     <DebtsWebListView
       figures={debts}
@@ -57,7 +65,7 @@ export function WebPreview({ screen }: { screen: string }) {
       basket={{ available: 120_000, remaining: 95_000 }}
       loading={false}
       error={null}
-      initialTab={screen === 'W1b' ? 'planned' : 'owe'}
+      initialTab={screen === 'W1b' ? 'planned' : screen === 'W1P' ? 'paid' : 'owe'}
     />
   );
 }

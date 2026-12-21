@@ -10,7 +10,7 @@ import { FieldCard, PickerCard, SubmitButton, cardFormStyles as cf } from '@/src
 import { Modal } from '@/src/widgets/Modal/Modal';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { useLogic } from '@/src/logic/debtSchedule/useLogic';
-import { AUTOMATION_LABEL, AUTOMATION_MODES, useIncomeLines } from '@/src/logic/debtForm/planFields';
+import { AUTOMATION_LABEL, AUTOMATION_MODES, useIncomeLines, useLoanSources } from '@/src/logic/debtForm/planFields';
 import { AccountSheet, DateSheet, DebtFormFrame, FormError, ImpactCard, SegmentedCard, dayText, fmt } from './DebtFormParts';
 import { useFormExits, type DebtFormExits } from './useFormExits';
 import styles from './DebtForms.module.css';
@@ -19,6 +19,7 @@ export function ScheduleFormScreen({ debtId, scheduledId = null, ...exits }: { d
   const nav = useFormExits(debtId, exits);
   const v = useLogic(debtId, scheduledId, nav.saved);
   const incomeLines = useIncomeLines();
+  const loans = useLoanSources(debtId);
   const [sheet, setSheet] = useState<'debt' | 'date' | 'from' | null>(null);
 
   return (
@@ -142,6 +143,7 @@ export function ScheduleFormScreen({ debtId, scheduledId = null, ...exits }: { d
           extra={[
             { id: 'anyIncome', label: 'Any income', hint: 'From whichever income arrives first' },
             ...incomeLines.map((l) => ({ id: `income:${l.bucketId}:${l.itemId}`, label: l.name, hint: 'When this income arrives' })),
+            ...loans.map((l) => ({ id: `loan:${l.id}`, label: l.name, hint: l.planned ? 'From this planned loan once it comes in' : 'From this loan' })),
             { id: 'savings', label: 'Savings', hint: 'From money set aside' },
           ]}
         />

@@ -13,7 +13,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Archive, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ChevronRight, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ChevronRight, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import { useLogic } from '@/src/logic/debtDetail/useLogic';
 import { LoanUseCard } from '@/src/widgets/Debts/LoanUse';
 import { useLogic as useScheduleLogic } from '@/src/logic/debtFullSchedule/useLogic';
@@ -186,12 +186,19 @@ export function DebtsWebDetailScreen({
           },
         ]
       : []),
-    {
-      key: 'archive',
-      label: 'Archive',
-      icon: <Archive size={16} aria-hidden />,
-      onClick: () => setConfirm('archive'),
-    },
+    logic.archived
+      ? {
+          key: 'restore',
+          label: 'Restore from the archive',
+          icon: <ArchiveRestore size={16} aria-hidden />,
+          onClick: () => void logic.restore(),
+        }
+      : {
+          key: 'archive',
+          label: 'Archive',
+          icon: <Archive size={16} aria-hidden />,
+          onClick: () => setConfirm('archive'),
+        },
     ...(logic.canDelete
       ? [
           {
@@ -601,7 +608,7 @@ export function DebtsWebDetailScreen({
       {confirm === 'archive' && (
         <ConfirmDialog
           title={`Archive ${debt.name}?`}
-          message="It leaves your lists. Its history stays in Insights, and you can bring it back from Archived."
+          message="It leaves your lists. Its history stays in Insights, and you can bring it back from Archived on the Debts page."
           confirmLabel="Archive"
           cancelLabel="Cancel"
           tone="neutral"

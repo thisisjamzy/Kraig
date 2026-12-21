@@ -11,7 +11,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLogic } from '@/src/logic/debtForm/useLogic';
-import { PLAN_INTERVALS, paidFromLabel, useIncomeLines } from '@/src/logic/debtForm/planFields';
+import { PLAN_INTERVALS, loanOptions, paidFromLabel, useIncomeLines, useLoanSources } from '@/src/logic/debtForm/planFields';
 import { INTERVAL_LABEL } from '@/src/viewmodels/debt';
 import { ScreenState } from '@/src/widgets/ScreenState/ScreenState';
 import { useGoBack } from '@/src/shared/navigation/useGoBack';
@@ -27,6 +27,7 @@ export function DebtNewScreen({ direction, initialStep = 1 }: { direction: DebtD
   const goBack = useGoBack();
   const v = useLogic(null, { onSaved: (id) => router.replace(`/debts/${encodeURIComponent(id)}`), onSwitchType: () => {} }, { direction });
   const incomeLines = useIncomeLines();
+  const loans = useLoanSources();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(initialStep);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [sheet, setSheet] = useState<'wallet' | 'paidFrom' | null>(null);
@@ -49,6 +50,7 @@ export function DebtNewScreen({ direction, initialStep = 1 }: { direction: DebtD
     ...v.accounts.map((a) => ({ value: `account:${a.id}`, label: a.name })),
     { value: 'anyIncome', label: 'Any income' },
     ...incomeLines.map((l) => ({ value: `income:${l.bucketId}:${l.itemId}`, label: `${l.name} (income)` })),
+    ...loanOptions(loans),
     { value: 'savings', label: 'Savings' },
   ];
 
@@ -138,7 +140,7 @@ export function DebtNewScreen({ direction, initialStep = 1 }: { direction: DebtD
               </Field>
               {!owed && (
                 <Field label="Paid from" hint="A wallet, any income, an income line or savings">
-                  <PickBox value={paidFromLabel(v.plan.paidFrom, v.accounts, incomeLines)} placeholder="Choose where it comes from" onClick={() => setSheet('paidFrom')} />
+                  <PickBox value={paidFromLabel(v.plan.paidFrom, v.accounts, incomeLines, loans)} placeholder="Choose where it comes from" onClick={() => setSheet('paidFrom')} />
                 </Field>
               )}
               {v.lines.plan && <p className={styles.info}>{v.lines.plan}</p>}

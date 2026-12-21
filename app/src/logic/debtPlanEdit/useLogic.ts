@@ -12,7 +12,7 @@ import { useDebtLedger } from '@/src/shared/hooks/useDebtLedger';
 import { monthWord, projectPayments } from '@/src/viewmodels/debt';
 import { formatMoney } from '@/src/widgets/Money/Money';
 import { showToast } from '@/src/widgets/Toast/Toast';
-import { paidFromLabel, useIncomeLines, usePlanFields } from '@/src/logic/debtForm/planFields';
+import { paidFromLabel, useIncomeLines, useLoanSources, usePlanFields } from '@/src/logic/debtForm/planFields';
 import { standingStateOf } from '@/src/shared/debt/interest';
 import { planLikeOf, scheduledLikeOf } from '@/src/shared/firestore/debtSchedule';
 import { addInterval } from '@/src/shared/firestore/aggregation';
@@ -23,6 +23,7 @@ export function useLogic(debtId: string, onSaved: (debtId: string) => void) {
   const { uid, debt, accounts, repayments } = ledger;
   const plan = usePlanFields();
   const incomeLines = useIncomeLines();
+  const loans = useLoanSources();
   const [scope, setScope] = useState<'future' | 'next'>('future');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -40,7 +41,7 @@ export function useLogic(debtId: string, onSaved: (debtId: string) => void) {
   const impact = useMemo(() => {
     if (!value) return { lines: ['No payments are planned. Your balances don’t change.'], warnings: [] as string[] };
     const fromIso = value.firstPayment;
-    const from = paidFromLabel(plan.paidFrom, accounts, incomeLines);
+    const from = paidFromLabel(plan.paidFrom, accounts, incomeLines, loans);
     const lines = [`Next payment: ${formatMoney(value.amount)} on ${fromIso.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}${from ? `, from ${from}` : ''}.`];
     const balance = debt?.currentBalance ?? 0;
     if (scope === 'future') {
@@ -51,7 +52,7 @@ export function useLogic(debtId: string, onSaved: (debtId: string) => void) {
     }
     lines.push('Your balances don’t change until a payment is recorded.');
     return { lines, warnings: fromIso < new Date(now.getFullYear(), now.getMonth(), now.getDate()) ? ['That date is in the past, so the payment shows as late.'] : [] };
-  }, [value, plan.paidFrom, accounts, incomeLines, debt, scope, now]);
+  }, [value, plan.paidFrom, accounts, incomeLines, loans, debt, scope, now]);
 
   // The phone plan (D06): the projection with interest, from today.
   const state = useMemo(() => (debt ? standingStateOf(debt, repayments, now) : null), [debt, repayments, now]);

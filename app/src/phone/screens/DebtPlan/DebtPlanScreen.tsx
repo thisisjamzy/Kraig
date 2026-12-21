@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
 import { useLogic } from '@/src/logic/debtPlanEdit/useLogic';
-import { PLAN_INTERVALS, paidFromLabel, useIncomeLines } from '@/src/logic/debtForm/planFields';
+import { PLAN_INTERVALS, loanOptions, paidFromLabel, useIncomeLines, useLoanSources } from '@/src/logic/debtForm/planFields';
 import { fromIso, isoDay } from '@/src/logic/debtForm/interestFields';
 import { ConfirmDialog } from '@/src/widgets/ConfirmDialog/ConfirmDialog';
 import { Modal } from '@/src/widgets/Modal/Modal';
@@ -27,6 +27,7 @@ export function DebtPlanScreen({ debtId, openNext = false }: { debtId: string; /
   const back = () => router.replace(`/debts/${encodeURIComponent(debtId)}`);
   const v = useLogic(debtId, back);
   const incomeLines = useIncomeLines();
+  const loans = useLoanSources(debtId);
   const [sheet, setSheet] = useState<'paidFrom' | 'next' | null>(openNext ? 'next' : null);
   const [stopping, setStopping] = useState(false);
   const [amountError, setAmountError] = useState<string | null>(null);
@@ -37,6 +38,7 @@ export function DebtPlanScreen({ debtId, openNext = false }: { debtId: string; /
     ...v.accounts.map((a) => ({ value: `account:${a.id}`, label: a.name })),
     { value: 'anyIncome', label: 'Any income' },
     ...incomeLines.map((l) => ({ value: `income:${l.bucketId}:${l.itemId}`, label: `${l.name} (income)` })),
+    ...loanOptions(loans),
     { value: 'savings', label: 'Savings' },
   ];
 
@@ -67,7 +69,7 @@ export function DebtPlanScreen({ debtId, openNext = false }: { debtId: string; /
           </Field>
           {!owed && (
             <Field label="Paid from" hint="A wallet, any income, an income line or savings">
-              <PickBox value={paidFromLabel(v.plan.paidFrom, v.accounts, incomeLines)} placeholder="Choose where it comes from" onClick={() => setSheet('paidFrom')} />
+              <PickBox value={paidFromLabel(v.plan.paidFrom, v.accounts, incomeLines, loans)} placeholder="Choose where it comes from" onClick={() => setSheet('paidFrom')} />
             </Field>
           )}
           <Choice checked={v.plan.automation !== 'prepare'} title="Remind me on the day" sub="You record it yourself when you pay" onClick={() => v.plan.setAutomation('remind')} />

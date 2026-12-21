@@ -12,7 +12,7 @@
 // repeating plan is left out.
 
 import { standingStateOf } from '@/src/shared/debt/interest';
-import { planLikeOf, scheduledLikeOf } from '@/src/shared/firestore/debtSchedule';
+import { loanFromDoc, planLikeOf, scheduledLikeOf } from '@/src/shared/firestore/debtSchedule';
 import type { FirestoreDebt, FirestoreTransaction } from '@/src/shared/firestore/types';
 import { balanceOf } from '@/src/viewmodels/debtInterest';
 import { repaymentSchedule } from '@/src/viewmodels/debtSchedule';
@@ -71,6 +71,7 @@ export function debtPlanItems(input: DebtPlanInput): MonthItem[] {
   if (month < current) return out;
   const expenses = input.items.filter((i) => i.type === 'Expense');
   const itemIds = new Set(expenses.map((i) => i.itemId));
+  const byId = new Map(input.debts.map((d) => [d.id, d]));
   const budgeted = new Set(expenses.filter((i) => i.bucketId !== REPAYMENTS_BASKET && i.planned > 0.004).map((i) => i.itemId));
   for (const debt of input.debts) {
     if ((debt.status ?? 'active') !== 'active' || (debt.direction ?? 'owe') !== 'owe') continue;
@@ -92,8 +93,11 @@ export function debtPlanItems(input: DebtPlanInput): MonthItem[] {
       if (own?.itemId && itemIds.has(own.itemId)) continue;
       const from = own ? own.paidFrom : recurring?.paidFrom;
       const amount = display(e.amount, debt.currency);
-      const lineId = from?.kind === 'incomeLine' ? from.itemId : null;
-      const account = from?.kind === 'account' || from?.kind === 'savings' ? from.accountId : null;
+      // Paid from a loan: spending of that loan (owner, 21 Dec 2026).
+      const loanDoc = from?.kind === 'loan' ? byId.get(from.debtId) : undefined;
+      const loan = loanDoc ? loanFromDoc(loanDoc.id, loanDoc) : null;
+      const lineId = from?.kind === 'incomeLine' ? from.itemId : (loan?.key ?? null);
+      const account = from?.kind === 'account' || from?.kind === 'savings' ? from.accountId : (loan?.accountId ?? null);
       out.push({
         ...base,
         id: `debt:${debt.id}:${e.key}`,

@@ -45,14 +45,14 @@ export interface DebtFigures {
   createdAt?: Date | null;
 }
 
-export type DebtsTab = 'owe' | 'owed' | 'planned';
+export type DebtsTab = 'owe' | 'owed' | 'planned' | 'paid';
 
 export interface DebtRow {
   id: string;
   name: string;
   line: string;
   amount: number;
-  unit: 'left' | 'to come' | 'expected';
+  unit: 'left' | 'to come' | 'expected' | 'repaid';
   ring: { share: number; state: DebtRingState };
   /** For sorting: the next payment's day (planned: the expected day). */
   sortDate: number;
@@ -165,6 +165,8 @@ export function debtsPage(debts: DebtFigures[], today: Date, format: (n: number)
       owe: owing.map((d) => rowOf(d, today, format)).sort(byNextPayment),
       owed: owedToYou.map((d) => rowOf(d, today, format)).sort(byNextPayment),
       planned: planned.map((d) => rowOf(d, today, format)).sort(byNextPayment),
+      // Paid off, newest first (owner, 21 Dec 2026: a Paid tab after Planned).
+      paid: closedRows(debts, 'paid').map((r, i) => ({ ...r, unit: 'repaid' as const, sortDate: i })),
     },
   };
 }
@@ -185,17 +187,41 @@ export function tabSummary(tab: DebtsTab, rows: DebtRow[], format: (n: number) =
   const n = rows.length;
   const total = r2(rows.reduce((s, r) => s + r.amount, 0));
   const noun = tab === 'planned' ? (n === 1 ? 'planned debt' : 'planned debts') : n === 1 ? 'debt' : 'debts';
-  const tail = tab === 'owe' ? 'left' : tab === 'owed' ? 'to come' : 'expected';
+  const tail = tab === 'owe' ? 'left' : tab === 'owed' ? 'to come' : tab === 'paid' ? 'repaid' : 'expected';
   return `${n} ${noun}, ${format(total)} ${tail}`;
 }
 
-export const TAB_TITLE: Record<DebtsTab, string> = { owe: 'You owe', owed: 'Owed to you', planned: 'Planned' };
+export const TAB_TITLE: Record<DebtsTab, string> = { owe: 'You owe', owed: 'Owed to you', planned: 'Planned', paid: 'Paid off' };
 
-/** Closed debts (the closed rows card): paid off, forgiven or cancelled, did not happen. */
-export type ClosedKind = 'paid' | 'settled' | 'not_happened';
-export const CLOSED_TITLE: Record<ClosedKind, string> = { paid: 'Paid off', settled: 'Forgiven or cancelled', not_happened: 'Did not happen' };
+/** Closed debts (the closed rows card): paid off, forgiven or cancelled, did not happen, archived. */
+export type ClosedKind = 'paid' | 'settled' | 'not_happened' | 'archived';
+export const CLOSED_TITLE: Record<ClosedKind, string> = { paid: 'Paid off', settled: 'Forgiven or cancelled', not_happened: 'Did not happen', archived: 'Archived' };
+
+/** An archived debt as the archive lists it (debts with archivedAt set). */
+export interface ArchivedDebt {
+  id: string;
+  name: string;
+  status: DebtFigures['status'];
+  direction: 'owe' | 'owed';
+  /** Left today (balance); planned ones: what was expected. */
+  amount: number;
+  archivedAt: Date | null;
+}
+
+/** "Archived 3 Dec · 120,000 left", newest first. */
+export function archivedRows(list: ArchivedDebt[], format: (n: number) => string): { id: string; name: string; line: string; amount: number; ring: { share: number; state: DebtRingState } }[] {
+  return [...list]
+    .sort((a, b) => (b.archivedAt?.getTime() ?? 0) - (a.archivedAt?.getTime() ?? 0))
+    .map((d) => {
+      const when = d.archivedAt ? `Archived ${short(d.archivedAt)}` : 'Archived';
+      const planned = d.status === 'planned' || d.status === 'not_happened';
+      const what = planned ? 'planned' : d.status === 'forgiven' ? 'forgiven' : d.status === 'cancelled' ? 'cancelled' : d.amount <= 0.005 ? 'paid off' : `${format(d.amount)} ${d.direction === 'owed' ? 'to come' : 'left'}`;
+      return { id: d.id, name: d.name, line: `${when} · ${what}`, amount: d.amount, ring: { share: planned ? 0 : d.amount <= 0.005 ? 1 : 0, state: (planned ? 'planned' : d.amount <= 0.005 ? 'paidOff' : 'settled') as DebtRingState } };
+    });
+}
 
 export function closedRows(debts: DebtFigures[], kind: ClosedKind): { id: string; name: string; line: string; amount: number; ring: { share: number; state: DebtRingState } }[] {
+  if (kind === 'archived') return [];
   const pick = debts.filter((d) => (kind === 'paid' ? isPaidOff(d) : kind === 'settled' ? d.status === 'forgiven' || d.status === 'cancelled' : d.status === 'not_happened'));
   return pick
     .map((d) => {

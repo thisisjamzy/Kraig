@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 
 export default async function DebtsAllPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { tab } = await searchParams;
-  return <DebtsAllRoute tab={tab === 'owed' || tab === 'planned' ? tab : 'owe'} />;
+  return <DebtsAllRoute tab={tab === 'owed' || tab === 'planned' || tab === 'paid' ? tab : 'owe'} />;
 }

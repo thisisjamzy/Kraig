@@ -11,7 +11,7 @@ import { useDebtLedger } from '@/src/shared/hooks/useDebtLedger';
 import { debtLikeOf, repaymentLikesOf, standingStateOf } from '@/src/shared/debt/interest';
 import { deleteScheduledRepayment, hasBudgetLine, planLikeOf, scheduledLikeOf, saveScheduledRepayment } from '@/src/shared/firestore/debtSchedule';
 import { restoreNextPayment, skipNextPayment } from '@/src/shared/firestore/debtWrites';
-import { paidFromKey, paidFromLabel, useIncomeLines, AUTOMATION_LABEL } from '@/src/logic/debtForm/planFields';
+import { paidFromKey, paidFromLabel, useIncomeLines, useLoanSources, AUTOMATION_LABEL } from '@/src/logic/debtForm/planFields';
 import { balanceOf, replayDebt } from '@/src/viewmodels/debtInterest';
 import { balanceOverTime, repaymentSchedule, type ScheduleEvent } from '@/src/viewmodels/debtSchedule';
 import { monthlyDrop, schedulePage, upcomingWords } from '@/src/viewmodels/debtRepayments';
@@ -25,6 +25,7 @@ export function useLogic(debtId: string) {
   const ledger = useDebtLedger(debtId);
   const { uid, debt, repayments, accounts } = ledger;
   const incomeLines = useIncomeLines();
+  const loans = useLoanSources();
   const today = useMemo(() => new Date(), []);
 
   const model = useMemo(() => {
@@ -49,7 +50,7 @@ export function useLogic(debtId: string) {
     const words = upcomingWords(debt.name, e, formatMoney);
     return {
       ...words,
-      paidFrom: paidFrom ? paidFromLabel(paidFromKey(paidFrom), accounts, incomeLines) : 'Not chosen',
+      paidFrom: paidFrom ? paidFromLabel(paidFromKey(paidFrom), accounts, incomeLines, loans) : 'Not chosen',
       budget: hasBudgetLine(debt, paidFrom) ? { label: `Debt repayments, ${e.date.toLocaleDateString('en-GB', { month: 'short' }).replace('Sept', 'Sep')}`, href: `/budget/basket/debt-repayments?month=${monthKey(e.date)}` } : null,
       reminder: REMINDER[automation] ?? AUTOMATION_LABEL[automation as keyof typeof AUTOMATION_LABEL] ?? 'None',
       oneOff: e.kind === 'scheduled',
